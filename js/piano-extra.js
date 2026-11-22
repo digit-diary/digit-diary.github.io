@@ -1885,7 +1885,8 @@ function _fabbTasti(e) {
   return false;
 }
 // stesso numero su piu celle del fabbisogno (0 = svuota), una conferma, un ridisegno
-async function fabbScriviSuSelezione(q, celle) {
+// qx = posti SE POSSIBILE (Fase 2): numero, oppure null = quelli di ogni cella restano come sono
+async function fabbScriviSuSelezione(q, celle, qx) {
   if (!puoGestirePiano() || !_pianoAzioneAutoConsentita('fabbisogno')) return;
   const lista = [];
   (celle || []).forEach((td) => {
@@ -1895,29 +1896,37 @@ async function fabbScriviSuSelezione(q, celle) {
     const es = _pianoFabbCache.find(
       (f) => f.turno_codice === tr.dataset.cod && f.data === dstr && _repartoDi(f) === _pianoReparto(),
     );
-    if ((es ? es.quantita : 0) !== q) lista.push({ cod: tr.dataset.cod, dstr: dstr, es: es });
+    const xEs = es ? parseInt(es.quantita_extra) || 0 : 0;
+    const xNuovo = qx == null ? xEs : qx;
+    if ((es ? es.quantita : 0) !== q || xEs !== xNuovo)
+      lista.push({ cod: tr.dataset.cod, dstr: dstr, es: es, x: xNuovo });
   });
   if (!lista.length) return;
+  const testoQ = q + (qx ? '+' + qx : '');
   if (
     lista.length > 1 &&
     !(await chiediConferma(
-      (q ? 'Mettere ' + q + ' persone' : 'Svuotare il fabbisogno') + ' su ' + lista.length + ' celle del fabbisogno?',
+      (q || qx ? 'Mettere ' + testoQ + ' persone' : 'Svuotare il fabbisogno') +
+        ' su ' +
+        lista.length +
+        ' celle del fabbisogno?',
     ))
   )
     return;
   try {
     for (const x of lista) {
-      if (x.es && q === 0) await secDel('piano_fabbisogni', 'id=eq.' + x.es.id);
-      else if (x.es) await secPatch('piano_fabbisogni', 'id=eq.' + x.es.id, { quantita: q });
-      else if (q > 0)
+      if (x.es && q === 0 && !x.x) await secDel('piano_fabbisogni', 'id=eq.' + x.es.id);
+      else if (x.es) await secPatch('piano_fabbisogni', 'id=eq.' + x.es.id, { quantita: q, quantita_extra: x.x });
+      else if (q > 0 || x.x > 0)
         await secPost('piano_fabbisogni', {
           data: x.dstr,
           turno_codice: x.cod,
           quantita: q,
+          quantita_extra: x.x || 0,
           reparto_dip: _pianoReparto(),
         });
     }
-    logAzione('Piano: fabbisogno', lista.length + ' celle → ' + q + ' (' + _pianoMeseSel + ')');
+    logAzione('Piano: fabbisogno', lista.length + ' celle → ' + testoQ + ' (' + _pianoMeseSel + ')');
   } catch (e) {
     toastErrore('Fabbisogno non salvato: ' + ((e && e.message) || e));
   }

@@ -27,7 +27,13 @@
  *   riposo        codice di riposo ('C')
  *   fabbisogno    { dstr: { codice: quantita } }
  *   costoPersona  (nome, mappa) -> numero    regole della persona (mappa = { dstr: codice })
- *   costoGiorno   (dstr, perNome) -> numero  (facoltativo) regole fra persone nel giorno
+ *   costoGiorno   (dstr, perNome, perNomeDi) -> numero  (facoltativo) regole fra persone nel giorno
+ *                 (perNomeDi(dstr2) = i codici di un altro giorno, per le regole su piu giorni)
+ *   giorniCollegati (dstr) -> [dstr]       (facoltativo) altri giorni il cui costoGiorno dipende da
+ *                 dstr (es. la domenica per il sabato: weekend liberi): si ricalcolano con la mossa
+ *   fabbisognoExtra { dstr: { codice: quantita } } (facoltativo) POSTI SE POSSIBILE sopra il
+ *                 fabbisogno (Fase 2 Tavoli, 19/11/2026): non sono scoperti e non sono doppioni;
+ *                 ognuno vuoto costa pesoDesiderato
  *   costoMese     (stato) -> numero          (facoltativo) regole sul mese intero
  *                 Le tre funzioni possono anche ritornare { costo, conti }: conti = { chiave:
  *                 numero } (es. { legge_dom: 1, regola: 2 }), le violazioni contate per tipo
@@ -47,6 +53,8 @@
  *                 scambi di giorni, per cambiare i pesi delle regole (costi ricalcolati dopo)
  * Opzioni:
  *   pesoScoperto  punti per ogni posto del fabbisogno senza nessuno (default 300)
+ *   pesoDesiderato punti per ogni posto SE POSSIBILE (fabbisognoExtra) senza nessuno (default 40:
+ *                 meno di un posto, di una regola e delle ore fuori tolleranza)
  *   pesoEccesso   punti per ogni persona IN PIU del fabbisogno su un turno (default
  *                 1.000.000 = vietato): prima la ricerca aggiungeva turni gia coperti per
  *                 dare ore a chi era sotto il minimo del mese (40 doppioni in un minuto su
@@ -182,6 +190,7 @@
     const o = Object.assign(
       {
         pesoScoperto: 300,
+        pesoDesiderato: 40,
         pesoEccesso: 1000000,
         pesoCambio: 0,
         pesoRaro: 5,
@@ -233,6 +242,19 @@
       let s = 0;
       const f = fab[d] || {};
       Object.keys(f).forEach((c) => (s += Math.max(0, (f[c] || 0) - (assegnati[d][c] || 0))));
+      return s;
+    };
+    // POSTI SE POSSIBILE (fabbisognoExtra): quanti restano vuoti nel giorno
+    const fabX = P.fabbisognoExtra || {};
+    const desideratiGiorno = (d) => {
+      const x = fabX[d];
+      if (!x) return 0;
+      const f = fab[d] || {};
+      let s = 0;
+      Object.keys(x).forEach((c) => {
+        const sopra = Math.max(0, (assegnati[d][c] || 0) - (f[c] || 0));
+        s += Math.max(0, (x[c] || 0) - sopra);
+      });
       return s;
     };
     // POSTI RARI: quante persone possono coprire ogni turno del fabbisogno quel giorno
@@ -330,7 +352,10 @@
     const eccessoGiorno = (d) => {
       let e = 0;
       const f = fab[d] || {};
-      Object.keys(f).forEach((c) => (e += Math.max(0, (assegnati[d][c] || 0) - (f[c] || 0))));
+      const x = fabX[d] || {};
+      new Set(Object.keys(f).concat(Object.keys(x))).forEach(
+        (c) => (e += Math.max(0, (assegnati[d][c] || 0) - (f[c] || 0) - (x[c] || 0))),
+      );
       return e;
     };
     const cambiPersona = (n) => {
@@ -350,7 +375,16 @@
     const leggi = (x) =>
       x && typeof x === 'object' ? { costo: +x.costo || 0, conti: x.conti || null } : { costo: +x || 0, conti: null };
     const valP = (n) => leggi(P.costoPersona(n, stato[n]));
-    const valG = (d) => (P.costoGiorno ? leggi(P.costoGiorno(d, perNomeGiorno(d))) : { costo: 0, conti: null });
+    const valG = (d) =>
+      P.costoGiorno ? leggi(P.costoGiorno(d, perNomeGiorno(d), perNomeGiorno)) : { costo: 0, conti: null };
+    // giorni il cui costo fra persone dipende anche da altri giorni (weekend liberi)
+    const giorniSet = new Set(giorni);
+    const conCollegati = (gg) => {
+      if (!P.giorniCollegati) return gg;
+      const s = new Set(gg);
+      gg.forEach((d) => (P.giorniCollegati(d) || []).forEach((x) => giorniSet.has(x) && s.add(x)));
+      return [...s];
+    };
     const valM = (st) => (P.costoMese ? leggi(P.costoMese(st)) : { costo: 0, conti: null });
     // CONTI PER TIPO (violazioni contate come le conta il controllo finale): per persona, per
     // giorno, per il mese, e la somma di tutto il piano
@@ -366,6 +400,7 @@
     const scopG = {};
     const scopW = {}; // scoperti pesati (posti rari valgono di piu): solo per il punteggio
     const eccG = {};
+    const desG = {}; // posti se possibile vuoti per giorno
     const risG = {}; // posti riservati scoperti per giorno
     // regole sul mese intero (facoltative): ricalcolate a ogni mossa
     let costoM = 0;
@@ -390,6 +425,7 @@
         scopG[d] = scopertiGiorno(d);
         scopW[d] = scopertiPesoGiorno(d);
         eccG[d] = eccessoGiorno(d);
+        desG[d] = desideratiGiorno(d);
         risG[d] = riservatiGiorno(d);
       });
     }
@@ -407,6 +443,7 @@
       costoM +
       o.pesoScoperto * somma(scopW) +
       o.pesoEccesso * somma(eccG) +
+      o.pesoDesiderato * somma(desG) +
       o.pesoRiservato * somma(risG) +
       o.pesoNotti * somma(costoNG);
     const copiaConti = () => {
@@ -418,6 +455,7 @@
       punteggio: totale,
       scoperti: somma(scopG),
       eccesso: somma(eccG),
+      desiderati: somma(desG),
       riservati: somma(risG),
       notti: Math.round(somma(costoNG) * 100) / 100,
       regole: somma(costoP) + somma(costoG) + costoM,
@@ -464,8 +502,10 @@
       if (mossa.every((m, i) => (m.c || '') === vecchi[i])) return false;
       const nomi = [...new Set(mossa.map((m) => m.n))];
       const gg = [...new Set(mossa.map((m) => m.d))];
+      const ggG = conCollegati(gg); // costo fra persone: anche i giorni collegati
       const primaP = nomi.map((n) => costoP[n]);
-      const primaG = gg.map((d) => costoG[d]);
+      const primaG = ggG.map((d) => costoG[d]);
+      const primaD = gg.map((d) => desG[d]);
       const primaS = gg.map((d) => scopW[d]);
       const primaE = gg.map((d) => eccG[d]);
       const primaR = gg.map((d) => risG[d]);
@@ -477,12 +517,13 @@
         stato[m.n][m.d] = m.c;
       });
       const valDopoP = nomi.map((n) => valP(n));
-      const valDopoG = gg.map((d) => valG(d));
+      const valDopoG = ggG.map((d) => valG(d));
       const dopoP = nomi.map((n, i) => valDopoP[i].costo + o.pesoCambio * cambiPersona(n));
       const dopoG = valDopoG.map((v) => v.costo);
       const dopoS = gg.map((d) => scopertiPesoGiorno(d));
       const dopoSN = gg.map((d) => scopertiGiorno(d));
       const dopoE = gg.map((d) => eccessoGiorno(d));
+      const dopoD = gg.map((d) => desideratiGiorno(d));
       const dopoR = gg.map((d) => riservatiGiorno(d));
       // equita delle notti: solo i gruppi delle persone toccate
       let primaCN = null;
@@ -505,7 +546,7 @@
         aggiungiConti(contiP[n], -1);
         aggiungiConti(valDopoP[i].conti, 1);
       });
-      gg.forEach((d, i) => {
+      ggG.forEach((d, i) => {
         aggiungiConti(contiG[d], -1);
         aggiungiConti(valDopoG[i].conti, 1);
       });
@@ -527,13 +568,13 @@
       const sforoDopo = sforoDi(scopT, risT, eccT, contiTot);
       let delta = dopoM - costoM + pesoSforoOra * (sforoDopo - sforoOra);
       nomi.forEach((n, i) => (delta += dopoP[i] - primaP[i]));
+      ggG.forEach((d, i) => (delta += dopoG[i] - primaG[i]));
       gg.forEach(
         (d, i) =>
           (delta +=
-            dopoG[i] -
-            primaG[i] +
             o.pesoScoperto * (dopoS[i] - primaS[i]) +
             o.pesoEccesso * (dopoE[i] - primaE[i]) +
+            o.pesoDesiderato * (dopoD[i] - primaD[i]) +
             o.pesoRiservato * (dopoR[i] - primaR[i])),
       );
       if (conNotti) gruppiN.forEach((k, i) => (delta += o.pesoNotti * (dopoNG[i] - costoNG[k])));
@@ -547,7 +588,7 @@
         if (conNotti) nomi.forEach((n, i) => (contiN[n] = primaCN[i]));
         aggiungiConti(valDopoM.conti, -1);
         aggiungiConti(contiM, 1);
-        gg.forEach((d, i) => {
+        ggG.forEach((d, i) => {
           aggiungiConti(valDopoG[i].conti, -1);
           aggiungiConti(contiG[d], 1);
         });
@@ -564,12 +605,15 @@
       costoM = dopoM;
       contiM = valDopoM.conti;
       sforoOra = sforoDopo;
-      gg.forEach((d, i) => {
+      ggG.forEach((d, i) => {
         costoG[d] = dopoG[i];
         contiG[d] = valDopoG[i].conti;
+      });
+      gg.forEach((d, i) => {
         scopW[d] = dopoS[i];
         scopG[d] = dopoSN[i];
         eccG[d] = dopoE[i];
+        desG[d] = dopoD[i];
         risG[d] = dopoR[i];
       });
       if (conNotti) gruppiN.forEach((k, i) => (costoNG[k] = dopoNG[i]));
@@ -601,11 +645,18 @@
     }
     // 2) copri un posto scoperto con chi quel giorno riposa
     function mossaCopri() {
-      const scop = giorni.filter((d) => scopG[d] > 0);
+      let scop = giorni.filter((d) => scopG[d] > 0);
+      // senza posti scoperti: i posti se possibile (fabbisognoExtra)
+      const soloDes = !scop.length;
+      if (soloDes) scop = giorni.filter((d) => desG[d] > 0);
       if (!scop.length) return null;
       const d = scegli(scop);
       const f = fab[d] || {};
-      const mancano = Object.keys(f).filter((c) => (f[c] || 0) > (assegnati[d][c] || 0));
+      const x = fabX[d] || {};
+      const mancano = soloDes
+        ? Object.keys(x).filter((c) => (f[c] || 0) + (x[c] || 0) > (assegnati[d][c] || 0))
+        : Object.keys(f).filter((c) => (f[c] || 0) > (assegnati[d][c] || 0));
+      if (!mancano.length) return null;
       const c = scegli(mancano);
       const liberi = mobili[d].filter((n) => (stato[n][d] || riposo) === riposo && ammessi(n, d).includes(c));
       if (!liberi.length) return null;
@@ -1251,10 +1302,16 @@
       let scopPeso = 0;
       let ecc = 0;
       let ris = 0;
+      let des = 0;
+      const perNomeDiS = (d2) => {
+        const y = {};
+        persone.forEach((n) => (y[n] = (s[n] || {})[d2] || ''));
+        return y;
+      };
       giorni.forEach((d) => {
         const x = {};
         persone.forEach((n) => (x[n] = s[n][d] || ''));
-        if (P.costoGiorno) regole += somma1(leggi(P.costoGiorno(d, x)));
+        if (P.costoGiorno) regole += somma1(leggi(P.costoGiorno(d, x, perNomeDiS)));
         const f = fab[d] || {};
         const cnt = {};
         persone.forEach((n) => {
@@ -1267,7 +1324,11 @@
           scopPeso += manca * ((pesoPosto[d] || {})[c] || 1);
           if ((riserv[d] || {})[c]) ris += manca;
         });
-        Object.keys(f).forEach((c) => (ecc += Math.max(0, (cnt[c] || 0) - (f[c] || 0))));
+        const fx = fabX[d] || {};
+        new Set(Object.keys(f).concat(Object.keys(fx))).forEach(
+          (c) => (ecc += Math.max(0, (cnt[c] || 0) - (f[c] || 0) - (fx[c] || 0))),
+        );
+        Object.keys(fx).forEach((c) => (des += Math.max(0, (fx[c] || 0) - Math.max(0, (cnt[c] || 0) - (f[c] || 0)))));
       });
       const notti = costoNottiDi(s);
       return {
@@ -1279,6 +1340,7 @@
         dopo: {
           scoperti: scop,
           eccesso: ecc,
+          desiderati: des,
           riservati: ris,
           notti: Math.round(notti * 100) / 100,
           regole: regole,
@@ -1287,6 +1349,7 @@
             regole +
             o.pesoScoperto * scopPeso +
             o.pesoEccesso * ecc +
+            o.pesoDesiderato * des +
             o.pesoCambio * cambi.length +
             o.pesoRiservato * ris +
             o.pesoNotti * notti,

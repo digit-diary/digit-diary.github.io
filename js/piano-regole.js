@@ -328,6 +328,30 @@
   // giorni_lavoro: giorni JS separati da virgola (0 = domenica, 1 = lunedi ... 6 =
   // sabato), come li salvano le caselle L M M G V S D; la domenica vale anche 7 (numero
   // della settimana italiana). dow e il giorno JS del turno (0 = domenica).
+  // TURNI VIETATI IN CERTI GIORNI (Fase 2 Tavoli, 19/11/2026: chi studia di giorno, niente
+  // pomeridiani dal lunedi al venerdi): colonna turni_vietati_giorni '1,2,2C,3,31@1,2,3,4,5;9@6' =
+  // gruppi «sigle @ giorni JS» (0 = domenica) separati da ';'. dow null = giorno non noto: non ferma.
+  function turnoVietatoNelGiorno(info, cod, dow) {
+    const v = String((info && info.turni_vietati_giorni) || '').trim();
+    if (!v || dow == null) return false;
+    const c = String(cod || '').toUpperCase();
+    return v.split(';').some((g) => {
+      const i = g.indexOf('@');
+      if (i < 0) return false;
+      const sigle = g
+        .substring(0, i)
+        .split(',')
+        .map((x) => x.trim().toUpperCase())
+        .filter(Boolean);
+      const giorni = g
+        .substring(i + 1)
+        .split(',')
+        .map((x) => parseInt(x))
+        .filter((x) => !isNaN(x))
+        .map((x) => (x === 7 ? 0 : x));
+      return giorni.includes(dow) && sigle.some((m) => (m.endsWith('*') ? c.startsWith(m.slice(0, -1)) : c === m));
+    });
+  }
   function lavoraNelGiorno(info, dow) {
     const g = String((info && info.giorni_lavoro) || '').trim();
     if (!g || dow == null) return true;
@@ -339,6 +363,7 @@
     if (info.solo_diurni && turno.tipo === 'NOTTURNO') return false;
     if (info.solo_notti && turno.tipo !== 'NOTTURNO') return false;
     if (ctx && ctx.dow != null && !lavoraNelGiorno(info, ctx.dow)) return false;
+    if (ctx && ctx.dow != null && turnoVietatoNelGiorno(info, turno.codice, ctx.dow)) return false;
     if (
       info.turni_bloccati &&
       info.turni_bloccati
@@ -450,6 +475,7 @@
     if (info.solo_diurni && turno.tipo === 'NOTTURNO') return no('solo_diurni');
     if (info.solo_notti && turno.tipo !== 'NOTTURNO') return no('solo_notti');
     if (ctx.dow != null && !lavoraNelGiorno(info, ctx.dow)) return no('giorno');
+    if (!mano && ctx.dow != null && turnoVietatoNelGiorno(info, cod, ctx.dow)) return no('vietato_giorno');
     if (
       !mano &&
       String(info.turni_bloccati || '')
@@ -1307,6 +1333,7 @@
     lavoraNelGiorno,
     violazioneFunzioneTurno,
     turniPersonali,
+    turnoVietatoNelGiorno,
     turniConsentitiVoci,
     turniConsentitiScrivi,
     turnoConsentitoDi,

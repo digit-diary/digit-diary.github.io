@@ -1241,14 +1241,31 @@ async function salvaPianoRegola(id, campo, valore) {
 // ================================================================
 let _pianoFabbCache = [];
 
-async function setPianoFabbisogno(codice, dstr, qDiretta) {
+// valore scritto nella cella del fabbisogno: '8' (posti obbligatori; i posti se possibile restano
+// come sono), '8+2' (8 obbligatori e 2 SE POSSIBILE, Fase 2 Tavoli), '' = 0. null = non valido
+function _pianoFabbLeggiValore(v) {
+  const s = String(v == null ? '' : v).replace(/\s+/g, '');
+  if (s === '') return { q: 0, qx: null };
+  const m = s.match(/^(\d{1,2})(?:\+(\d{1,2}))?$/);
+  if (!m) return null;
+  return { q: parseInt(m[1]), qx: m[2] != null ? parseInt(m[2]) : null };
+}
+// testo della cella: '8' o '8+2'
+function _pianoFabbTesto(f) {
+  if (!f) return '';
+  const qx = parseInt(f.quantita_extra) || 0;
+  return (f.quantita || 0) + (qx ? '+' + qx : '');
+}
+async function setPianoFabbisogno(codice, dstr, qDiretta, qxDiretta) {
   if (!puoGestirePiano()) return;
   if (!_pianoAzioneAutoConsentita('fabbisogno')) return; // visibile a tutti, modificabile con il permesso
   const esistente = _pianoFabbCache.find(
     (f) => f.turno_codice === codice && f.data === dstr && _repartoDi(f) === _pianoReparto(),
   );
   const attuale = esistente ? esistente.quantita : 0;
+  const attualeX = esistente ? parseInt(esistente.quantita_extra) || 0 : 0;
   let q;
+  let qx = qxDiretta;
   if (qDiretta != null) {
     q = qDiretta;
   } else {
@@ -1257,34 +1274,38 @@ async function setPianoFabbisogno(codice, dstr, qDiretta) {
         codice +
         ' il ' +
         new Date(dstr + 'T12:00:00').toLocaleDateString('it-IT') +
-        ' (0 = rimuovi):',
-      String(attuale),
+        ' (0 = rimuovi; 8+2 = 8 obbligatorie e 2 se possibile):',
+      _pianoFabbTesto(esistente) || '0',
     );
     if (v === null) return;
-    q = parseInt(v);
+    const lv = _pianoFabbLeggiValore(v);
+    q = lv ? lv.q : NaN;
+    qx = lv ? lv.qx : null;
   }
-  if (isNaN(q) || q < 0 || q > 99) {
-    toast('Inserisci un numero tra 0 e 99');
+  if (qx == null) qx = attualeX;
+  if (isNaN(q) || q < 0 || q > 99 || isNaN(qx) || qx < 0 || qx > 99) {
+    toast('Inserisci un numero tra 0 e 99 (oppure 8+2: obbligatori + se possibile)');
     return;
   }
-  if (q === attuale) {
+  if (q === attuale && qx === attualeX) {
     renderPiano();
     return;
   }
   try {
-    if (esistente && q === 0) {
+    if (esistente && q === 0 && qx === 0) {
       await secDel('piano_fabbisogni', 'id=eq.' + esistente.id);
     } else if (esistente) {
-      await secPatch('piano_fabbisogni', 'id=eq.' + esistente.id, { quantita: q });
-    } else if (q > 0) {
+      await secPatch('piano_fabbisogni', 'id=eq.' + esistente.id, { quantita: q, quantita_extra: qx });
+    } else if (q > 0 || qx > 0) {
       await secPost('piano_fabbisogni', {
         data: dstr,
         turno_codice: codice,
         quantita: q,
+        quantita_extra: qx,
         reparto_dip: _pianoReparto(),
       });
     } else return;
-    logAzione('Piano: fabbisogno', codice + ' ' + dstr + ' → ' + q);
+    logAzione('Piano: fabbisogno', codice + ' ' + dstr + ' → ' + q + (qx ? '+' + qx : ''));
     renderPiano();
   } catch (e) {
     toast('Errore salvataggio fabbisogno');
@@ -1308,11 +1329,12 @@ function fabbisognoInline(codice, dstr, el, opz) {
     (f) => f.turno_codice === codice && f.data === dstr && _repartoDi(f) === _pianoReparto(),
   );
   const attuale = esistente ? esistente.quantita : 0;
+  const attualeX = esistente ? parseInt(esistente.quantita_extra) || 0 : 0;
   const vecchio = el.innerHTML;
   el.innerHTML =
-    '<input type="text" inputmode="numeric" value="' +
-    (attuale || '') +
-    '" size="1" maxlength="2" style="width:100%;min-width:0;box-sizing:border-box;border:1px solid #1a4a7a;border-radius:0;padding:0;margin:0;font:inherit;font-weight:700;text-align:center;background:transparent;color:inherit">';
+    '<input type="text" value="' +
+    (attuale || attualeX ? _pianoFabbTesto(esistente) : '') +
+    '" size="1" maxlength="5" style="width:100%;min-width:0;box-sizing:border-box;border:1px solid #1a4a7a;border-radius:0;padding:0;margin:0;font:inherit;font-weight:700;text-align:center;background:transparent;color:inherit">';
   const inp = el.querySelector('input');
   inp.focus();
   if (opz.iniziale) {
@@ -1325,26 +1347,30 @@ function fabbisognoInline(codice, dstr, el, opz) {
     if (chiuso) return;
     chiuso = true;
     const v = inp.value.trim();
-    const q = v === '' ? 0 : parseInt(v);
+    const lv = _pianoFabbLeggiValore(v);
+    const q = lv ? lv.q : NaN;
+    const qx = lv ? lv.qx : null; // null = posti se possibile invariati
     // la cella attiva passa subito alla destinazione: il ridisegno la ritrova
     if (dopo) _fabbRicordaCella(dopo);
-    if (v !== '' && (isNaN(q) || q < 0 || q > 99)) {
+    if (!lv || q < 0 || q > 99) {
       el.innerHTML = vecchio;
-      toast('Inserisci un numero tra 0 e 99');
+      toast('Inserisci un numero tra 0 e 99 (oppure 8+2: obbligatori + se possibile)');
       if (dopo) _fabbSelezionaCella(dopo);
       return;
     }
+    // cella svuotata: anche i posti se possibile
+    const qxEff = v === '' ? 0 : qx;
     if (opz.blocco) {
       el.innerHTML = vecchio;
-      await fabbScriviSuSelezione(q, opz.blocco);
+      await fabbScriviSuSelezione(q, opz.blocco, qxEff);
       return;
     }
-    if (q === attuale) {
+    if (q === attuale && (qxEff == null || qxEff === attualeX)) {
       el.innerHTML = vecchio;
       _fabbSelezionaCella(dopo || el);
       return;
     }
-    await setPianoFabbisogno(codice, dstr, q);
+    await setPianoFabbisogno(codice, dstr, q, qxEff);
   };
   inp.addEventListener('keydown', (e) => {
     e.stopPropagation();
@@ -3099,9 +3125,11 @@ async function _pianoFabbisognoCopiaCalcola(ym, rep, presenti) {
   // (a pari frequenza il primo giorno del mese: righe in ordine di data).
   prec.sort((a, b) => String(a.data).localeCompare(String(b.data)));
   const perData = {};
+  // con i posti se possibile (quantita_extra, Fase 2): la cella vale 'quantita+extra'
   prec.forEach((f) => {
     perData[f.data] = perData[f.data] || {};
-    perData[f.data][f.turno_codice] = f.quantita;
+    const qx = parseInt(f.quantita_extra) || 0;
+    perData[f.data][f.turno_codice] = qx ? f.quantita + '+' + qx : f.quantita;
   });
   const perProfilo = {};
   Object.keys(perData).forEach((d) => {
@@ -3132,7 +3160,10 @@ async function _pianoFabbisognoCopiaCalcola(ym, rep, presenti) {
     if (!m) continue;
     Object.keys(m).forEach((cod) => {
       if (giaPresenti.has(dstr + '|' + cod)) return;
-      esito.nuovi.push({ data: dstr, turno_codice: cod, quantita: m[cod], reparto_dip: rep });
+      const pz = String(m[cod]).split('+');
+      const nuovo = { data: dstr, turno_codice: cod, quantita: parseInt(pz[0]) || 0, reparto_dip: rep };
+      if (parseInt(pz[1]) > 0) nuovo.quantita_extra = parseInt(pz[1]);
+      esito.nuovi.push(nuovo);
     });
   }
   esito.senzaModello = Object.keys(riepilogo).filter((k) => !modello[k]);

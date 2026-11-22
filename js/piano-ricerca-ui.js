@@ -100,7 +100,10 @@ function _ricercaRegolaDiQualita(msg) {
   const m = String(msg || '');
   return (
     /^giorno \d+, .*: .*(di livello L\d+ o più \(minimo|livello medio )/.test(m) ||
-    /^giorno \d+: servono \d+ con /.test(m)
+    /^giorno \d+: servono \d+ con /.test(m) ||
+    // Fase 2 Tavoli (19/11/2026): massimo con una competenza e weekend liberi, se possibile
+    /^giorno \d+: al massimo \d+ con /.test(m) ||
+    /^giorno \d+: weekend liberi \d+ /.test(m)
   );
 }
 // TURNO DI NOTTE per l equita: finisce dopo la mezzanotte, alle 2 o piu tardi (ai Tavoli quasi
@@ -207,10 +210,16 @@ function _ricercaPuntiDi(msg) {
   const k = _ricercaTipoViolazione(msg);
   if (k === 'oreSotto') return RICERCA_PESI.oreSotto;
   // minimo con una competenza SU CERTI TURNI (es. accoglienza su S5): quasi un posto (16/10/2026)
-  if (k === 'qualita')
-    return / su [A-Z0-9*, ]+ \(trovati \d+\)$/.test(String(msg || ''))
-      ? RICERCA_PESI.qualitaTurni
-      : RICERCA_PESI.qualita;
+  if (k === 'qualita') {
+    const s = String(msg || '');
+    const base = / su [A-Z0-9*, ]+ \(trovati \d+\)$/.test(s) ? RICERCA_PESI.qualitaTurni : RICERCA_PESI.qualita;
+    // massimo e weekend liberi (Fase 2): pesano per ogni persona in piu del massimo
+    const mx =
+      /: al massimo (\d+) con .*\(trovati (\d+)\)$/.exec(s) ||
+      /weekend liberi \d+ \(al massimo (\d+) .*trovati (\d+)\)$/.exec(s);
+    if (mx) return base * Math.max(1, parseInt(mx[2], 10) - parseInt(mx[1], 10));
+    return base;
+  }
   if (k === 'regola' || k === 'limite_gruppo' || k === 'oreSopra') return RICERCA_PESI.regola;
   if (k === 'sabato_tardi') return _ricercaSabatoCopertura() ? RICERCA_PESI.sabatoTardi : RICERCA_PESI.regola;
   // le domeniche libere: per ogni domenica mancante
@@ -368,11 +377,16 @@ async function _ricercaPrepara(opz) {
   });
   // fabbisogno, tolti i posti gia coperti da chi non partecipa (coperture da altri settori)
   const fabbisogno = {};
+  // posti SE POSSIBILE sopra il fabbisogno (quantita_extra, Fase 2 Tavoli 19/11/2026): non sono
+  // scoperti ne doppioni; un posto vuoto costa poco (pesoDesiderato del motore)
+  const fabbisognoExtra = {};
   (fabbRighe || []).forEach((f) => {
     const d = String(f.data).substring(0, 10);
     if (!apertiSet.has(d)) return;
     const q = parseInt(f.quantita) || 0;
     if (q) (fabbisogno[d] = fabbisogno[d] || {})[f.turno_codice] = q;
+    const qx = opz.soloNuoviBuchi ? 0 : parseInt(f.quantita_extra) || 0;
+    if (qx > 0) (fabbisognoExtra[d] = fabbisognoExtra[d] || {})[f.turno_codice] = qx;
   });
   const nomiSet = new Set(nomi);
   _pianoRighe.forEach((r) => {
@@ -430,7 +444,8 @@ async function _ricercaPrepara(opz) {
     const dow = new Date(d + 'T12:00:00').getDay();
     const wd = (righeDi[n + '|' + d] || [])[0];
     const isWd = wd && wd.codice === 'WD';
-    const out = Object.keys(fabbisogno[d] || {}).filter((c) => {
+    const codiciGiorno = [...new Set(Object.keys(fabbisogno[d] || {}).concat(Object.keys(fabbisognoExtra[d] || {})))];
+    const out = codiciGiorno.filter((c) => {
       const t = turnoInfoDi[c];
       if (!t) return false;
       if (isWd && t.tipo === 'NOTTURNO') return false; // WD = qui deve lavorare di giorno
@@ -590,22 +605,42 @@ async function _ricercaPrepara(opz) {
     (r) => r.attivo !== false && (r.reparto_dip || 'slots') === rep,
   );
   const estranei = _pianoRighe.filter((r) => !nomiSet.has(r.collaboratore));
+  // WEEKEND LIBERI (regola massimo_weekend_liberi): la domenica si valuta con il sabato
+  const conWeekend = (pianoRegoleGruppoCache || []).some(
+    (r) =>
+      r.attivo !== false &&
+      (r.reparto_dip || 'slots') === rep &&
+      String(r.tipo_regola || '').toLowerCase() === 'massimo_weekend_liberi',
+  );
+  const giornoPrima = (d) => {
+    const x = new Date(d + 'T12:00:00');
+    x.setDate(x.getDate() - 1);
+    return dataLocaleISO(x);
+  };
+  const righeGiorno = (d, perNome) => {
+    const righe = estranei.filter((r) => String(r.data).startsWith(d));
+    Object.keys(perNome).forEach((n) => {
+      if (mobile[n + '|' + d]) {
+        // l allievo in formazione (~) non conta per le regole fra persone
+        if (perNome[n] && perNome[n][0] !== '~')
+          righe.push({ collaboratore: n, data: d, codice: perNome[n], reparto_dip: rep });
+      } else (righeDi[n + '|' + d] || []).forEach((r) => righe.push(r));
+    });
+    return righe;
+  };
   const valutaGiorno = conGruppi
-    ? (d, perNome) => {
+    ? (d, perNome, perNomeDi) => {
         const g = parseInt(d.substring(8, 10));
-        const righe = estranei.filter((r) => String(r.data).startsWith(d));
-        Object.keys(perNome).forEach((n) => {
-          if (mobile[n + '|' + d]) {
-            // l allievo in formazione (~) non conta per le regole fra persone
-            if (perNome[n] && perNome[n][0] !== '~')
-              righe.push({ collaboratore: n, data: d, codice: perNome[n], reparto_dip: rep });
-          } else (righeDi[n + '|' + d] || []).forEach((r) => righe.push(r));
-        });
+        let righe = righeGiorno(d, perNome);
+        if (conWeekend && perNomeDi && new Date(d + 'T12:00:00').getDay() === 0 && g > 1) {
+          const sab = giornoPrima(d);
+          righe = righe.concat(righeGiorno(sab, perNomeDi(sab)));
+        }
         const viol = _pianoViolazioniGruppi(righe, ctx).filter((v) => v.giorno === g);
         return { costo: _ricercaPesoGruppi(viol), conti: _ricercaContiDi(viol) };
       }
     : null;
-  const costoGiorno = valutaGiorno ? (d, perNome) => valutaGiorno(d, perNome).costo : null;
+  const costoGiorno = valutaGiorno ? (d, perNome, perNomeDi) => valutaGiorno(d, perNome, perNomeDi).costo : null;
   // regole di gruppo sul MESE intero (limite e minimo di una funzione nel mese)
   const conGruppiMese = (pianoRegoleGruppoCache || []).some(
     (r) =>
@@ -679,6 +714,16 @@ async function _ricercaPrepara(opz) {
       stato: stato,
       riposo: '',
       fabbisogno: fabbisogno,
+      fabbisognoExtra: fabbisognoExtra,
+      // il sabato cambia il costo della domenica (weekend liberi)
+      giorniCollegati: conWeekend
+        ? (d) => {
+            if (new Date(d + 'T12:00:00').getDay() !== 6) return [];
+            const x = new Date(d + 'T12:00:00');
+            x.setDate(x.getDate() + 1);
+            return [dataLocaleISO(x)];
+          }
+        : null,
       modificabile: (n, d) => !!mobile[n + '|' + d],
       ammessi: ammessi,
       costoPersona: cP,

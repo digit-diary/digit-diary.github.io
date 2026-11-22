@@ -248,16 +248,31 @@ function _pianoInFascia(r, f) {
   const ov = Math.min(x.fin - base, f.fin) - Math.max(x.ini - base, f.ini);
   return ov >= Math.min(2, (f.fin - f.ini) / 2) - 1e-9;
 }
+// competenza della persona; con piu chiavi unite da + basta UNA (Tavoli, Fase 2 del 19/11/2026:
+// «almeno 6 tra DI, ISP1, ISP2 e ISP3» = 'di+isp1+isp2+isp3': la persona conta una volta sola)
 function _pianoHaCompetenza(info, key) {
   const c = (info && info.competenze) || {};
-  const k = String(key || '').toLowerCase();
-  return Object.keys(c).some((x) => x.toLowerCase() === k && c[x] === true);
+  const chiavi = String(key || '')
+    .toLowerCase()
+    .split('+')
+    .map((x) => x.trim())
+    .filter(Boolean);
+  return Object.keys(c).some((x) => c[x] === true && chiavi.includes(x.toLowerCase()));
 }
 function _pianoEtichettaCompetenza(key, rep) {
   const l =
     (typeof getCompetenzeConfigAll === 'function' ? getCompetenzeConfigAll()[rep || _pianoReparto()] : null) || [];
-  const c = l.find((x) => String(x.key).toLowerCase() === String(key || '').toLowerCase());
-  return c ? c.label : String(key || '').toLowerCase();
+  const una = (k) => {
+    const c = l.find((x) => String(x.key).toLowerCase() === k);
+    return c ? c.label : k;
+  };
+  const chiavi = String(key || '')
+    .toLowerCase()
+    .split('+')
+    .map((x) => x.trim())
+    .filter(Boolean);
+  if (chiavi.length < 2) return una(chiavi[0] || '');
+  return 'una fra ' + chiavi.map(una).join(', ');
 }
 // elenco di sigle "S5, S31" -> ['S5', 'S31']
 function _pianoListaSigle(v) {
@@ -272,7 +287,11 @@ function _pianoListaSigle(v) {
 function _pianoPunteggioQualita(t, codice, g, dstr, dowG, nomiLv, cella, livelloDi) {
   const regole = _pianoRegoleGruppoDi((t.gruppo || '').toUpperCase())
     .concat(_pianoRegoleGruppoDi('*'))
-    .filter((rg) => /^(minimo_competenza_giorno|equilibrio_livelli)$/.test(String(rg.tipo_regola || '').toLowerCase()));
+    .filter((rg) =>
+      /^(minimo_competenza_giorno|massimo_competenza_giorno|equilibrio_livelli)$/.test(
+        String(rg.tipo_regola || '').toLowerCase(),
+      ),
+    );
   if (!regole.length) {
     const zero = () => 0;
     zero.primo = zero;
@@ -291,9 +310,10 @@ function _pianoPunteggioQualita(t, codice, g, dstr, dowG, nomiLv, cella, livello
     const tr = String(rg.tipo_regola || '').toLowerCase();
     const p = String(rg.valore || '').split('|');
     const grR = String(rg.gruppo || '').toUpperCase();
-    if (tr === 'minimo_competenza_giorno') {
+    if (tr === 'minimo_competenza_giorno' || tr === 'massimo_competenza_giorno') {
+      const massimo = tr === 'massimo_competenza_giorno';
       const comp = p[0] || '';
-      const nMin = parseInt(p[1]) || 1;
+      const nMin = massimo ? parseInt(p[1]) || 0 : parseInt(p[1]) || 1;
       const tipoF = String(p[2] || '').toUpperCase();
       const dows = p[3] ? p[3].split(',').map((x) => parseInt(x)) : null;
       const fascia = p[4] ? _pianoFasciaDaTesto(p[4]) : null;
@@ -311,6 +331,14 @@ function _pianoPunteggioQualita(t, codice, g, dstr, dowG, nomiLv, cella, livello
         if (soloTurni.length && !soloTurni.includes(String(cod).toUpperCase())) continue;
         if (fascia && !_pianoInFascia({ codice: cod, data: dstr }, fascia)) continue;
         if (_pianoHaCompetenza(_pianoCollabInfo(x), comp)) gia++;
+      }
+      // MASSIMO (Fase 2 Tavoli): gia al massimo -> chi ha la competenza viene dopo (se possibile)
+      if (massimo) {
+        if (gia >= nMin) {
+          funzioni.push((n) => (_pianoHaCompetenza(_pianoCollabInfo(n), comp) ? 4 : 0));
+          primi.push((n) => (_pianoHaCompetenza(_pianoCollabInfo(n), comp) ? 1 : 0));
+        }
+        continue;
       }
       if (gia < nMin) {
         funzioni.push((n) => (_pianoHaCompetenza(_pianoCollabInfo(n), comp) ? -3 : 0));
@@ -1306,6 +1334,30 @@ function _pianoViolazioniPersona(nome, righeMese, righeSett, ctx) {
     }
   });
   const rigaDi = (g) => righeG[g] || { codice: giorni[g] || '', data: dstrDi(g) };
+  // GIORNI GARANTITI (Fase 2 Tavoli, 19/11/2026, giorni_garantiti della scheda): in quei giorni la
+  // persona lavora, se disponibile (vacanza, malattia, ND, CGF: niente segnalazione)
+  {
+    const infoG = typeof _pianoCollabInfo === 'function' ? _pianoCollabInfo(nome) : null;
+    const vg = String((infoG && infoG.giorni_garantiti) || '').trim();
+    if (vg) {
+      const NOMI_GG = ['domenica', 'lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato'];
+      const setG = new Set(
+        vg
+          .split(',')
+          .map((x) => parseInt(x))
+          .map((x) => (x === 7 ? 0 : x)),
+      );
+      for (let g = 1; g <= nGiorni; g++) {
+        const d = dstrDi(g);
+        const dow = new Date(d + 'T12:00:00').getDay();
+        if (!setG.has(dow)) continue;
+        if (typeof _pianoOperativoIl === 'function' && !_pianoOperativoIl(infoG, d)) continue;
+        const c = String(giorni[g] || '').toUpperCase();
+        if (_pianoIsLavoro(c) || PIANO_CODICI_ASSENZA_WE.includes(c) || c === 'CGF') continue;
+        aggiungi(g, 'giorno garantito senza turno (' + NOMI_GG[dow] + ')');
+      }
+    }
+  }
   // riposo settimanale attorno alla domenica (35 / 47 ore)
   _pianoRiposiSettimanali(righeSett).forEach((v) => {
     const g = v.domenica;
@@ -1770,11 +1822,146 @@ function _pianoBlocchiMese(righe) {
   });
   return out.sort((a, b) => a.nome.localeCompare(b.nome) || a.giorno - b.giorno);
 }
+// WEEKEND LIBERI (Fase 2 Tavoli, regola di gruppo massimo_weekend_liberi, 19/11/2026): un weekend
+// libero = sabato E domenica senza turno. Al massimo quanti, secondo quante persone sono in vacanza
+// in quella settimana (lunedi-domenica): valore '0-2:3;3:3;4:2;5-99:1' = con 0-2 in vacanza al massimo
+// 3 weekend liberi, con 3 al massimo 3, con 4 al massimo 2, da 5 in su al massimo 1. Contano i FISSI
+// del settore che il programma pianifica (non i jolly, non chi ha «Turni solo a mano», es. i SUP dei
+// Tavoli) e non in vacanza quella settimana. E una regola SE POSSIBILE (qualita).
+const PIANO_CODICI_ASSENZA_WE = ['V', 'M', 'M1', 'ASS', 'ND', 'INF', 'MAT', 'MIL'];
+function _pianoWeekendScala(valore) {
+  return String(valore || '')
+    .split(';')
+    .map((x) => x.trim())
+    .filter(Boolean)
+    .map((x) => {
+      const m = x.match(/^(\d+)(?:-(\d+))?:(\d+)$/);
+      return m ? { da: parseInt(m[1]), a: m[2] != null ? parseInt(m[2]) : parseInt(m[1]), max: parseInt(m[3]) } : null;
+    })
+    .filter(Boolean);
+}
+function _pianoWeekendMax(scala, nV) {
+  const s = (scala || []).find((x) => nV >= x.da && nV <= x.a);
+  return s ? s.max : null;
+}
+// persone che contano per la regola: fissi del settore, pianificati dal programma
+function _pianoWeekendPersone(rep) {
+  return (typeof collaboratoriCache !== 'undefined' ? collaboratoriCache : []).filter(
+    (c) => c.attivo !== false && _repartoDi(c) === rep && !c.is_jolly && c.impiego !== 'jolly' && !c.turni_solo_a_mano,
+  );
+}
+// nomi in vacanza nella settimana del lunedi dato (V in qualsiasi giorno lun-dom), dalle righe date
+function _pianoWeekendInVacanza(righe, lunedi) {
+  const giorni = new Set();
+  const d0 = new Date(lunedi + 'T12:00:00');
+  for (let k = 0; k < 7; k++) {
+    const x = new Date(d0);
+    x.setDate(d0.getDate() + k);
+    giorni.add(dataLocaleISO(x));
+  }
+  const out = new Set();
+  (righe || []).forEach((r) => {
+    if (String(r.codice || '').toUpperCase() === 'V' && giorni.has(String(r.data).substring(0, 10)))
+      out.add(r.collaboratore);
+  });
+  return out;
+}
+function _pianoWeekendLiberiViol(righe, ym, nGiorni, valore) {
+  const scala = _pianoWeekendScala(valore);
+  if (!scala.length) return [];
+  const rep = _pianoReparto();
+  const persone = _pianoWeekendPersone(rep);
+  const cod = {};
+  (righe || []).forEach((r) => {
+    const k = r.collaboratore + '|' + String(r.data).substring(0, 10);
+    if (!cod[k] || _pianoIsLavoro(r.codice)) cod[k] = String(r.codice || '').toUpperCase();
+  });
+  // le vacanze non le cambia la ricerca: righe del piano intero del mese e dei bordi
+  const tutte = (typeof _pianoRigheSettimane === 'function' ? _pianoRigheSettimane() : []).concat(righe || []);
+  const out = [];
+  for (let g = 2; g <= nGiorni; g++) {
+    const dom = ym + '-' + String(g).padStart(2, '0');
+    if (new Date(dom + 'T12:00:00').getDay() !== 0) continue;
+    const sab = ym + '-' + String(g - 1).padStart(2, '0');
+    // solo se le righe date comprendono il weekend (la ricerca valuta un giorno alla volta)
+    if (
+      !(righe || []).some((r) => String(r.data).startsWith(sab)) ||
+      !(righe || []).some((r) => String(r.data).startsWith(dom))
+    )
+      continue;
+    const inV = _pianoWeekendInVacanza(tutte, _pianoLunediDi(dom));
+    const nV = persone.filter((c) => inV.has(c.nome)).length;
+    const max = _pianoWeekendMax(scala, nV);
+    if (max == null) continue;
+    const liberi = persone.filter((c) => {
+      if (inV.has(c.nome) || !_pianoOperativoIl(c, sab) || !_pianoOperativoIl(c, dom)) return false;
+      const a = cod[c.nome + '|' + sab] || '';
+      const b = cod[c.nome + '|' + dom] || '';
+      if (_pianoIsLavoro(a) || _pianoIsLavoro(b)) return false;
+      return !PIANO_CODICI_ASSENZA_WE.includes(a) && !PIANO_CODICI_ASSENZA_WE.includes(b);
+    });
+    if (liberi.length > max)
+      out.push({
+        nome: '(settore)',
+        giorno: g,
+        msg:
+          'giorno ' +
+          g +
+          ': weekend liberi ' +
+          liberi.length +
+          ' (al massimo ' +
+          max +
+          ' con ' +
+          nV +
+          ' in vacanza nella settimana; trovati ' +
+          liberi.length +
+          ')',
+      });
+  }
+  return out;
+}
 // regole fra persone: accompagnamento, limiti e minimi per gruppo (righe del mese)
 function _pianoViolazioniGruppi(righe, ctx) {
   const ym = ctx.ym;
   const nGiorni = ctx.nGiorni;
   const _pianoRighe = righe;
+  // righe per giorno, una volta sola: Migliora chiama questa funzione per ogni mossa e le regole
+  // giorno per giorno scorrevano tutte le righe per ogni giorno (31 volte per regola)
+  const _perG = {};
+  _pianoRighe.forEach((r) =>
+    (_perG[parseInt(String(r.data).split('-')[2])] = _perG[parseInt(String(r.data).split('-')[2])] || []).push(r),
+  );
+  const righeDelG = (g) => _perG[g] || [];
+  // memoria della chiamata (Migliora: migliaia di chiamate): turni, schede e competenze
+  const _mT = new Map();
+  const _turnoInfoM = (c) => {
+    if (!_mT.has(c)) _mT.set(c, _pianoTurnoInfo(c));
+    return _mT.get(c);
+  };
+  const _mC = new Map();
+  const _collabInfoM = (n) => {
+    if (!_mC.has(n)) _mC.set(n, _pianoCollabInfo(n));
+    return _mC.get(n);
+  };
+  const _mK = new Map();
+  const _haCompM = (n, comp) => {
+    const k = n + '|' + comp;
+    if (!_mK.has(k)) _mK.set(k, _pianoHaCompetenza(_collabInfoM(n), comp));
+    return _mK.get(k);
+  };
+  // la cella copre un posto del settore aperto: dipende solo da sigla e settore della riga
+  const _mQ = new Map();
+  const _copreQuiM = (r) => {
+    const k = (r && r.codice) + '|' + ((r && r.reparto_dip) || 'slots');
+    if (!_mQ.has(k)) _mQ.set(k, _pianoCopreQui(r));
+    // l allievo in formazione non copre (come _pianoCopreFabbisogno): dipende dalla cella
+    return _mQ.get(k) && !_pianoCellaAllievo(r);
+  };
+  const _mR = new Map();
+  const _regoleGruppoM = (g) => {
+    if (!_mR.has(g)) _mR.set(g, _pianoRegoleGruppoDi(g));
+    return _mR.get(g);
+  };
   const out = [];
   const lista = { push: (x) => out.push({ nome: x.nome, giorno: x.giorno, msg: x.msg, celle: [] }) };
   const aggiungi = (nome, giorno, msg) =>
@@ -1810,12 +1997,12 @@ function _pianoViolazioniGruppi(righe, ctx) {
     const lavoraFz = {}; // FZ -> Set(nomi) con almeno un turno di questo settore nel mese
     const perGruppoGiornoTot = {}; // GRUPPO|g -> n
     _pianoRighe.forEach((r) => {
-      if (!_pianoCopreFabbisogno(r)) return; // copertura: solo i turni di questo settore, non l allievo
-      const t = _pianoTurnoInfo(r.codice);
+      if (!_copreQuiM(r)) return; // copertura: solo i turni di questo settore, non l allievo
+      const t = _turnoInfoM(r.codice);
       if (!t) return;
       const gr = (t.gruppo || '').toUpperCase();
       const g = parseInt(r.data.split('-')[2]);
-      const fz = (((_pianoCollabInfo(r.collaboratore) || {}).funzione || '') + '').toUpperCase();
+      const fz = (((_collabInfoM(r.collaboratore) || {}).funzione || '') + '').toUpperCase();
       // anche sotto "*" (gruppo "tutti" nelle regole): prima le regole di funzione con
       // gruppo "tutti" non contavano nessuno (il minimo segnalava sempre, il massimo mai)
       for (const gk of [gr, '*']) {
@@ -1829,18 +2016,18 @@ function _pianoViolazioniGruppi(righe, ctx) {
       }
       if (String(r.data).startsWith(ym)) (lavoraFz[fz] = lavoraFz[fz] || new Set()).add(r.collaboratore);
       // blocca_tipo_turno + richiede_campo + accompagnamento: controlli per cella
-      for (const rg of _pianoRegoleGruppoDi(gr)) {
+      for (const rg of _regoleGruppoM(gr)) {
         const tipoR = (rg.tipo_regola || '').toLowerCase();
         if (tipoR === 'blocca_tipo_turno') {
           const tipi = rg.valore.split(',').map((x) => x.trim().toUpperCase());
           if (tipi.includes((t.tipo || '').toUpperCase()))
             aggiungi(r.collaboratore, g, 'turno ' + r.codice + ' di tipo ' + t.tipo + ' vietato nel gruppo ' + gr);
         } else if (tipoR === 'richiede_campo') {
-          if (!_pianoCampoOk(_pianoCollabInfo(r.collaboratore), rg.valore))
+          if (!_pianoCampoOk(_collabInfoM(r.collaboratore), rg.valore))
             aggiungi(r.collaboratore, g, 'gruppo ' + gr + ' richiede ' + rg.valore);
         }
       }
-      const infoAcc = _pianoCollabInfo(r.collaboratore);
+      const infoAcc = _collabInfoM(r.collaboratore);
       if (infoAcc && infoAcc.accompagnamento_settori) {
         const grAcc = _pianoAccompagnamentoDi(infoAcc);
         if (grAcc.includes(gr)) r._accGruppo = gr;
@@ -1861,11 +2048,15 @@ function _pianoViolazioniGruppi(righe, ctx) {
     // limiti e minimi per gruppo
     const gruppi = [...new Set(pianoRegoleGruppoCache.map((r) => (r.gruppo || '').toUpperCase()))];
     for (const gr of gruppi) {
-      for (const rg of _pianoRegoleGruppoDi(gr)) {
+      for (const rg of _regoleGruppoM(gr)) {
         const tipoR = (rg.tipo_regola || '').toLowerCase();
         const parti = rg.valore.split(':');
         const fu = (parti[0] || '').toUpperCase();
         const nVal = parseInt(parti[1]) || 1;
+        if (tipoR === 'massimo_weekend_liberi') {
+          _pianoWeekendLiberiViol(_pianoRighe, ym, nGiorni, rg.valore).forEach((v) => lista.push(v));
+          continue;
+        }
         if (tipoR === 'limite_funzione_giorno') {
           for (let g = 1; g <= nGiorni; g++) {
             const lista2 = perGruppoGiornoFz[gr + '|' + fu + '|' + g] || [];
@@ -1903,25 +2094,26 @@ function _pianoViolazioniGruppi(righe, ctx) {
           const tipoF = (parti[2] || '').toUpperCase();
           const dows = parti[3] ? parti[3].split(',').map((x) => parseInt(x)) : null;
           for (let g = 1; g <= nGiorni; g++) {
+            if (!righeDelG(g).length) continue;
             const dstr = ym + '-' + String(g).padStart(2, '0');
             const dowPy = (new Date(dstr + 'T12:00:00').getDay() + 6) % 7;
             if (dows && !dows.includes(dowPy)) continue;
             // conta la funzione richiesta su turni del tipo filtrato nel gruppo
             let conta = 0;
-            _pianoRighe.forEach((r) => {
+            righeDelG(g).forEach((r) => {
               if (parseInt(r.data.split('-')[2]) !== g) return;
-              if (!_pianoCopreFabbisogno(r)) return;
-              const t = _pianoTurnoInfo(r.codice);
+              if (!_copreQuiM(r)) return;
+              const t = _turnoInfoM(r.codice);
               if (!t || (gr !== '*' && (t.gruppo || '').toUpperCase() !== gr)) return;
               if (tipoF && (t.tipo || '').toUpperCase() !== tipoF) return;
-              if ((((_pianoCollabInfo(r.collaboratore) || {}).funzione || '') + '').toUpperCase() === fu) conta++;
+              if ((((_collabInfoM(r.collaboratore) || {}).funzione || '') + '').toUpperCase() === fu) conta++;
             });
             // segnala solo se quel giorno il gruppo ha turni del tipo richiesto
             let turniQuelGiorno = 0;
-            _pianoRighe.forEach((r) => {
+            righeDelG(g).forEach((r) => {
               if (parseInt(r.data.split('-')[2]) !== g) return;
-              if (!_pianoCopreQui(r)) return;
-              const t = _pianoTurnoInfo(r.codice);
+              if (!_copreQuiM(r)) return;
+              const t = _turnoInfoM(r.codice);
               if (
                 t &&
                 (gr === '*' || (t.gruppo || '').toUpperCase() === gr) &&
@@ -1948,33 +2140,63 @@ function _pianoViolazioniGruppi(righe, ctx) {
                   ')',
               });
           }
-        } else if (tipoR === 'minimo_competenza_giorno') {
+        } else if (tipoR === 'minimo_competenza_giorno' || tipoR === 'massimo_competenza_giorno') {
           // 'POKER|2|NOTTURNO|4,5|22:00-02:00' = almeno 2 persone con la competenza (anche
           // una specialita Extra) sui turni del gruppo; tipo, giorni (0 = lunedi) e fascia
-          // oraria facoltativi (v430)
+          // oraria facoltativi (v430). Competenze unite da + = basta una (Fase 2 Tavoli,
+          // 'di+isp1+isp2+isp3'); massimo_competenza_giorno = AL MASSIMO quante (stesso formato,
+          // es. 'di+isp1|5||6,0,1,2,3||4,41,5,6,63,7,7C,8,8C,9,9C,10,10C' = sera dom-gio max 5)
+          const massimo = tipoR === 'massimo_competenza_giorno';
           const pc = rg.valore.split('|');
           const comp = pc[0] || '';
-          const nMin = parseInt(pc[1]) || 1;
+          const nMin = massimo ? parseInt(pc[1]) || 0 : parseInt(pc[1]) || 1;
           const tipoF = (pc[2] || '').toUpperCase();
           const dows = pc[3] ? pc[3].split(',').map((x) => parseInt(x)) : null;
           const fascia = pc[4] ? _pianoFasciaDaTesto(pc[4]) : null;
           const soloTurni = _pianoListaSigle(pc[5]);
-          const nome = _pianoEtichettaCompetenza(comp);
+          const soloSet = new Set(soloTurni);
+          // etichetta solo se serve un messaggio (questa funzione gira a ogni mossa di Migliora)
+          let _nomeC = null;
+          const nomeC = () => _nomeC || (_nomeC = _pianoEtichettaCompetenza(comp));
           for (let g = 1; g <= nGiorni; g++) {
-            const dstr = ym + '-' + String(g).padStart(2, '0');
-            if (dows && !dows.includes((new Date(dstr + 'T12:00:00').getDay() + 6) % 7)) continue;
+            const delG = righeDelG(g);
+            if (!delG.length) continue;
+            if (dows && !dows.includes((new Date(delG[0].data.substring(0, 10) + 'T12:00:00').getDay() + 6) % 7))
+              continue;
             let conta = 0;
             let turniQuelGiorno = 0;
-            _pianoRighe.forEach((r) => {
-              if (parseInt(r.data.split('-')[2]) !== g || !_pianoCopreFabbisogno(r)) return;
-              const t = _pianoTurnoInfo(r.codice);
-              if (!t || (gr !== '*' && (t.gruppo || '').toUpperCase() !== gr)) return;
-              if (tipoF && (t.tipo || '').toUpperCase() !== tipoF) return;
-              if (fascia && !_pianoInFascia(r, fascia)) return;
-              if (soloTurni.length && !soloTurni.includes(String(r.codice).toUpperCase())) return;
+            for (const r of delG) {
+              if (soloSet.size && !soloSet.has(String(r.codice).toUpperCase())) continue;
+              if (!_copreQuiM(r)) continue;
+              const t = _turnoInfoM(r.codice);
+              if (!t || (gr !== '*' && (t.gruppo || '').toUpperCase() !== gr)) continue;
+              if (tipoF && (t.tipo || '').toUpperCase() !== tipoF) continue;
+              if (fascia && !_pianoInFascia(r, fascia)) continue;
               turniQuelGiorno++;
-              if (_pianoHaCompetenza(_pianoCollabInfo(r.collaboratore), comp)) conta++;
-            });
+              if (_haCompM(r.collaboratore, comp)) conta++;
+            }
+            if (massimo) {
+              if (conta > nMin)
+                lista.push({
+                  nome: '(' + (gr === '*' ? 'settore' : gr) + ')',
+                  giorno: g,
+                  msg:
+                    'giorno ' +
+                    g +
+                    ': al massimo ' +
+                    nMin +
+                    ' con ' +
+                    nomeC() +
+                    (gr !== '*' ? ' nel gruppo ' + gr : '') +
+                    (tipoF ? ' sui turni ' + tipoF : '') +
+                    (fascia ? ' fra le ' + fascia.etichetta.replace('-', ' e le ') : '') +
+                    (soloTurni.length ? ' su ' + soloTurni.join(', ') : '') +
+                    ' (trovati ' +
+                    conta +
+                    ')',
+                });
+              continue;
+            }
             if (turniQuelGiorno && conta < nMin)
               lista.push({
                 nome: '(' + (gr === '*' ? 'settore' : gr) + ')',
@@ -1985,7 +2207,7 @@ function _pianoViolazioniGruppi(righe, ctx) {
                   ': servono ' +
                   nMin +
                   ' con ' +
-                  nome +
+                  nomeC() +
                   (gr !== '*' ? ' nel gruppo ' + gr : '') +
                   (tipoF ? ' sui turni ' + tipoF : '') +
                   (fascia ? ' fra le ' + fascia.etichetta.replace('-', ' e le ') : '') +
@@ -2006,14 +2228,15 @@ function _pianoViolazioniGruppi(righe, ctx) {
           const dows = pe[4] ? pe[4].split(',').map((x) => parseInt(x)) : null;
           const fmt = (x) => String(Math.round(x * 10) / 10).replace('.', ',');
           for (let g = 1; g <= nGiorni; g++) {
+            if (!righeDelG(g).length) continue;
             const dstr = ym + '-' + String(g).padStart(2, '0');
             if (dows && !dows.includes((new Date(dstr + 'T12:00:00').getDay() + 6) % 7)) continue;
-            const delGiorno = _pianoRighe.filter((r) => {
-              if (parseInt(r.data.split('-')[2]) !== g || !_pianoCopreFabbisogno(r)) return false;
-              const t = _pianoTurnoInfo(r.codice);
+            const delGiorno = righeDelG(g).filter((r) => {
+              if (parseInt(r.data.split('-')[2]) !== g || !_copreQuiM(r)) return false;
+              const t = _turnoInfoM(r.codice);
               return t && (gr === '*' || (t.gruppo || '').toUpperCase() === gr);
             });
-            const lv = (r) => _pianoLivelloNelSettore(_pianoCollabInfo(r.collaboratore));
+            const lv = (r) => _pianoLivelloNelSettore(_collabInfoM(r.collaboratore));
             const tutti = delGiorno.map(lv).filter((x) => x != null);
             if (!tutti.length) continue;
             const mG = tutti.reduce((a, v) => a + v, 0) / tutti.length;
@@ -2048,16 +2271,17 @@ function _pianoViolazioniGruppi(righe, ctx) {
             (gr === '*' || (t.gruppo || '').toUpperCase() === gr) &&
             (!tipoF || (t.tipo || '').toUpperCase() === tipoF);
           for (let g = 1; g <= nGiorni; g++) {
+            if (!righeDelG(g).length) continue;
             const dstr = ym + '-' + String(g).padStart(2, '0');
             const dowPy = (new Date(dstr + 'T12:00:00').getDay() + 6) % 7;
             if (dows && !dows.includes(dowPy)) continue;
             let conta = 0;
             let turniQuelGiorno = 0;
-            _pianoRighe.forEach((r) => {
-              if (parseInt(r.data.split('-')[2]) !== g || !_pianoCopreFabbisogno(r)) return;
-              if (!nelGruppo(_pianoTurnoInfo(r.codice))) return;
+            righeDelG(g).forEach((r) => {
+              if (parseInt(r.data.split('-')[2]) !== g || !_copreQuiM(r)) return;
+              if (!nelGruppo(_turnoInfoM(r.codice))) return;
               turniQuelGiorno++;
-              const lv = _pianoLivelloNelSettore(_pianoCollabInfo(r.collaboratore));
+              const lv = _pianoLivelloNelSettore(_collabInfoM(r.collaboratore));
               if (lv != null && lv >= lvMin) conta++;
             });
             if (turniQuelGiorno && conta < nVal)
@@ -2144,6 +2368,8 @@ function _pianoCalcolaViolazioni() {
     else if (info.solo_diurni && t.tipo === 'NOTTURNO') msg = 'preferenza solo diurni: ' + r.codice + ' e notturno';
     else if (info.solo_notti && t.tipo !== 'NOTTURNO')
       msg = 'preferenza solo notturni: ' + r.codice + ' non e notturno';
+    else if (PianoRegole.turnoVietatoNelGiorno && PianoRegole.turnoVietatoNelGiorno(info, r.codice, dow))
+      msg = 'preferenza turni vietati in certi giorni: ' + r.codice + ' di ' + NOMI_G[dow];
     // fuori dal contratto (dopo la fine o prima dell assunzione): arriva da incolla vecchi o
     // dall import; a mano e bloccato
     else if (!_pianoOperativoIl(r.collaboratore, dstr))
@@ -3330,6 +3556,44 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
     obiettivo[n] = _pianoObiettivoConSaldo(n, (_pianoGgDovuti(n, ym) / 7) * _pianoOreSett * pct, nGiorni);
   });
   const gapOre = (n) => (obiettivo[n] || 0) - (oreMese[n] || 0);
+  // GIORNI GARANTITI (Fase 2 Tavoli, 19/11/2026): giorni JS in cui la persona ha la precedenza
+  // (es. i jolly con venerdi, sabato e domenica sicuri); il resto come sempre
+  const garantitoIl = (n, dowG) => {
+    const v = String((_pianoCollabInfo(n) || {}).giorni_garantiti || '').trim();
+    if (!v) return false;
+    return v
+      .split(',')
+      .map((x) => parseInt(x))
+      .map((x) => (x === 7 ? 0 : x))
+      .includes(dowG);
+  };
+  // WEEKEND LIBERI (regola massimo_weekend_liberi): la domenica, se i liberi del weekend sono
+  // troppi, lavora prima chi era libero il sabato (fissi pianificati, non in vacanza)
+  const regWeekend = (pianoRegoleGruppoCache || []).find(
+    (rg) =>
+      rg.attivo !== false &&
+      _repartoDi(rg) === _pianoReparto() &&
+      String(rg.tipo_regola || '').toLowerCase() === 'massimo_weekend_liberi',
+  );
+  const scalaWeekend = regWeekend ? _pianoWeekendScala(regWeekend.valore) : [];
+  const personeWeekend = scalaWeekend.length ? new Set(_pianoWeekendPersone(_pianoReparto()).map((c) => c.nome)) : null;
+  const liberiWeekendDi = (g) => {
+    if (!personeWeekend || g < 2) return null;
+    const dom = ym + '-' + String(g).padStart(2, '0');
+    if (new Date(dom + 'T12:00:00').getDay() !== 0) return null;
+    // in vacanza nella settimana (lunedi-domenica, nei giorni del mese)
+    const inV = new Set();
+    personeWeekend.forEach((n) => {
+      for (let k = g - 6; k <= g; k++) if (String(cella[n + '|' + k] || '').toUpperCase() === 'V') inV.add(n);
+    });
+    const max = _pianoWeekendMax(scalaWeekend, [...personeWeekend].filter((n) => inV.has(n)).length);
+    if (max == null) return null;
+    const libero = (c) => !_pianoIsLavoro(c) && !PIANO_CODICI_ASSENZA_WE.includes(String(c || '').toUpperCase());
+    const liberi = [...personeWeekend].filter(
+      (n) => !inV.has(n) && libero(cella[n + '|' + (g - 1)]) && libero(cella[n + '|' + g]),
+    );
+    return { max: max, liberi: new Set(liberi) };
+  };
   // BORDO DEL MESE (controllo completo 05.10): la fine del mese prima (giorni 0, -1...)
   // e l inizio del mese dopo gia pianificato (nGiorni+1...) contano per giorni di fila,
   // riposo minimo e 4+1+1. Prima la bozza si fermava al giorno 1 e all ultimo: l 1.11
@@ -4047,6 +4311,9 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
             // regole di qualita (minimo con una competenza, equilibrio dei livelli): situazione
             // del giorno calcolata una volta per questo posto
             const qualita = _pianoPunteggioQualita(t, f.turno_codice, g, dstr, dowG, nomiLv, cella, livelloDi);
+            // weekend liberi oltre il massimo: la domenica prima chi era libero il sabato
+            const we = liberiWeekendDi(g);
+            const rompeWeekend = (n) => (we && we.liberi.size > we.max && we.liberi.has(n) ? 0 : 1);
             // ORDINE DEI CANDIDATI: una chiave per candidato calcolata UNA volta (prima ogni
             // confronto del sort ricalcolava pattern, mappature, quote: n log n volte). L ordine
             // e lo stesso di prima, voce per voce (verificato confrontando la bozza prima/dopo).
@@ -4161,7 +4428,9 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
             const classe = (n, j) => (cella[n + '|' + g] === 'WD' ? -1 : gapOre(n) > 0 ? (j ? 1 : 0) : j ? 3 : 2);
             const chiave = (n) => {
               const infoK = _pianoCollabInfo(n) || {};
-              const j = infoK.is_jolly ? 1 : 0;
+              // nei suoi giorni garantiti un jolly passa come un fisso
+              const gar = garantitoIl(n, dowG);
+              const j = infoK.is_jolly && !gar ? 1 : 0;
               const manca = mancaAreaMese(n, t);
               return {
                 n: n,
@@ -4179,6 +4448,8 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
                 area: manca ? 0 : 1,
                 coord: coordPref(n), // un coordinatore scelto in apertura/chiusura, se manca
                 qprimo: qualita.primo(n), // competenza richiesta su questo turno (es. accoglienza su S5)
+                gar: gar && cella[n + '|' + g] !== f.turno_codice ? 0 : 1, // giorno garantito
+                we: rompeWeekend(n),
                 classe: classe(n, j),
                 j: j,
                 quota: j ? quota(n) : 0,
@@ -4204,7 +4475,9 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
                   x.area - y.area ||
                   x.coord - y.coord ||
                   x.qprimo - y.qprimo ||
+                  x.gar - y.gar ||
                   x.classe - y.classe ||
+                  x.we - y.we ||
                   // fra jolly: EQUITA, prima chi ha la quota piu bassa del proprio obiettivo
                   (x.j && y.j ? x.quota - y.quota : 0) ||
                   x.pattern - y.pattern ||
@@ -4602,6 +4875,76 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
     }
   }
   passataFinale = false;
+
+  // ===== POSTI SE POSSIBILE (fabbisogno a due livelli, Fase 2 Tavoli 19/11/2026) =====
+  // Dopo tutti i posti obbligatori, i posti in piu del fabbisogno (quantita_extra, es. lunedi 22
+  // obbligatori + 2 se possibile) si danno SOLO a chi e ancora sotto le sue ore (prima i fissi
+  // piu lontani dall obiettivo, poi i jolly), con tutte le regole di sempre (candidatoOk). Un posto
+  // per turno e giorno a ogni giro, su tutto il mese: cosi i posti in piu si spargono sul mese e non
+  // finiscono nei primi giorni. Un giorno con posti obbligatori ancora scoperti non ne riceve.
+  let desideratiDati = 0;
+  let desideratiTot = 0;
+  {
+    const postiX = [];
+    for (let g = 1; g <= nGiorni; g++) {
+      if (giorniChiusi.has(g)) continue;
+      for (const f of fabbG[g] || []) {
+        const qx = parseInt(f.quantita_extra) || 0;
+        if (qx > 0) {
+          postiX.push({ f: f, g: g });
+          desideratiTot += qx;
+        }
+      }
+    }
+    const copertiDi = (cod, g) =>
+      nomiCella.filter((n) => cella[n + '|' + g] === cod && !altroSettore[n + '|' + g]).length;
+    for (let giro = 0; giro < 12 && postiX.length; giro++) {
+      let fatti = 0;
+      for (const px of postiX) {
+        await pausaB();
+        const f = px.f;
+        const g = px.g;
+        const t = _pianoTurnoInfo(f.turno_codice);
+        if (!t) continue;
+        const q = parseInt(f.quantita) || 0;
+        const qx = parseInt(f.quantita_extra) || 0;
+        const have = copertiDi(f.turno_codice, g);
+        if (have < q || have >= q + qx) continue;
+        const dstrX = ym + '-' + String(g).padStart(2, '0');
+        const dowX = new Date(dstrX + 'T12:00:00').getDay();
+        const durX = parseFloat(t.durata_ore) || 0;
+        const cand = nomi
+          .filter(
+            (n) =>
+              gapOre(n) >= durX * 0.5 &&
+              !_pianoCoperturaCfg(_pianoCollabInfo(n)) &&
+              candidatoOk(n, f, t, g, dstrX, dowX, false, 0),
+          )
+          .sort((x, y) => {
+            const jx = (_pianoCollabInfo(x) || {}).is_jolly && !garantitoIl(x, dowX) ? 1 : 0;
+            const jy = (_pianoCollabInfo(y) || {}).is_jolly && !garantitoIl(y, dowX) ? 1 : 0;
+            return jx - jy || gapOre(y) - gapOre(x) || x.localeCompare(y);
+          });
+        if (!cand.length) continue;
+        const n = cand[0];
+        cella[n + '|' + g] = f.turno_codice;
+        assegnatiRun.add(n + '|' + g);
+        registraAssegnazione(n, f.turno_codice, g);
+        oreMese[n] = (oreMese[n] || 0) + durX;
+        nuove.push({
+          collaboratore: n,
+          data: dstrX,
+          codice: f.turno_codice,
+          protetto: false,
+          generato: true,
+          reparto_dip: _pianoReparto(),
+        });
+        desideratiDati++;
+        fatti++;
+      }
+      if (!fatti) break;
+    }
+  }
 
   // ===== PASSATA DI EQUILIBRIO DEI LIVELLI (regola equilibrio_livelli, v430) =====
   // Il giro principale assegna un posto alla volta: quando arrivano i turni della sera i
@@ -5013,6 +5356,13 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
         ' posti senza candidato idoneo' +
         (riparati ? ' (altri ' + riparati + ' risolti spostando un turno)' : '') +
         (tappatiFine ? '\n• ' + tappatiFine + ' posti coperti nella passata finale (dopo riposi e WD)' : '') +
+        (desideratiTot
+          ? '\n• ' +
+            desideratiDati +
+            ' posti «se possibile» coperti su ' +
+            desideratiTot +
+            ' (a chi è sotto le sue ore)'
+          : '') +
         (scambiEquilibrio
           ? '\n• ' +
             scambiEquilibrio +
@@ -5076,6 +5426,7 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
         riposiDaSistemare: riposiRestano.slice(),
         blocchiChiusi: blocchiChiusi,
         schema: schemaB ? schemaB.info : null,
+        desiderati: { dati: desideratiDati, tot: desideratiTot },
       };
       return;
     }

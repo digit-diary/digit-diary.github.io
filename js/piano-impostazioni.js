@@ -1431,7 +1431,11 @@ const _REGOLE_GRUPPO_TIPI = {
     'I turni scelti solo da un livello di Formazione in su; eccezioni per persona in Preferenze, Turni consentiti',
   minimo_livello_giorno: 'Almeno quante persone di un livello di Formazione al giorno, anche solo certi giorni o turni',
   minimo_competenza_giorno:
-    'Almeno quante persone con una competenza di Formazione (anche una specialità senza livello, per esempio Poker) al giorno, con giorni, tipo di turno e fascia oraria facoltativi',
+    'Almeno quante persone con una competenza di Formazione (anche una specialità senza livello, per esempio Poker) al giorno, con giorni, tipo di turno e fascia oraria facoltativi; con più competenze spuntate conta chi ne ha almeno una (per esempio almeno 6 tra DI, ISP1, ISP2 e ISP3)',
+  massimo_competenza_giorno:
+    'Al massimo quante persone con una competenza (o una fra più competenze) nei turni e nei giorni scelti, se possibile (per esempio al massimo 2 tra DI e ISP1 nei pomeridiani): la bozza e Migliora ne tengono conto, Controlla le regole segnala',
+  massimo_weekend_liberi:
+    'Al massimo quanti weekend liberi (sabato e domenica senza turno) ogni settimana, secondo quante persone sono in vacanza quella settimana; contano i fissi pianificati dal programma, se possibile',
   equilibrio_livelli:
     'Forti e deboli distribuiti nelle fasce orarie: in ogni fascia almeno quanti forti e livello medio vicino a quello del giorno. La bozza bilancia, Valida segnala',
   turni_solo_collaboratori:
@@ -1456,6 +1460,8 @@ const _REGOLE_GRUPPO_ETICHETTE = {
   coordinatori: 'Coordinatori (apertura e chiusura)',
   turni_solo_collaboratori: 'Turni riservati a collaboratori scelti',
   minimo_competenza_giorno: 'Minimo con una competenza al giorno',
+  massimo_competenza_giorno: 'Massimo con una competenza al giorno',
+  massimo_weekend_liberi: 'Weekend liberi al massimo (secondo le vacanze)',
   equilibrio_livelli: 'Equilibrio dei livelli nelle fasce orarie',
 };
 // MODULO GUIDATO DELLE REGOLE DI GRUPPO (v415, richiesta del titolare 08/10/2026): per
@@ -1523,6 +1529,33 @@ const _RG_SCHEMI = {
         turni: p[5] || '',
       };
     },
+  },
+  // stesso formato del minimo; il numero puo essere 0 (nessuno con la competenza)
+  massimo_competenza_giorno: {
+    campi: ['comp', 'n', 'tipo', 'gg', 'fascia', 'turni'],
+    componi: (c) =>
+      c.comp && parseInt(c.n) >= 0
+        ? [c.comp, parseInt(c.n), c.tipo || '', c.gg.join(','), c.fascia || '', c.turni || '']
+            .join('|')
+            .replace(/\|+$/, '')
+        : '',
+    leggi: (v) => {
+      const p = v.split('|');
+      return {
+        comp: (p[0] || '').toLowerCase(),
+        n: p[1] || '0',
+        tipo: p[2] || '',
+        gg: (p[3] || '').split(',').filter((x) => x !== ''),
+        fascia: p[4] || '',
+        turni: p[5] || '',
+      };
+    },
+  },
+  // '0-2:3;3:3;4:2;5-99:1' = con 0-2 persone in vacanza nella settimana al massimo 3 weekend liberi...
+  massimo_weekend_liberi: {
+    campi: ['scala'],
+    componi: (c) => String(c.scala || '').replace(/\s+/g, ''),
+    leggi: (v) => ({ scala: v || '0-2:3;3:3;4:2;5-99:1' }),
   },
   equilibrio_livelli: {
     campi: ['fasce', 'forte', 'minf', 'scarto', 'gg'],
@@ -1627,6 +1660,7 @@ function _rgLeggi(tipo, v) {
     campo: '',
     op: '>',
     val: '',
+    scala: '',
   };
   return Object.assign(base, s && s.leggi ? s.leggi(v) : _rgLeggiBase(tipo, v));
 }
@@ -1701,11 +1735,30 @@ function _rgFrase(r) {
       return c.fz + ' fa solo ' + _rgSigleInParole(c.turni) + (c.gg.length ? giorniTxt : ', sempre');
     case 'livello_turni':
       return 'I turni ' + c.turni + ' solo da ' + (c.lvmax ? c.lv + ' a ' + c.lvmax : c.lv + ' in su');
-    case 'minimo_competenza_giorno': {
+    case 'massimo_weekend_liberi': {
+      const sc = typeof _pianoWeekendScala === 'function' ? _pianoWeekendScala(c.scala) : [];
+      return (
+        'Weekend liberi (sabato e domenica) al massimo: ' +
+        (sc.length
+          ? sc
+              .map(
+                (x) =>
+                  x.max +
+                  ' con ' +
+                  (x.da === x.a ? x.da : x.a >= 99 ? x.da + ' o più' : x.da + '-' + x.a) +
+                  ' in vacanza',
+              )
+              .join(', ')
+          : c.scala) +
+        ' (fissi del settore, se possibile)'
+      );
+    }
+    case 'minimo_competenza_giorno':
+    case 'massimo_competenza_giorno': {
       const fx = c.fascia && typeof _pianoFasciaDaTesto === 'function' ? _pianoFasciaDaTesto(c.fascia) : null;
       const fasciaT = fx ? ' fra le ' + fx.etichetta.replace('-', ' e le ') : c.fascia ? ' fra le ' + c.fascia : '';
       return (
-        'Almeno ' +
+        (tipo === 'massimo_competenza_giorno' ? 'Al massimo ' : 'Almeno ') +
         c.n +
         (c.n === '1' ? ' persona' : ' persone') +
         ' con ' +
@@ -2011,31 +2064,34 @@ function _rgCampiHtml(tipo, c) {
         ),
       );
     if (k === 'comp') {
+      // PIU COMPETENZE (Fase 2 Tavoli, 19/11/2026): conta chi ne ha almeno una (es. tra DI, ISP1,
+      // ISP2 e ISP3); il valore salvato le unisce con + ('di+isp1+isp2+isp3')
       const compS = (getCompetenzeConfigAll()[_pianoReparto()] || []).slice();
+      const scelte = String(c.comp || '')
+        .toLowerCase()
+        .split('+')
+        .filter(Boolean);
       out.push(
-        campo(
-          'Competenza (Formazione)',
-          '<select id="rgc-comp" style="' +
-            stileSel +
-            '">' +
-            (compS.length
-              ? compS
-                  .map(
-                    (k2) =>
-                      '<option value="' +
-                      escP(k2.key) +
-                      '"' +
-                      (String(k2.key).toLowerCase() === String(c.comp).toLowerCase() ? ' selected' : '') +
-                      '>' +
-                      escP(((parseInt(k2.livello) || 0) >= 1 ? 'L' + k2.livello : 'Specialità') + ' · ' + k2.label) +
-                      '</option>',
-                  )
-                  .join('')
-              : '<option value="">nessuna competenza in Formazione per questo settore</option>') +
-            '</select>',
-        ),
+        '<div class="field" style="flex-basis:100%"><label>Competenze (Formazione): con più competenze conta chi ne ha almeno una</label>' +
+          (compS.length
+            ? spunte(
+                'rgc-comps',
+                compS.map((k2) => ({
+                  v: String(k2.key).toLowerCase(),
+                  l: ((parseInt(k2.livello) || 0) >= 1 ? 'L' + k2.livello : 'Specialità') + ' · ' + k2.label,
+                })),
+                scelte,
+              )
+            : '<p style="color:var(--muted)">nessuna competenza in Formazione per questo settore</p>') +
+          '</div>',
       );
     }
+    if (k === 'scala')
+      out.push(
+        '<div class="field" style="flex-basis:100%"><label>Weekend liberi al massimo, secondo quante persone sono in vacanza nella settimana (in vacanza:massimo, separati da ;)</label><input type="text" id="rgc-scala" value="' +
+          escP(c.scala) +
+          '" placeholder="0-2:3;3:3;4:2;5-99:1" style="width:100%;max-width:360px;padding:6px;box-sizing:border-box"></div>',
+      );
     if (k === 'fascia')
       out.push(
         campo(
@@ -2222,7 +2278,8 @@ function _rgLeggiCampi() {
     turniN: turniDi('rgc-turniN'),
     coord: [...document.querySelectorAll('input[name="rgc-coord"]:checked')].map((x) => x.value),
     collab: [...document.querySelectorAll('input[name="rgc-collab"]:checked')].map((x) => x.value),
-    comp: ((document.getElementById('rgc-comp') || {}).value || '').trim(),
+    comp: spunte('rgc-comps').join('+'),
+    scala: val('rgc-scala').replace(/\s+/g, ''),
     fascia: val('rgc-fascia').replace(/\s+/g, ''),
     fasce: val('rgc-fasce').replace(/\s+/g, ''),
     forte: val('rgc-forte'),
@@ -2936,15 +2993,25 @@ function _pianoValidaRegolaGruppo(gruppo, tipo, valore, settore) {
     }
     return null;
   }
-  if (t === 'minimo_competenza_giorno') {
+  if (t === 'massimo_weekend_liberi') {
+    const parti = String(v || '')
+      .split(';')
+      .filter(Boolean);
+    if (!parti.length || parti.some((x) => !/^\d+(-\d+)?:\d+$/.test(x)))
+      return 'Scrivi le soglie come in vacanza:massimo separate da ;, per esempio 0-2:3;3:3;4:2;5-99:1';
+    return null;
+  }
+  if (t === 'minimo_competenza_giorno' || t === 'massimo_competenza_giorno') {
     const p = v.split('|');
     const comp = (p[0] || '').toLowerCase();
     const comps = (getCompetenzeConfigAll()[String(settore || '').toLowerCase()] || []).map((k) =>
       String(k.key).toLowerCase(),
     );
-    if (!comp || !comps.includes(comp))
-      return 'Scegli una competenza di Formazione del settore (Formazione, Configurazione, Competenze)';
-    if (!(parseInt(p[1]) >= 1)) return 'Il numero minimo va da 1 in su';
+    const scelte = comp.split('+').filter(Boolean);
+    if (!scelte.length || scelte.some((x) => !comps.includes(x)))
+      return 'Scegli una o più competenze di Formazione del settore (Formazione, Configurazione, Competenze)';
+    if (t === 'massimo_competenza_giorno' ? !(parseInt(p[1]) >= 0) : !(parseInt(p[1]) >= 1))
+      return t === 'massimo_competenza_giorno' ? 'Il numero massimo va da 0 in su' : 'Il numero minimo va da 1 in su';
     if (p[2] && !/^(DIURNO|NOTTURNO)$/.test(p[2])) return 'Tipo di turno: diurni, notturni o tutti';
     if (p[3] && !/^[0-6](,[0-6])*$/.test(p[3])) return 'Giorni da 0 (lunedì) a 6 (domenica)';
     if (p[4] && !_pianoFasciaDaTesto(p[4])) return 'Fascia oraria da scrivere come 22:00-02:00 oppure 22-02';
@@ -3575,11 +3642,20 @@ function _renderPianoPreferenzeCard() {
       _pianoGiorniSettSelect(c) +
       (typeof pianoSceltaNota === 'function' ? pianoSceltaNota(c, 'giorni_lavoro') : '') +
       (typeof pianoSceltaNota === 'function' ? pianoSceltaNota(c, 'giorni_settimana') : '') +
+      '<div style="margin-top:3px;font-size:var(--fs-sm,.8125rem)" title="Giorni garantiti: in questi giorni la persona ha la precedenza (es. un jolly sempre il venerdì, il sabato e la domenica); Controlla le regole segnala un giorno garantito senza turno">Garantiti: <input type="text" value="' +
+      escP(_pianoGiorniTesto(c.giorni_garantiti)) +
+      '" placeholder="ven,sab,dom" onchange="salvaPreferenzaCollab(' +
+      c.id +
+      ',\'giorni_garantiti\',this.value)" style="width:104px;padding:1px 4px;border:1px solid var(--line);border-radius:2px;background:var(--paper);color:var(--ink)"></div>' +
       '</td><td style="text-align:left"><input type="text" value="' +
       escP(c.turni_bloccati || '') +
       '" placeholder="Es: S8,S7C" onchange="salvaPreferenzaCollab(' +
       c.id +
-      ',\'turni_bloccati\',this.value)" style="width:140px;padding:2px 6px;border:1px solid var(--line);border-radius:2px;background:var(--paper);color:var(--ink)"></td><td style="text-align:left;max-width:220px"><span style="font-size:var(--fs-sm,.8125rem)">' +
+      ',\'turni_bloccati\',this.value)" style="width:140px;padding:2px 6px;border:1px solid var(--line);border-radius:2px;background:var(--paper);color:var(--ink)"><div style="margin-top:3px;font-size:var(--fs-sm,.8125rem)" title="Turni vietati solo in certi giorni (es. niente pomeridiani dal lunedì al venerdì a chi studia di giorno): sigle, @ e giorni; più gruppi separati da ;">Vietati: <input type="text" value="' +
+      escP(_pianoVietatiTesto(c.turni_vietati_giorni)) +
+      '" placeholder="1,2,3@lun-ven" onchange="salvaPreferenzaCollab(' +
+      c.id +
+      ',\'turni_vietati_giorni\',this.value)" style="width:140px;padding:1px 4px;border:1px solid var(--line);border-radius:2px;background:var(--paper);color:var(--ink)"></div></td><td style="text-align:left;max-width:220px"><span style="font-size:var(--fs-sm,.8125rem)">' +
       (escP(_pianoTurniConsentitiTesto(c)) || '<span style="color:var(--muted)">nessuno</span>') +
       '</span> <button type="button" class="btn-act" style="font-size:var(--fs-xs,.75rem);padding:1px 8px" title="Turni scelti per la persona: sempre oppure solo se serve, con o senza la formazione dell area" onclick="pianoTurniConsentitiModifica(' +
       c.id +
@@ -4088,6 +4164,62 @@ function _pianoBloccatiNormalizza(valore, sigleNote) {
     .forEach((x) => !lista.includes(x) && lista.push(x));
   return { testo: lista.join(','), ignote: lista.filter((x) => !note.has(x)) };
 }
+// GIORNI per le preferenze nuove (Fase 2 Tavoli, 19/11/2026): si scrivono con i nomi ('ven,sab,dom',
+// 'lun-ven') e si salvano come giorni JS (0 = domenica)
+const _PREF_GIORNI = ['dom', 'lun', 'mar', 'mer', 'gio', 'ven', 'sab'];
+function _pianoGiorniDaTesto(v) {
+  const out = new Set();
+  const idx = (x) => {
+    const s = String(x || '')
+      .trim()
+      .toLowerCase()
+      .substring(0, 3);
+    if (/^\d$/.test(s)) return parseInt(s) % 7;
+    return _PREF_GIORNI.indexOf(s);
+  };
+  let ok = true;
+  String(v || '')
+    .split(',')
+    .map((x) => x.trim())
+    .filter(Boolean)
+    .forEach((x) => {
+      const r = x.split('-');
+      if (r.length === 2) {
+        const a = idx(r[0]);
+        const b = idx(r[1]);
+        if (a < 0 || b < 0) return (ok = false);
+        // lun-ven = 1..5; ven-lun passa dalla domenica
+        for (let k = a, n = 0; n < 7; k = (k + 1) % 7, n++) {
+          out.add(k);
+          if (k === b) break;
+        }
+      } else {
+        const a = idx(x);
+        if (a < 0) return (ok = false);
+        out.add(a);
+      }
+    });
+  return ok ? [...out].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)) : null;
+}
+function _pianoGiorniTesto(v) {
+  return String(v || '')
+    .split(',')
+    .map((x) => parseInt(x))
+    .filter((x) => !isNaN(x))
+    .map((x) => _PREF_GIORNI[x % 7])
+    .join(',');
+}
+// '1,2,2C@1,2,3,4,5;9@6' -> '1,2,2C@lun,mar,mer,gio,ven;9@sab'
+function _pianoVietatiTesto(v) {
+  return String(v || '')
+    .split(';')
+    .filter(Boolean)
+    .map((g) => {
+      const i = g.indexOf('@');
+      return i < 0 ? g : g.substring(0, i) + '@' + _pianoGiorniTesto(g.substring(i + 1));
+    })
+    .join(';');
+}
 async function salvaPreferenzaCollab(id, campo, valore) {
   // preferenze del piano (es. solo diurni): chi gestisce il piano o lo Storico HR
   if (!puoGestirePiano() && !puoModificareStoricoHr()) {
@@ -4101,7 +4233,41 @@ async function salvaPreferenzaCollab(id, campo, valore) {
     else if (campo === 'giorni_lavoro') patch[campo] = String(valore || '').trim() || null;
     else if (campo === 'giorni_settimana') patch[campo] = parseInt(valore) > 0 ? Math.min(6, parseInt(valore)) : null;
     else if (campo === 'accoglienza') patch[campo] = Math.max(0, Math.min(2, parseInt(valore) || 0));
-    else if (campo === 'turni_bloccati') {
+    else if (campo === 'giorni_garantiti') {
+      const gg = _pianoGiorniDaTesto(valore);
+      if (gg == null) {
+        toastErrore('Giorni garantiti: scrivi i giorni come ven,sab,dom oppure lun-ven');
+        if (typeof renderPiano === 'function') renderPiano();
+        return;
+      }
+      patch[campo] = gg.length ? gg.join(',') : null;
+    } else if (campo === 'turni_vietati_giorni') {
+      const sigle = new Set((pianoTurniCache || []).map((x) => String(x.codice).toUpperCase()));
+      const parti = [];
+      let errore = '';
+      String(valore || '')
+        .split(';')
+        .map((x) => x.trim())
+        .filter(Boolean)
+        .forEach((g) => {
+          const i = g.indexOf('@');
+          const cod = (i < 0 ? '' : g.substring(0, i))
+            .split(/[,\s]+/)
+            .map((x) => x.trim().toUpperCase())
+            .filter(Boolean);
+          const gg = i < 0 ? null : _pianoGiorniDaTesto(g.substring(i + 1));
+          const ignote = cod.filter((x) => !sigle.has(x.replace(/\*$/, '')) && !x.endsWith('*'));
+          if (!cod.length || !gg || !gg.length) errore = 'scrivi sigle, @ e giorni, es. 1,2,3@lun-ven';
+          else if (ignote.length) errore = 'sigle che non esistono: ' + ignote.join(', ');
+          else parti.push(cod.join(',') + '@' + gg.join(','));
+        });
+      if (errore) {
+        toastErrore('Turni vietati in certi giorni: ' + errore);
+        if (typeof renderPiano === 'function') renderPiano();
+        return;
+      }
+      patch[campo] = parti.join(';') || null;
+    } else if (campo === 'turni_bloccati') {
       // TURNI BLOCCATI (controllo QA 23/10/2026, D25): prima testo libero, una sigla sbagliata
       // ("S88") o separata da spazi ("S8 S7C") non bloccava niente in silenzio. Si
       // normalizza in "S8,S7C" e le sigle che non esistono si rifiutano con l elenco.

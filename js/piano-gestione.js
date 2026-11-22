@@ -827,7 +827,30 @@ function _renderPianoTurniCard() {
         (t.attivo !== false ? ' checked' : '') +
         ' onchange="salvaPianoTurno(' +
         t.id +
-        ',\'attivo\',this.checked)"></td><td><button class="btn-del-tipo pericolo" onclick="eliminaPianoTurno(' +
+        ',\'attivo\',this.checked)"></td><td style="white-space:nowrap"><button class="btn-add-tipo" style="padding:3px 8px;font-size:var(--fs-sm,.8125rem)" title="Nuovo orario e nuove ore da una data: i giorni prima restano con l orario di prima (ore dei mesi passati invariate)" onclick="pianoTurnoOrarioDa(' +
+        t.id +
+        ')">Orario da una data</button>' +
+        (_pianoTurnoVersioni(t).length
+          ? ' <span title="' +
+            escP(
+              _pianoTurnoVersioni(t)
+                .map(
+                  (v) =>
+                    'fino al ' +
+                    v.fino_al.split('-').reverse().join('.') +
+                    ': ' +
+                    String(v.ora_inizio || '').substring(0, 5) +
+                    '-' +
+                    String(v.ora_fine || '').substring(0, 5) +
+                    ', ' +
+                    v.durata_ore +
+                    ' h',
+                )
+                .join(' · '),
+            ) +
+            '" style="font-size:var(--fs-sm,.8125rem);color:var(--muted)">(orari di prima)</span>'
+          : '') +
+        ' <button class="btn-del-tipo pericolo" onclick="eliminaPianoTurno(' +
         t.id +
         ')">Elimina</button></td></tr>';
     });
@@ -1013,6 +1036,135 @@ async function salvaPianoTurno(id, campo, valore) {
     renderPiano();
   } catch (e) {
     toast('Errore salvataggio turno');
+  }
+}
+// ORARIO DA UNA DATA (Fase 2 Tavoli, 19/11/2026): nuovo orario e nuove ore che valgono da un giorno
+// in poi. L orario di prima si conserva nella colonna versioni (fino al giorno prima): calendario,
+// ore del mese, saldi e controlli dei mesi passati restano come erano (_pianoTurnoVersioneIl).
+async function pianoTurnoOrarioDa(id) {
+  if (!isAdmin()) return;
+  const t = pianoTurniCache.find((x) => x.id === id);
+  if (!t) return;
+  const hm = (v) => String(v || '').substring(0, 5);
+  const orario = await chiediTesto(
+    'Turno ' +
+      t.codice +
+      ' (oggi ' +
+      hm(t.ora_inizio) +
+      '-' +
+      hm(t.ora_fine) +
+      ', ' +
+      t.durata_ore +
+      ' h).\n\nNuovo orario (es. 14:00-23:00):',
+    hm(t.ora_inizio) + '-' + hm(t.ora_fine),
+  );
+  if (orario == null) return;
+  const m = String(orario)
+    .trim()
+    .match(/^(\d{1,2})[:.](\d{2})\s*-\s*(\d{1,2})[:.](\d{2})$/);
+  if (!m) {
+    toastErrore('Orario da scrivere come 14:00-23:00');
+    return;
+  }
+  const hh = (a, b) => String(parseInt(a)).padStart(2, '0') + ':' + b;
+  const nuovo = { ora_inizio: hh(m[1], m[2]), ora_fine: hh(m[3], m[4]) };
+  const attesa = _pianoDurataAttesa(Object.assign({}, t, nuovo));
+  const oreT = await chiediTesto(
+    'Ore del turno (con il ' + (parseFloat(_pianoRegolaVal('notte_percentuale')) || 10) + '% notturno già compreso):',
+    attesa != null ? String(attesa) : String(t.durata_ore || ''),
+  );
+  if (oreT == null) return;
+  const ore = parseFloat(String(oreT).replace(',', '.'));
+  if (!(ore > 0)) {
+    toastErrore('Ore non valide');
+    return;
+  }
+  const oggi = new Date();
+  const primo = new Date(oggi.getFullYear(), oggi.getMonth() + 1, 1);
+  const dalT = await chiediTesto(
+    'Da quale giorno vale? (gg.mm.aaaa) I giorni prima restano con l orario di adesso.',
+    String(primo.getDate()).padStart(2, '0') +
+      '.' +
+      String(primo.getMonth() + 1).padStart(2, '0') +
+      '.' +
+      primo.getFullYear(),
+  );
+  if (dalT == null) return;
+  const md = String(dalT)
+    .trim()
+    .match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/);
+  if (!md) {
+    toastErrore('Data da scrivere come 01.01.2027');
+    return;
+  }
+  const dal = md[3] + '-' + md[2].padStart(2, '0') + '-' + md[1].padStart(2, '0');
+  const ieri = new Date(dal + 'T12:00:00');
+  ieri.setDate(ieri.getDate() - 1);
+  const fino = dataLocaleISO(ieri);
+  // gli orari di prima gia salvati dopo questa data non valgono piu: si riparte dal nuovo
+  const versioni = _pianoTurnoVersioni(t).filter((v) => v.fino_al < fino);
+  versioni.push({
+    fino_al: fino,
+    ora_inizio: t.ora_inizio,
+    ora_fine: t.ora_fine,
+    durata_ore: parseFloat(t.durata_ore) || 0,
+    tipo: t.tipo,
+    oltre23: !!t.oltre23,
+  });
+  const ini = _pianoOra(nuovo.ora_inizio);
+  const fin = _pianoOra(nuovo.ora_fine);
+  const oltre = ini != null && fin != null && (fin <= ini || fin > 23);
+  const patch = {
+    ora_inizio: nuovo.ora_inizio,
+    ora_fine: nuovo.ora_fine,
+    durata_ore: Math.round(ore * 1000) / 1000,
+    tipo: oltre ? 'NOTTURNO' : 'DIURNO',
+    oltre23: oltre,
+    versioni: versioni,
+  };
+  if (
+    !(await chiediConferma(
+      'Turno ' +
+        t.codice +
+        ' dal ' +
+        dalT +
+        ': ' +
+        patch.ora_inizio +
+        '-' +
+        patch.ora_fine +
+        ', ' +
+        patch.durata_ore +
+        ' h.\nFino al ' +
+        fino.split('-').reverse().join('.') +
+        ' resta ' +
+        hm(t.ora_inizio) +
+        '-' +
+        hm(t.ora_fine) +
+        ', ' +
+        t.durata_ore +
+        ' h.\n\nConfermi?',
+      { titolo: 'Orario da una data' },
+    ))
+  )
+    return;
+  try {
+    await secPatch('piano_turni', 'id=eq.' + id, patch);
+    Object.assign(t, patch);
+    logAzione(
+      'Piano: orario del turno da una data',
+      t.codice + ' dal ' + dalT + ': ' + patch.ora_inizio + '-' + patch.ora_fine + ', ' + patch.durata_ore + ' h',
+    );
+    _pianoRegistraModifica(
+      'Turni',
+      t.codice,
+      'orario dal ' + dalT,
+      hm(versioni[versioni.length - 1].ora_inizio) + '-' + hm(versioni[versioni.length - 1].ora_fine),
+      patch.ora_inizio + '-' + patch.ora_fine,
+    );
+    toast('Salvato: ' + t.codice + ' dal ' + dalT + ' ' + patch.ora_inizio + '-' + patch.ora_fine);
+    renderPiano();
+  } catch (e) {
+    toastErrore('Orario non salvato: ' + ((e && e.message) || e));
   }
 }
 // cosa dipende da un turno (per l avviso prima di cambiarne il gruppo, disattivarlo o eliminarlo)

@@ -1171,8 +1171,43 @@ function _pianoGiornoChiusuraTardi(dstr) {
 }
 // Orario e durata EFFETTIVI di un turno in un dato giorno: se il turno ha un
 // orario prolungato e quel giorno si chiude tardi, valgono quelli.
+// ORARI CON DATA DI VALIDITA (Fase 2 Tavoli, 19/11/2026): piano_turni.versioni = gli orari di
+// prima [{ fino_al, ora_inizio, ora_fine, durata_ore, tipo, oltre23 }]: un giorno fino a fino_al
+// compreso usa quell orario e quelle ore; dopo, quelli della riga del turno. Cosi cambiare l orario
+// da una data (es. P2 14:00-23:00 dal 01.01.2027) non cambia le ore dei mesi passati.
+function _pianoTurnoVersioni(t) {
+  let v = t && t.versioni;
+  if (typeof v === 'string') {
+    try {
+      v = JSON.parse(v);
+    } catch (e) {
+      v = null;
+    }
+  }
+  return Array.isArray(v)
+    ? v
+        .filter((x) => x && /^\d{4}-\d{2}-\d{2}$/.test(String(x.fino_al || '')))
+        .sort((a, b) => (a.fino_al < b.fino_al ? -1 : 1))
+    : [];
+}
+function _pianoTurnoVersioneIl(t, dstr) {
+  if (!t || !dstr) return t;
+  const vv = _pianoTurnoVersioni(t);
+  if (!vv.length) return t;
+  const d = String(dstr).substring(0, 10);
+  const v = vv.find((x) => d <= x.fino_al);
+  if (!v) return t;
+  return Object.assign({}, t, {
+    ora_inizio: v.ora_inizio != null ? v.ora_inizio : t.ora_inizio,
+    ora_fine: v.ora_fine != null ? v.ora_fine : t.ora_fine,
+    durata_ore: v.durata_ore != null ? v.durata_ore : t.durata_ore,
+    tipo: v.tipo || t.tipo,
+    oltre23: v.oltre23 != null ? v.oltre23 : t.oltre23,
+  });
+}
 function _pianoTurnoDelGiorno(t, dstr) {
   if (!t) return null;
+  t = _pianoTurnoVersioneIl(t, dstr);
   const base = {
     ora_inizio: t.ora_inizio,
     ora_fine: t.ora_fine,
@@ -4079,9 +4114,12 @@ async function _renderPianoCore() {
       const turniRep = _pianoTurniReparto();
       if (turniRep.length) {
         const fabbMap = {}; // codice -> {giorno: quantita}
+        const fabbXMap = {}; // codice -> {giorno: posti se possibile} (Fase 2)
         fabb.forEach((f) => {
           const g = parseInt(f.data.split('-')[2]);
           (fabbMap[f.turno_codice] = fabbMap[f.turno_codice] || {})[g] = f.quantita;
+          if (parseInt(f.quantita_extra) > 0)
+            (fabbXMap[f.turno_codice] = fabbXMap[f.turno_codice] || {})[g] = parseInt(f.quantita_extra);
         });
         const assMap = {}; // codice -> {giorno: n}
         _pianoRighe.forEach((r) => {
@@ -4182,6 +4220,7 @@ async function _renderPianoCore() {
               '</td>';
             for (let g = 1; g <= nGiorni; g++) {
               const req = (fabbMap[cod] || {})[g] || 0;
+              const reqX = (fabbXMap[cod] || {})[g] || 0;
               const ass = (assMap[cod] || {})[g] || 0;
               const dstr = ym + '-' + String(g).padStart(2, '0');
               const cls = (g === 1 ? 'piano-sep-left' : '') + (dstr === oggiLocale() ? ' piano-oggi' : '');
@@ -4189,7 +4228,7 @@ async function _renderPianoCore() {
               // la carenza resta segnalata dal numero rosso
               const dow = new Date(dstr + 'T12:00:00').getDay();
               let stile = '';
-              if (req) {
+              if (req || reqX) {
                 const bg = dow === 0 || _pianoGiorniWeekend().includes(dow) ? '#92D050' : '#FFFF00';
                 stile =
                   'background:' + bg + ' !important;font-weight:bold;color:' + (ass >= req ? '#000' : '#a01f12') + ';';
@@ -4215,15 +4254,22 @@ async function _renderPianoCore() {
                 "','" +
                 dstr +
                 '\')"' +
+                (reqX
+                  ? ' title="' +
+                    escP(
+                      req + ' obbligatori + ' + reqX + ' se possibile (a chi è sotto le sue ore): assegnati ' + ass,
+                    ) +
+                    '"'
+                  : '') +
                 '>' +
-                (req ? ass + '/' + req : '') +
+                (req || reqX ? ass + '/' + req + (reqX ? '+' + reqX : '') : '') +
                 '</td>';
             }
             hFabb += '</tr>';
           });
         hFabb += '</tbody></table></div>';
         hFabb +=
-          '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);padding:8px 14px">assegnati/richiesti · celle gialle (weekend verdi) come la PIANIFICAZIONE dell&#39;Excel; numero <span style="color:var(--c-rosso,#c0392b);font-weight:700">rosso</span> = carenza. Il fabbisogno guida "Prepara il mese".</p></div>';
+          '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);padding:8px 14px">assegnati/richiesti · celle gialle (weekend verdi) come la PIANIFICAZIONE dell&#39;Excel; numero <span style="color:var(--c-rosso,#c0392b);font-weight:700">rosso</span> = carenza. «+2» = posti se possibile (si scrive 8+2: 8 obbligatori e 2 in più a chi è sotto le sue ore). Il fabbisogno guida "Prepara il mese".</p></div>';
 
         // DIFFERENZE + EFFETTIVI · schema IDENTICO a Turnivo (calendario.html):
         // differenze = effettivi - pianificazione (verde >0, rosso <0, vuoto 0),

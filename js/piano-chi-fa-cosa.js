@@ -128,6 +128,10 @@ function _pcfcSpiega(nome, t, dowG, idoneita) {
       return no('non lavora di ' + _PCFC_GIORNI[dowG], 'pref', { campo: 'Giorni di lavoro' });
     case 'bloccato':
       return no('turno bloccato nelle sue preferenze', 'pref', { campo: 'Turni bloccati' });
+    case 'vietato_giorno':
+      return no('turno vietato di ' + _PCFC_GIORNI[dowG] + ' nelle sue preferenze', 'pref', {
+        campo: 'Turni vietati in certi giorni',
+      });
     case 'scelto':
       return {
         esito: 'si',
