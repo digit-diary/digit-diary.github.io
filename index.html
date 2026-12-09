@@ -1775,6 +1775,10 @@
           </div>
         </div>
       </div>
+      <div class="settings-section" style="margin-top: 20px" id="maison-totali-section">
+        <div class="sez-head"><div><h4>Totali del mese (senza nomi)</h4><p class="sez-desc">Franchi, persone e buoni del mese, per categoria e giorno per giorno, e le Spese extra per tipo, senza i nomi dei clienti. Contano anche i giorni a cui la cancellazione automatica ha già tolto i nomi: il conto del mese resta completo.</p></div></div>
+        <div id="maison-totali-mese"></div>
+      </div>
       <div
         class="settings-section"
         style="margin-top: 20px"
@@ -2271,7 +2275,7 @@
             >
               <div class="field">
                 <label>Tipo</label
-                ><select data-formato="entrambi" class="sel-buono"
+                ><select data-formato="entrambi" class="sel-buono" data-inventario="1"
                   id="inv-carico-tipo"
                   style="
                     padding: 11px;
@@ -2357,7 +2361,7 @@
               </div>
               <div class="field">
                 <label>Tipo</label
-                ><select data-formato="codice" class="sel-buono"
+                ><select data-formato="codice" class="sel-buono" data-inventario="1"
                   id="inv-usc-tipo"
                   style="
                     padding: 11px;
@@ -2426,7 +2430,7 @@
           >
             <div class="filter-group">
               <span class="filter-label">Tipo</span
-              ><select data-formato="codice" class="sel-buono"
+              ><select data-formato="codice" class="sel-buono" data-inventario="1"
                 id="inv-b-filt-tipo"
                 onchange="renderInventarioBuoniTable()"
                 style="
@@ -3544,8 +3548,8 @@
         <div id="ai-fornitori-ui"></div>
       </div>
       <div class="settings-section" data-gruppo="Dati" id="maison-privacy-section" style="display: none">
-        <div class="sez-head"><div><h4>Conservazione dati Maison</h4><p class="sez-desc">Per privacy le registrazioni dei Costi Maison più vecchie del periodo scelto vengono cancellate definitivamente all apertura del programma. Le funzioni manuali Elimina giorno e Elimina mese restano.</p></div></div>
-        <div class="add-tipo-row sez-form"><div class="field"><label>Cancellazione automatica</label><select id="maison-autodelete-sel" onchange="salvaMaisonAutoDelete(this.value)"><option value="0">Disattivata (conserva tutto)</option><option value="1">Conserva solo il giorno di gioco corrente</option><option value="2">Conserva 2 giorni</option><option value="3">Conserva 3 giorni</option><option value="7">Conserva 7 giorni</option><option value="31">Conserva 31 giorni</option></select></div></div>
+        <div class="sez-head"><div><h4>Conservazione dati Maison</h4><p class="sez-desc">Per privacy, all apertura del programma, alle registrazioni dei Costi Maison più vecchie del periodo scelto vengono tolti definitivamente i nomi dei clienti (anche quelli scritti nel gruppo o nella nota). Restano, senza nomi, la data, i franchi, le persone, i buoni e la categoria: servono ai Totali del mese e all inventario, così un buono dato resta uscito. Nella scheda del cliente resta solo il numero di buoni del mese in corso, per il massimo al mese. La stessa regola vale per le Spese extra (ristoranti fuori, Seven...): si tolgono il beneficiario e la descrizione, restano data, tipo, luogo, persone e importo. Le funzioni manuali Elimina giorno e Elimina mese restano.</p></div></div>
+        <div class="add-tipo-row sez-form"><div class="field"><label>Cancellazione automatica dei nomi</label><select id="maison-autodelete-sel" onchange="salvaMaisonAutoDelete(this.value)"><option value="0">Disattivata (conserva tutto)</option><option value="1">Nomi solo del giorno di gioco corrente</option><option value="2">Nomi per 2 giorni</option><option value="3">Nomi per 3 giorni</option><option value="7">Nomi per 7 giorni</option><option value="31">Nomi per 31 giorni</option></select></div></div>
         <p id="maison-autodelete-status" class="sez-stato"></p>
       </div>
       <div class="settings-section" data-gruppo="Settori e moduli" id="soglie-alert-section" style="display: none">
@@ -3644,6 +3648,7 @@
     <script src="js/maison-core.js"></script>
     <script src="js/maison-budget.js"></script>
     <script src="js/maison-helpers.js"></script>
+    <script src="js/maison-totali.js"></script>
     <script src="js/guida.js"></script>
     <script src="js/piano-regole.js"></script>
     <script src="js/organico-modello.js"></script>

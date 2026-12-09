@@ -787,7 +787,14 @@ const BUONI_TIPI_BASE = [
   { codice: 'CG', nome: 'Coupon Gourmet', valore: 80 },
   { codice: 'WL', nome: 'Welcome Lounge', valore: 40 },
 ];
-let BUONI_TIPI = BUONI_TIPI_BASE.map((t) => Object.assign({ attivo: true, parole: '' }, t));
+let BUONI_TIPI = BUONI_TIPI_BASE.map((t) => Object.assign({ attivo: true, parole: '', inventario: true }, t));
+// TOGLI DALL INVENTARIO (09/12/2026): i buoni veri (BU, BL, CG, WL...) escono dall inventario
+// quando si danno; le voci senza buono di carta (Maison Unico, Maison Lounge e quelle che
+// l amministratore aggiunge con la spunta spenta) hanno un valore ma non toccano l inventario
+function buonoInInventario(cod) {
+  const t = BUONI_TIPI.find((x) => x.codice === cod);
+  return !t || t.inventario !== false;
+}
 // tutti = anche i disattivati (servono per leggere lo storico). I tipi attivi si
 // possono limitare ad alcuni settori (t.settori, es. ['tavoli']; vuoto = tutti):
 // nei menu del settore aperto compaiono solo i suoi (v368)
@@ -843,7 +850,8 @@ function buoniColonne(righe) {
     .map((t) => t.codice)
     .concat([...presenti].filter((c) => !BUONI_TIPI.some((t) => t.codice === c)));
 }
-// configurazione salvata (chiave buono_valori): { BU: 15, ..., _tipi: [{codice, nome, attivo, parole}] }
+// configurazione salvata (chiave buono_valori): { BU: 15, ..., _tipi: [{codice, nome, attivo, parole,
+// settori, inventario}] }
 function _buoniDaImpostazione(bv) {
   if (!bv || typeof bv !== 'object') return;
   const meta = Array.isArray(bv._tipi) ? bv._tipi : null;
@@ -857,6 +865,7 @@ function _buoniDaImpostazione(bv) {
         attivo: t.attivo !== false,
         parole: t.parole || '',
         settori: Array.isArray(t.settori) && t.settori.length ? t.settori.slice() : null,
+        inventario: t.inventario !== false,
       }));
   } else {
     BUONI_TIPI.forEach((t) => {
@@ -867,9 +876,10 @@ function _buoniDaImpostazione(bv) {
   BUONI_TIPI.forEach((t) => (BUONO_VALORI[t.codice] = t.valore));
   if (typeof buoniRiempiSelect === 'function') buoniRiempiSelect();
 }
-// <option> dei buoni: formato 'codice' (BU), 'nome' (Buono Unico) o 'entrambi' (BU - Buono Unico)
-function buoniOpzioniHtml(selezionato, formato) {
-  const tipi = buoniTipi(false).slice();
+// <option> dei buoni: formato 'codice' (BU), 'nome' (Buono Unico) o 'entrambi' (BU - Buono Unico);
+// soloInventario: solo i buoni veri (menu dell Inventario: Maison Unico/Lounge non ci sono)
+function buoniOpzioniHtml(selezionato, formato, soloInventario) {
+  const tipi = buoniTipi(false).filter((t) => !soloInventario || t.inventario !== false);
   // un valore gia salvato con un tipo disattivato resta selezionabile
   if (selezionato && !tipi.some((t) => t.codice === selezionato)) {
     const t = BUONI_TIPI.find((x) => x.codice === selezionato);
@@ -898,7 +908,7 @@ function buoniRiempiSelect() {
       .filter((o) => o.dataset.fissa === '1')
       .map((o) => o.outerHTML)
       .join('');
-    sel.innerHTML = prime + buoniOpzioniHtml(val, sel.dataset.formato || 'codice');
+    sel.innerHTML = prime + buoniOpzioniHtml(val, sel.dataset.formato || 'codice', sel.dataset.inventario === '1');
     sel.value = val;
   });
   // le categorie dei clienti Maison seguono i tipi di buono del settore (maison-budget.js)
@@ -1294,6 +1304,21 @@ async function caricaMaisonFile(input, forzaSostituisci) {
       dupCount = 0;
     // Rileva giorni già presenti nel DB
     const giorniEsistenti = new Set(getMaisonReparto().map((r) => r.data_giornata));
+    // giorni a cui la cancellazione automatica ha gia tolto i nomi (09/12/2026): non si
+    // reimportano mai, neanche con «sostituisci». I loro buoni sono gia contati nella scheda
+    // dei clienti e nei Totali del mese: reimportati, i buoni del mese conterebbero due volte
+    // e i nomi tornerebbero dopo la cancellazione per privacy
+    // giorni gia senza nomi (Costi Maison o Seven nelle Spese extra): non si reimportano
+    const giorniSenzaNomi = new Set(
+      getMaisonAnonReparto()
+        .map((r) => r.data_giornata)
+        .concat(
+          getSpeseAnonReparto()
+            .filter((r) => r.luogo === 'Ristorante Seven')
+            .map((r) => r.data_spesa),
+        ),
+    );
+    const giorniChiusiPrivacy = [];
     for (const sheetName of wb.SheetNames) {
       const dm = sheetName.match(/(\d{1,2})\.(\d{1,2})\.(\d{4})/);
       if (!dm) continue;
@@ -1320,6 +1345,10 @@ async function caricaMaisonFile(input, forzaSostituisci) {
         }
       }
       if (!hasDati) continue;
+      if (giorniSenzaNomi.has(dataGiornata)) {
+        giorniChiusiPrivacy.push(new Date(dataGiornata + 'T12:00:00').toLocaleDateString('it-IT'));
+        continue;
+      }
       // Se giorno già esiste e non forzato → salta
       if (giorniEsistenti.has(dataGiornata) && !forzaSostituisci) {
         giorniSaltati.push(new Date(dataGiornata + 'T12:00:00').toLocaleDateString('it-IT'));
@@ -1517,8 +1546,8 @@ async function caricaMaisonFile(input, forzaSostituisci) {
         );
       }
     }
-    maisonCache = await secGet('costi_maison?order=data_giornata.desc');
-    if (sevenCount) speseExtraCache = await secGet('spese_extra?order=data_spesa.desc');
+    _maisonImpostaCache(await secGet('costi_maison?order=data_giornata.desc'));
+    if (sevenCount) _speseImpostaCache(await secGet('spese_extra?order=data_spesa.desc'));
     // Riepilogo
     let msg = '';
     if (totalRows)
@@ -1537,7 +1566,12 @@ async function caricaMaisonFile(input, forzaSostituisci) {
       msg +=
         ' <button onclick="caricaMaisonFile(document.getElementById(\'maison-file-input\'),true)" style="font-size:var(--fs-sm,.8125rem);padding:3px 10px;cursor:pointer;border:1px solid var(--accent);color:var(--accent);background:none;border-radius:2px;font-family:Source Sans 3,sans-serif;font-weight:600;margin-left:6px">Sostituisci tutto</button>';
     }
-    if (!totalRows && !giorniSaltati.length && !giorniFalliti.length)
+    if (giorniChiusiPrivacy.length)
+      msg +=
+        '<br><span style="color:var(--accent2);font-size:var(--fs-sm,.8125rem)">Giorni con i nomi già tolti per privacy (non reimportati, i loro totali e buoni sono già contati): ' +
+        escP(giorniChiusiPrivacy.join(', ')) +
+        '</span>';
+    if (!totalRows && !giorniSaltati.length && !giorniFalliti.length && !giorniChiusiPrivacy.length)
       msg = '<span style="color:var(--muted)">Nessun dato nuovo trovato</span>';
     if (giorniFalliti.length)
       msg +=

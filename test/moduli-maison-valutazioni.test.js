@@ -245,6 +245,8 @@ const help = leggi('maison-helpers.js');
     'getMaisonReparto',
     'buoniCodici',
     'buonoRegexQta',
+    'getMaisonAnonReparto',
+    'buonoInInventario',
     "const INV_CAMPO_PAREGGIO = 'pareggio_maison_id';" +
       costante(help, 'const INV_MOV_ETICHETTE = {') +
       pezzo(help, 'function _invMovimentiBuoni(') +
@@ -287,6 +289,8 @@ const help = leggi('maison-helpers.js');
     () => maison,
     () => ['BU', 'BL'],
     () => /(\d+)\s*(BU|BL)/i,
+    () => [],
+    () => true,
   );
   const mov = f._invMovimentiBuoni();
   const g = f.calcolaGiacenzaBuoni();

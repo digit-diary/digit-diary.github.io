@@ -197,10 +197,15 @@ let collaboratoriCache = [],
   moduliCache = [],
   logCache = [],
   maisonCache = [],
+  // righe Maison senza nome (la cancellazione automatica toglie i nomi e lascia i numeri):
+  // servono solo all inventario dei buoni e ai Totali del mese, mai alle liste per cliente
+  maisonAnonCache = [],
   maisonBudgetCache = [],
   promemoriaCache = [],
   consegneCache = [],
   speseExtraCache = [],
+  // spese extra senza beneficiario (stessa regola della Maison): solo per i Totali del mese
+  speseExtraAnonCache = [],
   regaliCache = [],
   noteClientiCache = [],
   inventarioCache = [];

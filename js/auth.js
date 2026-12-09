@@ -381,9 +381,11 @@ async function esci() {
   moduliCache = [];
   logCache = [];
   maisonCache = [];
+  maisonAnonCache = [];
   promemoriaCache = [];
   consegneCache = [];
   speseExtraCache = [];
+  speseExtraAnonCache = [];
   regaliCache = [];
   noteClientiCache = [];
   scadenzeCache = [];

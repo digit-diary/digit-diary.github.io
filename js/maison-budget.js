@@ -701,6 +701,80 @@ function _maisonCatDaTitolo(vUp, laSigla) {
   );
   return t ? t.codice.toLowerCase() : '';
 }
+// MASSIMO DI BUONI AL MESE (09/12/2026, es. un cliente con «un Buono Unico al mese"). Il numero
+// dei buoni gia dati nel mese viene dalla scheda del cliente (maison_budget.buoni_mese, tenuto
+// dal server): resta giusto anche quando la cancellazione automatica ha tolto i nomi dalle
+// righe. Le righe con il nome ancora presenti contano comunque (il piu alto dei due).
+function maisonMassimoBuoni(b, tipo) {
+  if (!b) return 0;
+  if (tipo === 'BU') return parseInt(b.budget_bu) || 0;
+  if (tipo === 'BL') return parseInt(b.budget_bl) || 0;
+  return 0;
+}
+function maisonBuoniDelMeseCliente(b, mese, tipo) {
+  if (!b || !tipo) return 0;
+  const mm = b.buoni_mese && typeof b.buoni_mese === 'object' ? b.buoni_mese[mese] : null;
+  const contatore = mm ? parseInt(mm[tipo]) || 0 : 0;
+  const nl = String(b.nome || '').toLowerCase();
+  const righe = (typeof maisonCache !== 'undefined' ? maisonCache : []).filter(
+    (r) => String(r.nome || '').toLowerCase() === nl && String(r.data_giornata || '').startsWith(mese),
+  );
+  return Math.max(contatore, _contaBuoni(righe, tipo));
+}
+// il contatore aggiornato dal server (un altro PC puo avere appena dato un buono)
+async function _maisonRileggiContatore(b) {
+  try {
+    const righe = await secGet('maison_budget?nome=eq.' + encodeURIComponent(b.nome));
+    if (righe && righe[0]) b.buoni_mese = righe[0].buoni_mese || {};
+  } catch (e) {
+    console.warn('Contatore buoni non riletto:', e);
+  }
+}
+// Prima di salvare: voci = [{ nome, tipo, qty, data, prima: { tipo, qty, data } }] (prima = la
+// riga com era, quando si modifica). Se un cliente con un massimo lo supera, chiede conferma.
+// true = si salva.
+async function maisonConfermaMassimiBuoni(voci) {
+  const avvisi = [];
+  const visti = new Set();
+  for (const v of voci || []) {
+    if (!v || !v.tipo || !v.nome) continue;
+    const b = getBudgetReparto().find((x) => x.nome.toLowerCase() === String(v.nome).toLowerCase());
+    const max = maisonMassimoBuoni(b, v.tipo);
+    if (!max) continue;
+    if (!visti.has(b.nome)) {
+      visti.add(b.nome);
+      await _maisonRileggiContatore(b);
+    }
+    const mese = String(v.data || '').substring(0, 7);
+    let gia = maisonBuoniDelMeseCliente(b, mese, v.tipo);
+    // la riga che si modifica e gia contata
+    if (v.prima && v.prima.tipo === v.tipo && String(v.prima.data || '').startsWith(mese))
+      gia = Math.max(0, gia - (v.prima.qty || 0));
+    // piu voci dello stesso cliente nello stesso salvataggio
+    const stesse = voci.filter((x) => x !== v && x.nome === v.nome && x.tipo === v.tipo && x._contata);
+    gia += stesse.reduce((s, x) => s + (x.qty || 0), 0);
+    v._contata = true;
+    if (gia + (v.qty || 1) > max) {
+      const mNome = MESI_FULL[parseInt(mese.split('-')[1]) - 1] + ' ' + mese.split('-')[0];
+      avvisi.push(
+        b.nome +
+          ' ha già ricevuto ' +
+          gia +
+          ' ' +
+          buonoNome(v.tipo) +
+          ' su ' +
+          max +
+          ' a ' +
+          mNome +
+          ': con questo salvataggio arriva a ' +
+          (gia + (v.qty || 1)) +
+          '.',
+      );
+    }
+  }
+  if (!avvisi.length) return true;
+  return await chiediConferma(avvisi.join('\n') + '\n\nSalvare lo stesso?', { titolo: 'Massimo di buoni al mese' });
+}
 // IMPORTA CATEGORIE DA FILE EXCEL (Maison slots)
 async function importaCategorieMaison(input) {
   if (!(await assicuraLibreria('xlsx'))) return;
@@ -726,13 +800,15 @@ async function importaCategorieMaison(input) {
         const row = data[i];
         for (let j = 0; j < row.length; j++) {
           const v = String(row[j]).trim().toUpperCase();
+          // i tipi aggiunti (Maison Unico, Maison Lounge...) prima di «MAISON»: prima
+          // «MAISON UNICO» diventava la colonna Maison
           if (v.includes('FULL MAISON')) catCols[j] = 'full_maison';
-          else if (v === 'MAISON' || (v.includes('MAISON') && !v.includes('FULL') && !v.includes('BUON')))
-            catCols[j] = 'maison';
           else if (v.includes('BUONI LOUNGE') || v.includes('BUONO LOUNGE') || v === 'BL') catCols[j] = 'bl';
           else if (v.includes('BUONO UNICO') || v.includes('BUONI UNICI') || v === 'BU') catCols[j] = 'bu';
-          else if (v.includes('DIREZIONE')) catCols[j] = 'direzione';
           else if (_maisonCatDaTitolo(v, true)) catCols[j] = _maisonCatDaTitolo(v, true);
+          else if (v === 'MAISON' || (v.includes('MAISON') && !v.includes('FULL') && !v.includes('BUON')))
+            catCols[j] = 'maison';
+          else if (v.includes('DIREZIONE')) catCols[j] = 'direzione';
         }
       }
       if (!Object.keys(catCols).length) continue;

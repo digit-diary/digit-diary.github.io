@@ -15,65 +15,98 @@
 // SEZIONE 13: MAISON (clienti VIP)
 // Costi, budget, import Excel, parser nomi, regali, spese extra
 // ================================================================
-// === AUTO-CANCELLAZIONE COSTI MAISON (privacy, configurabile da admin) ===
+// === CANCELLAZIONE AUTOMATICA DEI NOMI NEI COSTI MAISON (privacy, configurabile da admin) ===
 // maisonAutoDeleteGiorni: 0 = off; 1 = conserva solo il GD corrente; N = conserva N giorni.
 // Eseguita al login (loadAll) e all'apertura della pagina Maison. Vale per tutti i reparti.
+// Dal 09/12/2026 (decisione del titolare) le righe vecchie NON si cancellano: si tolgono i nomi
+// (e il gruppo e la nota, che possono contenerne). Restano data, settore, franchi, persone,
+// tipo e numero di buoni e la categoria del cliente: i buoni dati restano usciti
+// dall inventario, i Totali del mese restano giusti e il contatore dei buoni del mese nella
+// scheda del cliente non cambia. Prima la riga intera spariva: la giacenza dei buoni risaliva
+// e il cliente con «un buono al mese» poteva riceverne un altro. Lo fa il server
+// (maison_togli_nomi), che controlla anche che il periodo impostato sia rispettato.
 let _maisonCleanupInCorso = false;
+function _maisonCutoffConservazione(giorni) {
+  const cutoff = new Date(getGiornataCasino() + 'T12:00:00');
+  cutoff.setDate(cutoff.getDate() - (giorni - 1));
+  return dataLocaleISO(cutoff);
+}
+// chiede al server di togliere i nomi: { prima_del } (automatica) oppure { dal, al, reparto }
+// (Elimina giorno / mese, solo amministratore; tabella: 'costi_maison' o 'spese_extra'). La
+// cancellazione automatica toglie i nomi anche dalle Spese extra (stessa regola, 09/12/2026).
+// Ritorna quante righe hanno perso il nome.
+async function _maisonTogliNomi(param) {
+  const r = await sbRpc('maison_togli_nomi', {
+    p_token: getOpToken() || getAdminToken(),
+    p_prima_del: param.prima_del || null,
+    p_dal: param.dal || null,
+    p_al: param.al || null,
+    p_reparto: param.reparto || null,
+    p_tabella: param.tabella || 'costi_maison',
+  });
+  if (
+    r === null &&
+    typeof _sbUltimoErrore !== 'undefined' &&
+    _sbUltimoErrore &&
+    _sbUltimoErrore.fn === 'maison_togli_nomi'
+  ) {
+    let msg = _sbUltimoErrore.testo || 'errore del server';
+    try {
+      msg = JSON.parse(msg).message || msg;
+    } catch (e) {}
+    throw new Error(msg);
+  }
+  return parseInt(r) || 0;
+}
 async function _maisonAutoCleanup() {
   if (!maisonAutoDeleteGiorni || _maisonCleanupInCorso) return;
-  const gd = getGiornataCasino();
-  const cutoff = new Date(gd + 'T12:00:00');
-  cutoff.setDate(cutoff.getDate() - (maisonAutoDeleteGiorni - 1));
-  const cutoffStr =
-    cutoff.getFullYear() +
-    '-' +
-    String(cutoff.getMonth() + 1).padStart(2, '0') +
-    '-' +
-    String(cutoff.getDate()).padStart(2, '0');
-  const daEliminare = maisonCache.filter((r) => r.data_giornata < cutoffStr);
-  if (!daEliminare.length) return;
+  const cutoffStr = _maisonCutoffConservazione(maisonAutoDeleteGiorni);
+  if (!maisonCache.some((r) => r.data_giornata < cutoffStr) && !speseExtraCache.some((r) => r.data_spesa < cutoffStr))
+    return;
   _maisonCleanupInCorso = true;
   try {
-    await secDel('costi_maison', 'data_giornata=lt.' + cutoffStr);
-    maisonCache = maisonCache.filter((r) => r.data_giornata >= cutoffStr);
-    logAzione(
-      'Maison auto-pulizia',
-      daEliminare.length +
-        ' righe eliminate (GD precedenti al ' +
-        cutoffStr +
-        ', conservazione ' +
-        maisonAutoDeleteGiorni +
-        'g)',
-    );
+    const n = await _maisonTogliNomi({ prima_del: cutoffStr });
+    // le righe passano fra quelle senza nome, con la categoria copiata dal server
+    _maisonImpostaCache(await secGet('costi_maison?order=data_giornata.desc'));
+    _speseImpostaCache(await secGet('spese_extra?order=data_spesa.desc'));
+    if (n)
+      logAzione(
+        'Maison: nomi tolti (privacy)',
+        n +
+          ' righe senza nome (GD precedenti al ' +
+          cutoffStr +
+          ', conservazione ' +
+          maisonAutoDeleteGiorni +
+          'g, Costi Maison e Spese extra): restano franchi, persone e buoni',
+      );
     const pg = localStorage.getItem('pagina_corrente');
     if (pg === 'maison') {
       renderMaisonDashboard();
       renderMaisonBudgetAlerts();
+      if (typeof renderSpeseExtra === 'function') renderSpeseExtra();
     }
-    console.log('Maison auto-pulizia:', daEliminare.length, 'righe eliminate');
   } catch (e) {
-    console.error('Maison auto-pulizia fallita:', e);
+    console.error('Maison: togliere i nomi non riuscito:', e);
   } finally {
     _maisonCleanupInCorso = false;
   }
 }
 async function salvaMaisonAutoDelete(val) {
   const nuovo = parseInt(val) || 0;
-  // Conferma esplicita: mostra quante registrazioni esistenti verrebbero eliminate
+  // Conferma esplicita: mostra quante registrazioni esistenti perderebbero il nome
   if (nuovo) {
-    const gd = getGiornataCasino();
-    const cutoff = new Date(gd + 'T12:00:00');
-    cutoff.setDate(cutoff.getDate() - (nuovo - 1));
-    const cutoffStr = dataLocaleISO(cutoff);
-    const daEliminare = maisonCache.filter((r) => r.data_giornata < cutoffStr).length;
+    const cutoffStr = _maisonCutoffConservazione(nuovo);
+    const daEliminare =
+      maisonCache.filter((r) => r.data_giornata < cutoffStr).length +
+      speseExtraCache.filter((r) => r.data_spesa < cutoffStr).length;
     if (daEliminare > 0) {
       if (
         !(await chiediConferma(
           'ATTENZIONE: con questa impostazione ' +
             daEliminare +
-            ' registrazioni Maison esistenti (precedenti al ' +
+            ' registrazioni esistenti fra Costi Maison e Spese extra (precedenti al ' +
             new Date(cutoffStr + 'T12:00:00').toLocaleDateString('it-IT') +
-            ') verranno ELIMINATE DEFINITIVAMENTE alla prossima apertura.\n\nConfermi?',
+            ') perderanno DEFINITIVAMENTE i nomi (e, nelle Spese extra, la descrizione) alla prossima apertura.\n\nRestano senza nomi i franchi, le persone e i buoni (Totali del mese e inventario).\n\nConfermi?',
         ))
       ) {
         const sel = document.getElementById('maison-autodelete-sel');
@@ -87,27 +120,25 @@ async function salvaMaisonAutoDelete(val) {
   logAzione(
     'Maison conservazione dati',
     maisonAutoDeleteGiorni
-      ? 'auto-cancellazione: conserva ' + maisonAutoDeleteGiorni + ' giorni'
-      : 'auto-cancellazione disattivata',
+      ? 'nomi tolti in automatico: conserva i nomi ' + maisonAutoDeleteGiorni + ' giorni'
+      : 'cancellazione automatica dei nomi disattivata',
   );
   const st = document.getElementById('maison-autodelete-status');
   if (maisonAutoDeleteGiorni) {
-    const vecchie = maisonCache.filter((r) => {
-      const gd = getGiornataCasino();
-      const cutoff = new Date(gd + 'T12:00:00');
-      cutoff.setDate(cutoff.getDate() - (maisonAutoDeleteGiorni - 1));
-      return r.data_giornata < dataLocaleISO(cutoff);
-    }).length;
+    const _cut = _maisonCutoffConservazione(maisonAutoDeleteGiorni);
+    const vecchie =
+      maisonCache.filter((r) => r.data_giornata < _cut).length +
+      speseExtraCache.filter((r) => r.data_spesa < _cut).length;
     if (st)
       st.innerHTML = vecchie
         ? '<span style="color:var(--accent);font-weight:600">Attenzione: ' +
           vecchie +
-          ' registrazioni esistenti verranno eliminate alla prossima apertura.</span>'
+          ' registrazioni esistenti perderanno i nomi alla prossima apertura.</span>'
         : '<span style="color:var(--c-verde,#2c6e49)">Impostazione salvata.</span>';
-    toast('Auto-cancellazione attiva: conserva ' + maisonAutoDeleteGiorni + ' giorni');
+    toast('Cancellazione automatica dei nomi attiva: conserva ' + maisonAutoDeleteGiorni + ' giorni');
   } else {
-    if (st) st.innerHTML = '<span style="color:var(--c-verde,#2c6e49)">Auto-cancellazione disattivata.</span>';
-    toast('Auto-cancellazione disattivata');
+    if (st) st.innerHTML = '<span style="color:var(--c-verde,#2c6e49)">Cancellazione automatica disattivata.</span>';
+    toast('Cancellazione automatica disattivata');
   }
 }
 
@@ -210,6 +241,18 @@ async function _salvaMaisonManualeEsegui() {
     // dal budget si scrive anche il tipo, cosi' si vede che non e' stato scelto a mano
     note: q.tipoBuono ? (q.qty > 1 ? q.qty + q.tipoBuono : tipo ? '' : q.tipoBuono) : '',
   }));
+  // massimo di buoni al mese del cliente: avviso con conferma (decisione del titolare 09/12/2026)
+  if (
+    !(await maisonConfermaMassimiBuoni(
+      _nomiSplit.map((s) => ({
+        nome: s.nome,
+        tipo: s.tipo_buono,
+        qty: s.tipo_buono ? _contaBuoniFromNote({ note: s.note, tipo_buono: s.tipo_buono }) : 0,
+        data: dataVal,
+      })),
+    ))
+  )
+    return;
   try {
     for (let i = 0; i < _nomiSplit.length; i++) {
       const s = _nomiSplit[i];
@@ -456,6 +499,8 @@ function getMaisonFiltrati() {
   });
 }
 function renderMaisonDashboard() {
+  // i Totali del mese per primi: valgono anche quando tutte le righe hanno gia perso il nome
+  if (typeof renderMaisonTotaliMese === 'function') renderMaisonTotaliMese();
   const data = getMaisonFiltrati();
   // Stats bar
   const totCosto = data.reduce((s, r) => s + parseFloat(r.costo || 0), 0);
@@ -2901,6 +2946,23 @@ async function salvaModificaMaisonRiga(id, nome) {
     toastErrore(costo < 0 ? 'Costo non valido: non può essere negativo.' : 'Persone non valide: almeno 1.');
     return;
   }
+  const _prima = maisonCache.find((x) => x.id === id);
+  if (
+    _prima &&
+    tipo &&
+    !(await maisonConfermaMassimiBuoni([
+      {
+        nome: _prima.nome,
+        tipo: tipo,
+        qty: _contaBuoniFromNote({ note: note, tipo_buono: tipo }),
+        data: _prima.data_giornata,
+        prima: _prima.tipo_buono
+          ? { tipo: _prima.tipo_buono, qty: _contaBuoniFromNote(_prima), data: _prima.data_giornata }
+          : null,
+      },
+    ]))
+  )
+    return;
   try {
     await secPatch('costi_maison', 'id=eq.' + id, {
       px,
@@ -2974,7 +3036,7 @@ async function spostaMaisonToExtra(id, nome) {
     });
     await secDel('costi_maison', 'id=eq.' + id);
     maisonCache = maisonCache.filter((x) => x.id !== id);
-    speseExtraCache = await secGet('spese_extra?order=data_spesa.desc');
+    _speseImpostaCache(await secGet('spese_extra?order=data_spesa.desc'));
     logAzione('Maison → Extra', r.nome + ' ' + parseFloat(r.costo).toFixed(2) + ' CHF');
     toast('Spostato in Spese Extra');
     apriDettaglioMaison(nome);
@@ -3013,7 +3075,7 @@ async function spostaExtraToMaison(id, nome) {
     });
     await secDel('spese_extra', 'id=eq.' + id);
     speseExtraCache = speseExtraCache.filter((x) => x.id !== id);
-    maisonCache = await secGet('costi_maison?order=data_giornata.desc');
+    _maisonImpostaCache(await secGet('costi_maison?order=data_giornata.desc'));
     logAzione('Extra → Maison', r.beneficiario + ' ' + parseFloat(r.importo).toFixed(2) + ' CHF');
     toast('Spostato in Costi Maison');
     apriDettaglioMaison(nome);
@@ -3023,6 +3085,63 @@ async function spostaExtraToMaison(id, nome) {
   }
 }
 // Elimina tutti i dati di un giorno
+// ELIMINA GIORNO / MESE (09/12/2026): due modi. «Togli solo i nomi» e quello della privacy, come
+// la cancellazione automatica: restano franchi, persone e buoni (Totali del mese, inventario,
+// buoni del mese del cliente). «Elimina tutto» e per le registrazioni sbagliate: le righe
+// spariscono e i buoni tornano nell inventario, come prima.
+function _speseSceltaElimina(cosa) {
+  return chiediScelta(
+    cosa + ': cosa vuoi fare?',
+    [
+      {
+        valore: 'nomi',
+        etichetta: 'Togli solo beneficiario e descrizione (restano tipo, luogo e importo nei Totali del mese)',
+      },
+      { valore: 'tutto', etichetta: 'Elimina tutto (registrazioni sbagliate: i totali scendono)' },
+    ],
+    { titolo: 'Spese extra' },
+  );
+}
+async function _speseTogliNomiPeriodo(dal, al, label) {
+  try {
+    const n = await _maisonTogliNomi({ dal: dal, al: al, reparto: currentReparto, tabella: 'spese_extra' });
+    _speseImpostaCache(await secGet('spese_extra?order=data_spesa.desc'));
+    logAzione('Spese extra: nomi tolti (privacy)', label + ' (' + n + ' righe, ' + currentReparto + ')');
+    renderSpeseExtra();
+    renderMaisonTotaliMese();
+    toast('Nomi tolti dalle spese extra: ' + label + ' (' + n + (n === 1 ? ' riga' : ' righe') + ')');
+  } catch (e) {
+    toastNonRiuscito('Nomi NON tolti', e);
+  }
+}
+function _maisonSceltaElimina(cosa) {
+  return chiediScelta(
+    cosa + ': cosa vuoi fare?',
+    [
+      {
+        valore: 'nomi',
+        etichetta: 'Togli solo i nomi (restano franchi, persone e buoni nei Totali del mese e nell inventario)',
+      },
+      {
+        valore: 'tutto',
+        etichetta: 'Elimina tutto (registrazioni sbagliate: i buoni tornano nell inventario e i totali scendono)',
+      },
+    ],
+    { titolo: 'Costi Maison' },
+  );
+}
+async function _maisonTogliNomiPeriodo(dal, al, label) {
+  try {
+    const n = await _maisonTogliNomi({ dal: dal, al: al, reparto: currentReparto });
+    _maisonImpostaCache(await secGet('costi_maison?order=data_giornata.desc'));
+    logAzione('Maison: nomi tolti (privacy)', label + ' (' + n + ' righe, ' + currentReparto + ')');
+    renderMaisonDashboard();
+    renderMaisonBudgetAlerts();
+    toast('Nomi tolti: ' + label + ' (' + n + (n === 1 ? ' riga' : ' righe') + ')');
+  } catch (e) {
+    toastNonRiuscito('Nomi NON tolti', e);
+  }
+}
 async function eliminaMaisonGiorno() {
   // eliminazioni in blocco: solo amministratore, come per le Spese extra
   // (prima i pulsanti erano aperti a ogni operatore)
@@ -3038,16 +3157,15 @@ async function eliminaMaisonGiorno() {
   const giorno = sel.value;
   const label = new Date(giorno + 'T12:00:00').toLocaleDateString('it-IT');
   const count = getMaisonReparto().filter((r) => r.data_giornata === giorno).length;
-  if (
-    !(await chiediConferma(
-      (count === 1 ? 'Eliminare la registrazione del ' : 'Eliminare tutte le ' + count + ' registrazioni del ') +
-        label +
-        ' (' +
-        currentReparto +
-        ')?',
-    ))
-  )
-    return;
+  const modo = await _maisonSceltaElimina(
+    (count === 1 ? 'La registrazione del ' : 'Le ' + count + ' registrazioni del ') +
+      label +
+      ' (' +
+      currentReparto +
+      ')',
+  );
+  if (!modo) return;
+  if (modo === 'nomi') return _maisonTogliNomiPeriodo(giorno, giorno, 'giorno ' + label);
   try {
     await _secDelReparto('costi_maison', 'data_giornata=eq.' + giorno);
     maisonCache = maisonCache.filter(
@@ -3086,16 +3204,11 @@ async function eliminaMaisonMese() {
     toast('Nessun dato per ' + label);
     return;
   }
-  if (
-    !(await chiediConferma(
-      (count === 1 ? 'Eliminare la registrazione di ' : 'Eliminare tutte le ' + count + ' registrazioni di ') +
-        label +
-        ' (' +
-        currentReparto +
-        ')?',
-    ))
-  )
-    return;
+  const modo = await _maisonSceltaElimina(
+    (count === 1 ? 'La registrazione di ' : 'Le ' + count + ' registrazioni di ') + label + ' (' + currentReparto + ')',
+  );
+  if (!modo) return;
+  if (modo === 'nomi') return _maisonTogliNomiPeriodo(meseStart, meseEnd, label);
   try {
     await _secDelReparto('costi_maison', 'data_giornata=gte.' + meseStart + '&data_giornata=lte.' + meseEnd);
     maisonCache = maisonCache.filter(

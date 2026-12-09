@@ -1860,7 +1860,7 @@ function renderBuoniTipiUI() {
     (extra || '') +
     '>';
   let h =
-    '<div style="overflow:auto"><table class="piano-table" style="font-size:var(--fs-md,.875rem);min-width:640px"><thead><tr><th>Sigla</th><th style="text-align:left">Nome</th><th>Valore CHF</th><th>Attivo</th><th style="text-align:left" title="Settori in cui il buono compare nei menu (Maison, Inventario). Nessuna spunta = tutti">Settori</th><th style="text-align:left" title="Per i tipi aggiunti: parole che, scritte nel file Maison, indicano questo buono (separate da virgola). La sigla con la quantità (es. 2 XX) si riconosce sempre">Parole nel file importato</th></tr></thead><tbody>';
+    '<div style="overflow:auto"><table class="piano-table" style="font-size:var(--fs-md,.875rem);min-width:640px"><thead><tr><th>Sigla</th><th style="text-align:left">Nome</th><th>Valore CHF</th><th>Attivo</th><th title="Acceso: è un buono vero, quando si dà esce dall inventario (Buono Unico, Buono Lounge...). Spento: una voce con un valore ma senza buono di carta (Maison Unico, Maison Lounge), l inventario non cambia">Togli dall\'inventario</th><th style="text-align:left" title="Settori in cui il buono compare nei menu (Maison, Inventario). Nessuna spunta = tutti">Settori</th><th style="text-align:left" title="Per i tipi aggiunti: parole che, scritte nel file Maison, indicano questo buono (separate da virgola). La sigla con la quantità (es. 2 XX) si riconosce sempre">Parole nel file importato</th></tr></thead><tbody>';
   BUONI_TIPI.forEach((t) => {
     const base = BUONI_TIPI_BASE.some((b) => b.codice === t.codice);
     h +=
@@ -1874,6 +1874,8 @@ function renderBuoniTipiUI() {
       inp('bt-valore', t.valore, 80, ' type="number" min="0" step="0.5"') +
       '</td><td><input type="checkbox" class="bt-attivo"' +
       (t.attivo !== false ? ' checked' : '') +
+      '></td><td><input type="checkbox" class="bt-inventario"' +
+      (t.inventario !== false ? ' checked' : '') +
       '></td><td style="text-align:left;white-space:nowrap">' +
       _buoniSettoriMaison()
         .map(
@@ -1897,9 +1899,9 @@ function renderBuoniTipiUI() {
   h +=
     '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:10px"><button class="btn-add-tipo" onclick="salvaBuonoValori()">Salva</button></div>';
   h +=
-    '<div class="add-tipo-row sez-form" style="margin-top:12px"><div class="field"><label>Nuova sigla</label><input id="bt-nuovo-cod" maxlength="6" placeholder="es. BR" style="width:90px;text-transform:uppercase"></div><div class="field"><label>Nome</label><input id="bt-nuovo-nome" placeholder="es. Buono Brunch"></div><div class="field"><label>Valore CHF</label><input id="bt-nuovo-val" type="number" min="0" step="0.5" style="width:90px"></div><div class="field"><label>Parole nel file (facoltative)</label><input id="bt-nuovo-parole" placeholder="es. brunch"></div><button class="btn-add-tipo" onclick="aggiungiBuonoTipo()">+ Aggiungi</button></div>';
+    '<div class="add-tipo-row sez-form" style="margin-top:12px"><div class="field"><label>Nuova sigla</label><input id="bt-nuovo-cod" maxlength="6" placeholder="es. BR" style="width:90px;text-transform:uppercase"></div><div class="field"><label>Nome</label><input id="bt-nuovo-nome" placeholder="es. Buono Brunch"></div><div class="field"><label>Valore CHF</label><input id="bt-nuovo-val" type="number" min="0" step="0.5" style="width:90px"></div><div class="field"><label>Parole nel file (facoltative)</label><input id="bt-nuovo-parole" placeholder="es. brunch"></div><div class="field"><label><input type="checkbox" id="bt-nuovo-inv" checked> Togli dall\'inventario</label></div><button class="btn-add-tipo" onclick="aggiungiBuonoTipo()">+ Aggiungi</button></div>';
   h +=
-    '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin:6px 0 0">La sigla non si può cambiare dopo l\'aggiunta: è scritta nelle registrazioni. Un tipo che non si usa più si disattiva: sparisce dai menu ma resta leggibile nello storico, nelle statistiche e negli export. Con le spunte dei Settori un buono compare solo nei menu di quei settori (nessuna spunta = in tutti).</p>';
+    "<p style=\"font-size:var(--fs-sm,.8125rem);color:var(--muted);margin:6px 0 0\">La sigla non si può cambiare dopo l'aggiunta: è scritta nelle registrazioni. Un tipo che non si usa più si disattiva: sparisce dai menu ma resta leggibile nello storico, nelle statistiche e negli export. Con le spunte dei Settori un buono compare solo nei menu di quei settori (nessuna spunta = in tutti). «Togli dall'inventario» acceso: è un buono vero, quando si dà esce dall'inventario e resta uscito anche dopo la cancellazione automatica. Spento (Maison Unico, Maison Lounge): la voce ha un valore, il numero si calcola dall'importo, ma l'inventario non cambia.</p>";
   box.innerHTML = h;
 }
 // settori con la Maison (buoni): quelli dove l inventario ha la categoria Buoni
@@ -1916,6 +1918,7 @@ function _buoniLeggiTabella() {
       nome: ((tr.querySelector('.bt-nome') || {}).value || '').trim() || t.codice,
       valore: isNaN(v) ? 0 : v,
       attivo: !!(tr.querySelector('.bt-attivo') || {}).checked,
+      inventario: !!(tr.querySelector('.bt-inventario') || {}).checked,
       parole: ((tr.querySelector('.bt-parole') || {}).value || t.parole || '').trim(),
       settori: [...tr.querySelectorAll('.bt-settore:checked')].map((x) => x.value),
     });
@@ -1936,13 +1939,25 @@ async function _buoniSalvaLista(lista, cosa) {
     attivo: t.attivo,
     parole: t.parole || '',
     settori: Array.isArray(t.settori) && t.settori.length ? t.settori : undefined,
+    inventario: t.inventario !== false,
   }));
   if (!(await salvaImp('buono_valori', JSON.stringify(bv)))) return false;
   _buoniDaImpostazione(bv);
   logAzione(
     'Tipi di buono Maison',
     (cosa ? cosa + ' · ' : '') +
-      lista.map((t) => t.codice + ' ' + t.nome + ' ' + t.valore + (t.attivo ? '' : ' (disattivato)')).join(' / '),
+      lista
+        .map(
+          (t) =>
+            t.codice +
+            ' ' +
+            t.nome +
+            ' ' +
+            t.valore +
+            (t.inventario === false ? ' (senza inventario)' : '') +
+            (t.attivo ? '' : ' (disattivato)'),
+        )
+        .join(' / '),
   );
   renderBuoniTipiUI();
   if (typeof renderMaisonDashboard === 'function' && document.getElementById('maison-filt-tipo')) {
@@ -1964,6 +1979,8 @@ async function aggiungiBuonoTipo() {
   const nome = String((document.getElementById('bt-nuovo-nome') || {}).value || '').trim();
   const val = parseFloat(String((document.getElementById('bt-nuovo-val') || {}).value || '').replace(',', '.'));
   const parole = String((document.getElementById('bt-nuovo-parole') || {}).value || '').trim();
+  const invEl = document.getElementById('bt-nuovo-inv');
+  const inventario = invEl ? !!invEl.checked : true;
   if (!/^[A-Z][A-Z0-9]{1,5}$/.test(cod)) {
     toast('Sigla: da 2 a 6 lettere o cifre, inizia con una lettera');
     return;
@@ -1981,7 +1998,7 @@ async function aggiungiBuonoTipo() {
     return;
   }
   const lista = _buoniLeggiTabella();
-  lista.push({ codice: cod, nome: nome, valore: val, attivo: true, parole: parole });
+  lista.push({ codice: cod, nome: nome, valore: val, attivo: true, parole: parole, inventario: inventario });
   if (await _buoniSalvaLista(lista, 'aggiunto ' + cod)) toast('Buono ' + cod + ' aggiunto');
 }
 

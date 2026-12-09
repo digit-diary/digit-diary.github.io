@@ -426,12 +426,12 @@ async function loadAll() {
   collaboratoriCache = collabs;
   moduliCache = (moduli || []).filter((m) => !m.eliminato);
   logCache = logs;
-  maisonCache = maisonD || [];
+  _maisonImpostaCache(maisonD);
   // i clienti tolti (nel Cestino) non sono nella scheda ne fra i nomi della Maison
   maisonBudgetCache = (maisonB || []).filter((b) => !b.eliminato);
   promemoriaCache = promemoriaD || [];
   consegneCache = consegneD || [];
-  speseExtraCache = speseD || [];
+  _speseImpostaCache(speseD);
   regaliCache = regaliD || [];
   noteClientiCache = noteClD || [];
   inventarioCache = inventarioD || [];

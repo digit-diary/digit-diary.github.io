@@ -778,8 +778,11 @@ function renderMaisonBudgetAlerts() {
     // Stesso calcolo di lista Budget, Home e dashboard (mese corrente; anno = budget x12)
     const periodoData = _righePerBudget(b.nome, periodo);
     const spent = periodoData.reduce((s, r) => s + parseFloat(r.costo || 0), 0);
-    const nBU = _contaBuoni(periodoData, 'BU');
-    const nBL = _contaBuoni(periodoData, 'BL');
+    // mese: i buoni dati anche nei giorni a cui la cancellazione automatica ha tolto i nomi
+    // (contatore della scheda del cliente); anno: solo le righe con il nome
+    const _meseOra = dataLocaleISO(new Date()).substring(0, 7);
+    const nBU = periodo === 'mese' ? maisonBuoniDelMeseCliente(b, _meseOra, 'BU') : _contaBuoni(periodoData, 'BU');
+    const nBL = periodo === 'mese' ? maisonBuoniDelMeseCliente(b, _meseOra, 'BL') : _contaBuoni(periodoData, 'BL');
     const budgetChf = periodo === 'anno' && b.budget_chf ? b.budget_chf * 12 : b.budget_chf;
     const budgetBu = periodo === 'anno' && b.budget_bu ? b.budget_bu * 12 : b.budget_bu;
     const budgetBl = periodo === 'anno' && b.budget_bl ? b.budget_bl * 12 : b.budget_bl;
@@ -906,7 +909,7 @@ function _preimpostaTipoMaison(cat) {
   }
   // Sezione Inventario - Buono a Cliente
   const invTipoSel = document.getElementById('inv-usc-tipo');
-  if (invTipoSel && tipoCat) {
+  if (invTipoSel && tipoCat && buonoInInventario(tipoCat)) {
     invTipoSel.value = tipoCat;
   }
   // Ricalcola qty se c'è già un importo
@@ -1489,10 +1492,19 @@ async function eliminaSpeseExtraGiorno() {
   const giorno = sel.value;
   const label = new Date(giorno + 'T12:00:00').toLocaleDateString('it-IT');
   const count = getSpeseReparto().filter((r) => r.data_spesa === giorno).length;
+  const senzaNome = getSpeseAnonReparto().filter((r) => r.data_spesa === giorno).length;
+  if (!count && !senzaNome) {
+    toast('Nessuna spesa extra il ' + label);
+    return;
+  }
+  // come per i Costi Maison: togliere solo i nomi (privacy) o eliminare tutto (errore)
+  const modo = count ? await _speseSceltaElimina('Spese extra del ' + label) : 'tutto';
+  if (!modo) return;
+  if (modo === 'nomi') return _speseTogliNomiPeriodo(giorno, giorno, 'giorno ' + label);
   if (
     !(await chiediConferma(
       'Eliminare le ' +
-        count +
+        (count + senzaNome) +
         ' spese extra del ' +
         label +
         ' (' +
@@ -1503,10 +1515,13 @@ async function eliminaSpeseExtraGiorno() {
     return;
   try {
     await _secDelReparto('spese_extra', 'data_spesa=eq.' + giorno);
-    speseExtraCache = speseExtraCache.filter(
-      (r) => !(r.data_spesa === giorno && (r.reparto_dip || 'slots') === currentReparto),
+    _speseImpostaCache(
+      speseExtraCache
+        .concat(speseExtraAnonCache)
+        .filter((r) => !(r.data_spesa === giorno && (r.reparto_dip || 'slots') === currentReparto)),
     );
-    logAzione('Spese extra: eliminato giorno', label + ' (' + count + ' righe, ' + currentReparto + ')');
+    logAzione('Spese extra: eliminato giorno', label + ' (' + (count + senzaNome) + ' righe, ' + currentReparto + ')');
+    renderMaisonTotaliMese();
     renderSpeseExtra();
     toast('Spese extra del ' + label + ' eliminate');
   } catch (e) {
@@ -1531,14 +1546,18 @@ async function eliminaSpeseExtraMese() {
   const meseEnd = mese + '-' + String(_ultimoGiorno).padStart(2, '0');
   const label = MESI_FULL[parseInt(_parti[1]) - 1] + ' ' + _parti[0];
   const count = getSpeseReparto().filter((r) => r.data_spesa >= meseStart && r.data_spesa <= meseEnd).length;
-  if (!count) {
+  const senzaNome = getSpeseAnonReparto().filter((r) => r.data_spesa >= meseStart && r.data_spesa <= meseEnd).length;
+  if (!count && !senzaNome) {
     toast('Nessuna spesa extra per ' + label);
     return;
   }
+  const modo = count ? await _speseSceltaElimina('Spese extra di ' + label) : 'tutto';
+  if (!modo) return;
+  if (modo === 'nomi') return _speseTogliNomiPeriodo(meseStart, meseEnd, label);
   if (
     !(await chiediConferma(
       'Eliminare le ' +
-        count +
+        (count + senzaNome) +
         ' spese extra di ' +
         label +
         ' (' +
@@ -1549,12 +1568,19 @@ async function eliminaSpeseExtraMese() {
     return;
   try {
     await _secDelReparto('spese_extra', 'data_spesa=gte.' + meseStart + '&data_spesa=lte.' + meseEnd);
-    speseExtraCache = speseExtraCache.filter(
-      (r) => !(r.data_spesa >= meseStart && r.data_spesa <= meseEnd && (r.reparto_dip || 'slots') === currentReparto),
+    _speseImpostaCache(
+      speseExtraCache
+        .concat(speseExtraAnonCache)
+        .filter(
+          (r) =>
+            !(r.data_spesa >= meseStart && r.data_spesa <= meseEnd && (r.reparto_dip || 'slots') === currentReparto),
+        ),
     );
-    logAzione('Spese extra: eliminato mese', label + ' (' + count + ' righe, ' + currentReparto + ')');
+    logAzione('Spese extra: eliminato mese', label + ' (' + (count + senzaNome) + ' righe, ' + currentReparto + ')');
+    renderMaisonTotaliMese();
     renderSpeseExtra();
-    toast('Spese extra di ' + label + ' eliminate (' + count + (count === 1 ? ' riga' : ' righe') + ')');
+    const tot = count + senzaNome;
+    toast('Spese extra di ' + label + ' eliminate (' + tot + (tot === 1 ? ' riga' : ' righe') + ')');
   } catch (e) {
     toastNonRiuscito('Spese extra NON eliminate', e);
   }
@@ -2010,6 +2036,31 @@ function getDatiReparto() {
   return datiCache.filter(function (e) {
     return (e.reparto_dip || 'slots') === currentReparto;
   });
+}
+// Le righe lette dal server si dividono: con il nome (tutte le schermate della Maison) e senza
+// nome (la cancellazione automatica ha tolto i nomi, 09/12/2026): queste contano solo per
+// l inventario dei buoni e per i Totali del mese, cosi nessuna lista mostra righe vuote
+function _maisonImpostaCache(righe) {
+  const tutte = righe || [];
+  maisonCache = tutte.filter((r) => String(r.nome || '') !== '');
+  maisonAnonCache = tutte.filter((r) => String(r.nome || '') === '');
+}
+// SPESE EXTRA: stessa divisione (09/12/2026). Le righe senza beneficiario restano solo per i
+// Totali del mese; la lista, le ricerche e le schede dei clienti vedono solo quelle con il nome.
+function _speseImpostaCache(righe) {
+  const tutte = righe || [];
+  speseExtraCache = tutte.filter((r) => String(r.beneficiario || '') !== '');
+  speseExtraAnonCache = tutte.filter((r) => String(r.beneficiario || '') === '');
+}
+function getSpeseAnonReparto() {
+  return (typeof speseExtraAnonCache !== 'undefined' ? speseExtraAnonCache : []).filter(
+    (r) => (r.reparto_dip || 'slots') === currentReparto,
+  );
+}
+function getMaisonAnonReparto() {
+  return (typeof maisonAnonCache !== 'undefined' ? maisonAnonCache : []).filter(
+    (r) => (r.reparto_dip || 'slots') === currentReparto,
+  );
 }
 function getMaisonReparto() {
   return maisonCache.filter(function (r) {
@@ -2520,22 +2571,26 @@ function _invMovimentiBuoni(inv, maison) {
     const stato = r.movimento === 'preassegno' ? (r.pareggiato ? 'Pareggiato' : 'In attesa') : '';
     return Object.assign({}, r, { _conta: conta, _stato: stato });
   });
-  (maison || getMaisonReparto())
-    .filter((r) => r.tipo_buono && !linkedIds.has(r.id))
+  // anche le righe senza nome (la cancellazione automatica toglie i nomi, non i buoni dati:
+  // prima la riga spariva e la giacenza risaliva); solo i buoni veri, non Maison Unico/Lounge
+  (maison || getMaisonReparto().concat(getMaisonAnonReparto()))
+    .filter((r) => r.tipo_buono && buonoInInventario(r.tipo_buono) && !linkedIds.has(r.id))
     .forEach((r) => {
       const q = _contaBuoniFromNote(r);
-      const coperto = buoni.some(
-        (p) =>
-          p.movimento === 'preassegno' &&
-          !p.pareggiato &&
-          p.tipo === r.tipo_buono &&
-          String(p.cliente || '').toLowerCase() === String(r.nome || '').toLowerCase(),
-      );
+      const coperto =
+        !!r.nome &&
+        buoni.some(
+          (p) =>
+            p.movimento === 'preassegno' &&
+            !p.pareggiato &&
+            p.tipo === r.tipo_buono &&
+            String(p.cliente || '').toLowerCase() === String(r.nome || '').toLowerCase(),
+        );
       out.push({
         tipo: r.tipo_buono,
         movimento: 'auto',
         quantita: q,
-        cliente: r.nome,
+        cliente: r.nome || '(nome tolto per privacy)',
         data_movimento: r.data_giornata,
         note: 'Da Maison',
         _auto: true,
@@ -2549,7 +2604,13 @@ function calcolaGiacenzaBuoni() {
   const inv = getInventarioReparto().filter((r) => r.categoria === 'buono');
   const giacenze = {};
   // tipi attivi e quelli disattivati che hanno ancora movimenti
-  const _tipiInv = [...new Set(buoniCodici(false).concat(inv.map((r) => r.tipo).filter(Boolean)))];
+  const _tipiInv = [
+    ...new Set(
+      buoniCodici(false)
+        .filter(buonoInInventario)
+        .concat(inv.map((r) => r.tipo).filter(Boolean)),
+    ),
+  ];
   _tipiInv.forEach((t) => (giacenze[t] = 0));
   _invMovimentiBuoni(inv).forEach((m) => {
     if (giacenze[m.tipo] !== undefined) giacenze[m.tipo] += m._conta;
