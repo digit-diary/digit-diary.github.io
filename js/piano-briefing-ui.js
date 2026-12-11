@@ -826,9 +826,18 @@ async function _renderPianoBriefingTab() {
     // maniglia della riga: si trascinano per spostare la riga intera
     const maniglia = puo ? ' data-ge-maniglia="1"' : '';
     const cellaNome = () => {
+      // nome scritto a mano che non corrisponde a nessun collaboratore: bordo rosso
+      const ignoto = r.nome && !r.nomeFull && String(r.nome).trim().toUpperCase() !== 'XXX';
+      const attrNome =
+        'onchange="briefNomeRiconosci(' +
+        i +
+        ')" ' +
+        (ignoto
+          ? 'data-ignoto="1" title="Nome non collegato a un collaboratore: senza Formazione per le pause. Scrivi cognome e nome come nel Diario." '
+          : '');
       const stNome = stDi('nome');
       const bgNome = stNome.c || r.col || (r.fm ? '#FFFF00' : '');
-      if (!(r.fm || bgNome)) return inp('nome', r.nome, 150);
+      if (!(r.fm || bgNome)) return inp('nome', r.nome, 150, attrNome);
       // in formazione (giallo) o colorata: sfondo sulla cella del nome
       return (
         '<td data-campo="nome" data-ge="b|' +
@@ -837,6 +846,7 @@ async function _renderPianoBriefingTab() {
         (bgNome || 'transparent') +
         '"><input ' +
         (puo ? '' : 'disabled ') +
+        attrNome +
         'value="' +
         escP(r.nome || '') +
         '" data-base="' +
@@ -1076,7 +1086,7 @@ function briefCella(i, campo, val) {
   if (!puoGestireBriefing() || !_briefState) return;
   _briefRicorda('cella|' + i + '|' + campo);
   _briefState.righe[i][campo] = val;
-  if (campo === 'nome') _briefState.righe[i].nomeFull = null; // ri-matcha al salvataggio timbratura
+  if (campo === 'nome') _briefState.righe[i].nomeFull = null; // si ricollega uscendo dalla casella (briefNomeRiconosci)
   // numero cassa scritto a mano: da qui in poi la rotazione non lo sovrascrive
   // da sola, ma avvisa e lascia decidere (bottone "Aggiorna numeri cassa")
   if (campo === 'cd') _briefState.cdManuale = true;
@@ -1121,6 +1131,135 @@ if (!window._pianoUnloadBound) {
       e.returnValue = '';
     }
   });
+}
+// NOME SCRITTO A MANO (segnalazione del titolare 11/12/2026: riscritti a mano due C8,
+// generando le pause Zanotti usciva in rosso). La riga del piano e collegata alla persona
+// (nomeFull); scrivendo nella casella il collegamento si perdeva e il solo cognome non
+// bastava a ritrovarla: senza Formazione, "non trovato" e pause sbagliate. Ora, quando si
+// esce dalla casella, il nome scritto si ricollega alla persona: nome intero (anche al
+// contrario), cognome o cognome con iniziale (BIANCHI M.). Con piu persone possibili si
+// preferiscono quelle del settore e poi quelle che quel giorno hanno quel turno nel piano;
+// se restano piu persone si chiede quale, se nessuna la casella resta bordata di rosso.
+// Nessun abbinamento per pezzi di parola: il nome deve corrispondere per intero.
+function _briefCandidatiNome(testo, turno) {
+  const U = String(testo || '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toUpperCase();
+  if (!U || U === 'XXX') return [];
+  const parole = (x) =>
+    String(x || '')
+      .trim()
+      .toUpperCase()
+      .split(/\s+/)
+      .filter(Boolean)
+      .sort()
+      .join(' ');
+  const pU = parole(U);
+  const attivi = (collaboratoriCache || []).filter((c) => c && c.nome && c.attivo !== false);
+  const corrisponde = (c) => {
+    const nU = String(c.nome).trim().toUpperCase();
+    if (nU === U || parole(nU) === pU) return true;
+    const pt = _cognomeParti(c.nome);
+    const cog = String(pt.cognome || '').toUpperCase();
+    if (!cog) return false;
+    if (U === cog) return true;
+    // BIANCHI M. / BIANCHI Ma. / BIANCHI MARIO (come li scrive il foglio con i cognomi uguali)
+    if (U.indexOf(cog + ' ') !== 0) return false;
+    const suf = U.slice(cog.length + 1).replace(/\.$/, '');
+    const proprio = String(pt.proprio || '').toUpperCase();
+    return !!suf && !!proprio && (proprio === suf || proprio.split(' ')[0].indexOf(suf) === 0);
+  };
+  let l = attivi.filter(corrisponde);
+  if (l.length > 1) {
+    const qui = l.filter((c) => _pianoAppartieneAlReparto(c));
+    if (qui.length) l = qui;
+  }
+  if (l.length > 1 && turno && _briefState && Array.isArray(_briefState.pianoRighe)) {
+    const T = String(turno).trim().toUpperCase();
+    const col = l.filter((c) =>
+      _briefState.pianoRighe.some((r) => r.collaboratore === c.nome && String(r.codice || '').toUpperCase() === T),
+    );
+    if (col.length) l = col;
+  }
+  return l;
+}
+// nome da mostrare sul foglio per la persona ricollegata: il cognome, con l iniziale se
+// nel briefing c e gia un altra persona con lo stesso cognome
+function _briefNomeCorto(nomeFull, i) {
+  const pt = _cognomeParti(nomeFull);
+  const cog = String(pt.cognome || nomeFull).toUpperCase();
+  const altro = (_briefState.righe || []).some(
+    (r, j) => j !== i && r.nomeFull && r.nomeFull !== nomeFull && _cognomeDi(r.nomeFull).toUpperCase() === cog,
+  );
+  const proprio = String(pt.proprio || '').split(' ')[0];
+  return altro && proprio ? cog + ' ' + proprio.charAt(0).toUpperCase() + '.' : cog;
+}
+// collega la riga i alla persona, senza domande (usata anche dopo un incolla): true se fatto
+function _briefCollegaNome(i) {
+  const r = _briefState && _briefState.righe[i];
+  if (!r || r.nomeFull || !String(r.nome || '').trim()) return false;
+  const l = _briefCandidatiNome(r.nome, r.turno);
+  if (l.length !== 1) return false;
+  r.nomeFull = l[0].nome;
+  r.nome = _briefNomeCorto(l[0].nome, i);
+  return true;
+}
+async function briefNomeRiconosci(i) {
+  if (!puoGestireBriefing() || !_briefState) return;
+  const r = _briefState.righe[i];
+  if (!r || r.nomeFull) return;
+  const testo = String(r.nome || '').trim();
+  // la casella si aggiorna sul posto (niente ridisegno: chi passa alla casella dopo con il
+  // tasto Tab non perde il punto dove scrive)
+  const casella = () => document.querySelector('td[data-ge="b|' + i + '|nome"] input');
+  const segna = () => {
+    const el = casella();
+    if (!el) return;
+    el.value = r.nome || '';
+    const ignoto = !!(r.nome && !r.nomeFull && String(r.nome).trim().toUpperCase() !== 'XXX');
+    if (ignoto) {
+      el.setAttribute('data-ignoto', '1');
+      el.title =
+        'Nome non collegato a un collaboratore: senza Formazione per le pause. Scrivi cognome e nome come nel Diario.';
+    } else {
+      el.removeAttribute('data-ignoto');
+      el.removeAttribute('title');
+    }
+  };
+  if (!testo || testo.toUpperCase() === 'XXX') return segna();
+  const l = _briefCandidatiNome(testo, r.turno);
+  if (l.length === 1) _briefCollegaNome(i);
+  else if (l.length > 1) {
+    const scelta = await chiediScelta(
+      '«' + testo + '»: nel programma ci sono più persone con questo nome. Chi è in questa riga?',
+      l.map((c) => ({ valore: c.nome, etichetta: c.nome })),
+      { titolo: 'Quale collaboratore?' },
+    );
+    if (!scelta || !_briefState || _briefState.righe[i] !== r) return segna();
+    r.nomeFull = scelta;
+    r.nome = _briefNomeCorto(scelta, i);
+  } else {
+    toastErrore(
+      '«' +
+        testo +
+        '» non è fra i collaboratori: per le pause non ha Formazione. Scrivi cognome e nome come nel Diario.',
+    );
+  }
+  // la stessa persona in due righe: le pause delle due righe finirebbero tutte a lei
+  if (r.nomeFull) {
+    const j = _briefState.righe.findIndex((x, k) => k !== i && x.nomeFull === r.nomeFull);
+    if (j >= 0)
+      toastErrore(
+        r.nomeFull +
+          ' è già nel briefing con il turno ' +
+          (_briefState.righe[j].turno || '') +
+          ': nelle pause le due righe contano come una persona sola.',
+      );
+  }
+  segna();
+  clearTimeout(_briefSaveTimer);
+  await briefSalvaBriefing();
 }
 async function briefSalvaBriefing() {
   if (!_briefState || _briefSaving) {
@@ -1558,7 +1697,10 @@ function _briefGrigliaCollega() {
         const r = _briefState.righe[parseInt(i)];
         if (!r) return;
         r[campo] = val;
-        if (campo === 'nome') r.nomeFull = null;
+        if (campo === 'nome') {
+          r.nomeFull = null;
+          if (_briefCollegaNome(parseInt(i))) val = r.nome;
+        }
         if (campo === 'cd') _briefState.cdManuale = true;
         const inp = td.querySelector('input');
         if (inp) {
