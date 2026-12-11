@@ -215,6 +215,7 @@ let valutazioniCache = [],
   competenzeConfig = null, // {slots:[{key,label,livello}], tavoli:[...]} · null = default
   puntiConfig = null, // {azioni:[{key,label,punti}], soglie:[{punti,premio}], premi_livello:{}}
   maisonAutoDeleteGiorni = 0, // 0 = disattivato; 1 = conserva solo GD corrente; N = conserva N giorni
+  maisonConservaTotali = true, // cancellazione automatica: true = toglie solo i nomi (restano franchi, persone, buoni); false = cancella anche i franchi
   inventarioCategorieExtra = [], // categorie inventario personalizzate [{key,label}] oltre a buoni/sigarette
   soglieAlertCfg = null, // {allineamento, rdi} soglie CHF alert differenze · null = default 90/500
   soglieDisciplinariCfg = null, // {amm, recidiva, accumulo} soglie percorso disciplinare · null = default 2/3/3

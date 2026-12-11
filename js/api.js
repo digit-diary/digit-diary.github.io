@@ -121,6 +121,7 @@ async function loadAll() {
       'formazione_livelli_nomi',
       'punti_config',
       'maison_auto_delete_giorni',
+      'maison_conserva_totali',
       'inventario_categorie_extra',
       'soglie_alert',
       'soglie_disciplinari',
@@ -158,6 +159,7 @@ async function loadAll() {
     livNomi,
     pntCfg,
     maisonAd,
+    maisonCt,
     invCatExtra,
     soglieAl,
     soglieDis,
@@ -248,6 +250,8 @@ async function loadAll() {
   // incentivi spenti: anche i testi fissi (menu Formazione) senza punti
   if (typeof incentiviAggiornaTesti === 'function') incentiviAggiornaTesti();
   maisonAutoDeleteGiorni = parseInt(maisonAd) || 0;
+  // predefinito acceso (come dalla v469): solo '0' lo spegne
+  maisonConservaTotali = String(maisonCt == null ? '' : maisonCt).trim() !== '0';
   if (invCatExtra)
     try {
       inventarioCategorieExtra = JSON.parse(invCatExtra) || [];

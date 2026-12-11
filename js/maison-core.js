@@ -61,14 +61,25 @@ async function _maisonTogliNomi(param) {
 async function _maisonAutoCleanup() {
   if (!maisonAutoDeleteGiorni || _maisonCleanupInCorso) return;
   const cutoffStr = _maisonCutoffConservazione(maisonAutoDeleteGiorni);
-  if (!maisonCache.some((r) => r.data_giornata < cutoffStr) && !speseExtraCache.some((r) => r.data_spesa < cutoffStr))
-    return;
+  const daFare = () => {
+    if (maisonCache.some((r) => r.data_giornata < cutoffStr) || speseExtraCache.some((r) => r.data_spesa < cutoffStr))
+      return true;
+    // totali non conservati: anche le righe gia senza nome con i franchi (es. appena spenta)
+    if (maisonConservaTotali !== false) return false;
+    const d = _maisonRigheDaCancellare(cutoffStr);
+    return !!(d.via.length || d.azzera.length || d.spese.length);
+  };
+  if (!daFare()) return;
   _maisonCleanupInCorso = true;
   try {
     const n = await _maisonTogliNomi({ prima_del: cutoffStr });
     // le righe passano fra quelle senza nome, con la categoria copiata dal server
     _maisonImpostaCache(await secGet('costi_maison?order=data_giornata.desc'));
     _speseImpostaCache(await secGet('spese_extra?order=data_spesa.desc'));
+    // cancellare righe e permesso solo a chi vede la pagina Maison (il server lo controlla):
+    // gli altri tolgono solo i nomi e la cancellazione la fa il primo che ha la pagina
+    if (maisonConservaTotali === false && (isAdmin() || (typeof isVis === 'function' && isVis('maison'))))
+      await _maisonCancellaTotali(cutoffStr);
     if (n)
       logAzione(
         'Maison: nomi tolti (privacy)',
@@ -90,6 +101,99 @@ async function _maisonAutoCleanup() {
   } finally {
     _maisonCleanupInCorso = false;
   }
+}
+// CONSERVA I TOTALI SPENTA (richiesta del titolare 11/12/2026: «se la disattivo non
+// mantiene neanche i franchi»): dopo aver tolto i nomi, le righe vecchie si cancellano
+// anche con i franchi e le persone, come prima della v469. Solo le righe gia senza nome
+// (anonimizzato_at), quindi mai una registrazione recente. Dei buoni veri (quelli che escono
+// dall inventario: BU, BL, CG, WL...) resta la riga con data, tipo e numero ma con franchi e
+// persone a zero: cosi un buono dato resta uscito dall inventario (decisione del 09/12) e il
+// contatore del mese del cliente non cambia (la riga non ha piu il nome).
+function _maisonRigheDaCancellare(cutoffStr) {
+  const anon = typeof maisonAnonCache !== 'undefined' ? maisonAnonCache : [];
+  const speseAnon = typeof speseExtraAnonCache !== 'undefined' ? speseExtraAnonCache : [];
+  const vecchie = anon.filter((r) => r.anonimizzato_at && r.data_giornata < cutoffStr);
+  const buono = (r) => !!r.tipo_buono && buonoInInventario(r.tipo_buono);
+  return {
+    via: vecchie.filter((r) => !buono(r)),
+    azzera: vecchie.filter((r) => buono(r) && ((parseFloat(r.costo) || 0) !== 0 || (parseInt(r.px) || 0) !== 0)),
+    spese: speseAnon.filter((r) => r.anonimizzato_at && r.data_spesa < cutoffStr),
+  };
+}
+async function _maisonCancellaTotali(cutoffStr) {
+  const d = _maisonRigheDaCancellare(cutoffStr);
+  if (!d.via.length && !d.azzera.length && !d.spese.length) return 0;
+  const aPezzi = async (righe, fn) => {
+    for (let i = 0; i < righe.length; i += 100)
+      await fn(
+        'id=in.(' +
+          righe
+            .slice(i, i + 100)
+            .map((r) => r.id)
+            .join(',') +
+          ')',
+      );
+  };
+  // senza Annulla: e una pulizia automatica all apertura, come il togliere i nomi
+  await aPezzi(d.via, (f) => _secDelRaw('costi_maison', f));
+  await aPezzi(d.azzera, (f) => _secPatchRaw('costi_maison', f, { costo: 0, px: 0 }));
+  if (d.spese.length) await aPezzi(d.spese, (f) => _secDelRaw('spese_extra', f));
+  _maisonImpostaCache(await secGet('costi_maison?order=data_giornata.desc'));
+  _speseImpostaCache(await secGet('spese_extra?order=data_spesa.desc'));
+  const tot = d.via.length + d.azzera.length + d.spese.length;
+  logAzione(
+    'Maison: totali cancellati (privacy)',
+    'GD precedenti al ' +
+      cutoffStr +
+      ': ' +
+      d.via.length +
+      ' costi e ' +
+      d.spese.length +
+      ' spese extra cancellati; ' +
+      d.azzera.length +
+      ' buoni senza franchi (restano per l inventario)',
+  );
+  return tot;
+}
+async function salvaMaisonConservaTotali(on) {
+  const ct = document.getElementById('maison-conserva-totali');
+  if (!isAdmin()) {
+    if (ct) ct.checked = maisonConservaTotali !== false;
+    return;
+  }
+  if (!on) {
+    let msg =
+      'Spegnendo «Conserva i totali senza i nomi», la cancellazione automatica cancellerà anche i franchi e le persone delle registrazioni vecchie (Costi Maison e Spese extra). I Totali del mese di quei giorni andranno persi. Dei buoni veri (BU, BL...) resterà solo il numero, per l inventario.';
+    if (maisonAutoDeleteGiorni) {
+      const cut = _maisonCutoffConservazione(maisonAutoDeleteGiorni);
+      const d = _maisonRigheDaCancellare(cut);
+      const n = d.via.length + d.azzera.length + d.spese.length;
+      if (n)
+        msg +=
+          '\n\nGià ora ' +
+          n +
+          ' registrazioni senza nome precedenti al ' +
+          new Date(cut + 'T12:00:00').toLocaleDateString('it-IT') +
+          ' perderanno i franchi alla prossima apertura.';
+    } else msg += '\n\nOggi la cancellazione automatica è disattivata: finché resta così non si cancella niente.';
+    if (!(await chiediConferma(msg + '\n\nConfermi?'))) {
+      if (ct) ct.checked = true;
+      return;
+    }
+  }
+  maisonConservaTotali = !!on;
+  await setImp('maison_conserva_totali', on ? '1' : '0');
+  logAzione(
+    'Maison conservazione dati',
+    on ? 'totali conservati senza i nomi' : 'totali non conservati: si cancellano anche i franchi',
+  );
+  const st = document.getElementById('maison-autodelete-status');
+  if (st)
+    st.innerHTML =
+      '<span style="color:var(--c-verde,#2c6e49)">' +
+      (on ? 'I totali restano, senza i nomi.' : 'Con la cancellazione automatica si cancellano anche i franchi.') +
+      '</span>';
+  toast(on ? 'Totali conservati senza i nomi' : 'Totali non conservati');
 }
 async function salvaMaisonAutoDelete(val) {
   const nuovo = parseInt(val) || 0;

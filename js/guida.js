@@ -124,6 +124,7 @@ function GUIDA_CAPITOLI() {
         'Il testo del gestionale si incolla nel riquadro di importazione e il programma riconosce da solo cliente, importo e tipo di consumazione.',
         'I <b>buoni</b> si calcolano in automatico dal costo, con i valori impostati in Impostazioni.',
         'Le voci si possono correggere a mano; i doppioni si uniscono con la funzione apposita.',
+        '<b>Conservazione dati Maison</b> (Impostazioni, Dati, amministratore): con la <b>Cancellazione automatica dei nomi</b> le registrazioni più vecchie dei giorni scelti perdono i nomi dei clienti. Con la casella <b>Conserva i totali senza i nomi</b> accesa (predefinita) restano franchi, persone e buoni nei Totali del mese; spenta si cancellano anche franchi e persone (Costi Maison e Spese extra) e dei buoni veri (BU, BL...) resta solo il numero, perché l inventario resti giusto. Spegnendola il programma dice quante registrazioni perderanno i franchi e chiede conferma.',
         "<b>Inserimento a mano da tastiera</b>: nelle caselle Cliente, PX, Importo, Tipo, N° buoni e Data ci si sposta con le frecce (← → e ↑ ↓) senza mouse; nel nome del cliente ← e → muovono il cursore e passano alla casella accanto solo all'inizio o alla fine del nome. Con l'elenco dei clienti aperto, ↓ e ↑ scelgono il nome e Invio lo conferma.",
       ],
     },

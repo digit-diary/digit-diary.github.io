@@ -137,6 +137,8 @@ function switchPage(name) {
       mpSec.style.display = isAdmin() ? '' : 'none';
       const sel = document.getElementById('maison-autodelete-sel');
       if (sel) sel.value = String(maisonAutoDeleteGiorni || 0);
+      const ct = document.getElementById('maison-conserva-totali');
+      if (ct) ct.checked = maisonConservaTotali !== false;
     }
     const saSec = document.getElementById('soglie-alert-section');
     if (saSec) {
