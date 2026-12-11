@@ -491,10 +491,11 @@ async function apriCercaCambioLibero() {
         return fuori('assente quel giorno nel Diario (non disponibile, malattia o congedo)');
       if (bloccate[c.nome + '|' + sel.data])
         return fuori('giorno libero bloccato: ' + bloccate[c.nome + '|' + sel.data]);
-      // il RESPONSABILE (decisione del titolare 10/12/2026): prima non era mai proposto;
-      // ora si, se puo fare il turno. Le funzioni che fanno tutto (Regole, funzioni_fanno_tutto:
-      // di solito SUP, SOSTRESP, RESP) possono ogni turno come a mano.
+      // il RESPONSABILE non si propone nei cambi; il SOSTITUTO responsabile si (decisione
+      // del titolare 11/12/2026), se puo fare il turno. Le funzioni che fanno tutto (Regole,
+      // funzioni_fanno_tutto: di solito SUP, SOSTRESP, RESP) possono ogni turno come a mano.
       const fz = String(c.funzione || '').toUpperCase();
+      if (fz === 'RESP') return fuori('Responsabile di settore: nei cambi non viene proposto');
       const idon = _pianoIdoneitaPerTurno(c.nome, tMio, sel.data);
       const faTutto = !idon.ok && fz && fannoTutto.has(fz) && _pianoIdoneoAMano(c.nome, tMio);
       if (!idon.ok && !faTutto) return fuori(_pianoMotivoNonIdoneo(idon, c, tMio));
