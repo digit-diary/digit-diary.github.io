@@ -429,6 +429,7 @@ async function apriCercaCambioLibero() {
   // riposo 11 ore con l orario base e giorni di fila: un cambio poteva creare un
   // riposo singolo dopo 4 giorni o superare le ore della settimana.
   const ctxPer = {};
+  const testiViol = {}; // chiave -> { msg, data }: la regola a parole
   const chiaviAttorno = (nomeP, mappa, dstr) => {
     const out = new Set();
     const d0 = new Date(dstr + 'T12:00:00');
@@ -451,6 +452,7 @@ async function apriCercaCambioLibero() {
         (k) => mappa[dIdx(k)],
         (k) => rigaPer[nomeP + '|' + dIdx(k)],
         ctxPer[ymD] || (ctxPer[ymD] = _pianoCtxViolazioni(ymD)),
+        testiViol,
       ).forEach((k) => out.add(ymD + '|' + k));
     });
     return out;
@@ -459,31 +461,45 @@ async function apriCercaCambioLibero() {
     const m2 = Object.assign({}, mappa);
     m2[dstr] = codice;
     const nuove = _pianoViolazioniNuove(chiaviAttorno(nome, mappa, dstr), chiaviAttorno(nome, m2, dstr));
-    return nuove.length ? nuove[0].split('|').slice(2).join('|') : null;
+    if (!nuove.length) return null;
+    // la regola a parole, con il giorno se non e quello del cambio
+    const t = testiViol[nuove[0].split('|').slice(1).join('|')];
+    const testo = t ? t.msg : nuove[0].split('|').slice(2).join('|');
+    return t && t.data && t.data !== dstr ? testo + ' (il ' + t.data.split('-').reverse().join('.') + ')' : testo;
   };
   const eLibero = (cod) => !cod || (!_pianoTurnoInfo(cod) && ['C', ''].includes(String(cod)));
   // il richiedente libero il giorno X SENZA restituzione rispetta le regole? (es. il giorno
   // libero non puo essere un riposo singolo vietato): se no, solo cambi con restituzione
-  const liberoOk = !problema(mappe[sel.nome] || {}, sel.data, 'C', sel.nome);
+  const liberoProb = problema(mappe[sel.nome] || {}, sel.data, 'C', sel.nome);
+  const liberoOk = !liberoProb;
+  // COLLEGHI LIBERI NON PROPOSTI, con il motivo (segnalazione del titolare 10/12/2026:
+  // "proponeva solo un collega e non capivo come mai")
+  const esclusi = [];
+  const fannoTutto = _pianoFunzioniFannoTutto();
   // CANDIDATI: a riposo il giorno X, idonei al turno, regole rispettate
   const candidati = [];
   collaboratoriCache
     .filter(
       (c) =>
-        c.attivo !== false &&
-        _pianoAppartieneAlReparto(c) &&
-        c.nome !== sel.nome &&
-        c.funzione !== 'RESP' &&
-        _pianoOperativoIl(c, sel.data), // non chi ha finito il rapporto
+        c.attivo !== false && _pianoAppartieneAlReparto(c) && c.nome !== sel.nome && _pianoOperativoIl(c, sel.data), // non chi ha finito il rapporto
     )
     .forEach((c) => {
       const mia = mappe[c.nome] || {};
-      if (!eLibero(mia[sel.data])) return;
-      if (assente(c.nome, sel.data)) return; // ND, malattia o congedo nel Diario
-      if (bloccate[c.nome + '|' + sel.data]) return; // cella bloccata con motivo
-      if (!_pianoIdoneoPerTurno(c.nome, tMio, sel.data)) return;
+      if (!eLibero(mia[sel.data])) return; // lavora quel giorno: non e fra i liberi
+      const fuori = (motivo) => esclusi.push({ nome: c.nome, motivo: motivo });
+      if (assente(c.nome, sel.data))
+        return fuori('assente quel giorno nel Diario (non disponibile, malattia o congedo)');
+      if (bloccate[c.nome + '|' + sel.data])
+        return fuori('giorno libero bloccato: ' + bloccate[c.nome + '|' + sel.data]);
+      // il RESPONSABILE (decisione del titolare 10/12/2026): prima non era mai proposto;
+      // ora si, se puo fare il turno. Le funzioni che fanno tutto (Regole, funzioni_fanno_tutto:
+      // di solito SUP, SOSTRESP, RESP) possono ogni turno come a mano.
+      const fz = String(c.funzione || '').toUpperCase();
+      const idon = _pianoIdoneitaPerTurno(c.nome, tMio, sel.data);
+      const faTutto = !idon.ok && fz && fannoTutto.has(fz) && _pianoIdoneoAMano(c.nome, tMio);
+      if (!idon.ok && !faTutto) return fuori(_pianoMotivoNonIdoneo(idon, c, tMio));
       const prob = problema(mia, sel.data, r.codice, c.nome);
-      if (prob) return;
+      if (prob) return fuori('prendendo il ' + r.codice + ': ' + prob);
       // accompagnamento il giorno X: il richiedente esce (C), il collega entra
       if (
         _pianoAccompagnamentoAvviso([
@@ -491,7 +507,7 @@ async function apriCercaCambioLibero() {
           { nome: c.nome, data: sel.data, codice: r.codice },
         ]).length
       )
-        return;
+        return fuori('accompagnamento: chi e in formazione resterebbe senza il suo accompagnatore');
       // RESTITUZIONI: giorni dopo X (fino a fine mese successivo) dove il
       // collega lavora e il richiedente e' libero, con scambio inverso valido
       const mioPiano = Object.assign({}, mappe[sel.nome] || {});
@@ -528,16 +544,67 @@ async function apriCercaCambioLibero() {
         rest.push({ data: y, codice: codSuo, stesso: codSuo === r.codice, meseDopo: y.substring(0, 7) !== ym });
       }
       rest.sort((a, b) => (b.stesso ? 1 : 0) - (a.stesso ? 1 : 0) || (a.data < b.data ? -1 : 1));
-      if (!liberoOk && !rest.length) return;
-      candidati.push({ nome: c.nome, jolly: c.impiego === 'jolly' || c.is_jolly, rest: rest });
+      if (!liberoOk && !rest.length)
+        return fuori(
+          'nessun giorno per restituire il turno entro il mese successivo, e senza restituzione il libero di ' +
+            sel.nome.split(' ')[0] +
+            ' non va: ' +
+            liberoProb,
+        );
+      candidati.push({
+        nome: c.nome,
+        jolly: c.impiego === 'jolly' || c.is_jolly,
+        rest: rest,
+        faTutto: faTutto ? fz : '',
+      });
     });
-  candidati.sort((a, b) => b.rest.length - a.rest.length || a.nome.localeCompare(b.nome));
+  // prima chi ha piu date di restituzione; le funzioni che fanno tutto (proposte come a mano) in fondo
+  candidati.sort(
+    (a, b) =>
+      (a.faTutto ? 1 : 0) - (b.faTutto ? 1 : 0) || b.rest.length - a.rest.length || a.nome.localeCompare(b.nome),
+  );
+  // stesso motivo = una riga sola (prima 20 righe uguali "area non abilitata"); prima i motivi
+  // con meno colleghi: di solito quelli da guardare (una regola, un giorno bloccato)
+  const gruppiEsclusi = [];
+  esclusi
+    .sort((a, b) => a.nome.localeCompare(b.nome))
+    .forEach((e) => {
+      const g = gruppiEsclusi.find((x) => x.motivo === e.motivo);
+      if (g) g.nomi.push(e.nome);
+      else gruppiEsclusi.push({ motivo: e.motivo, nomi: [e.nome] });
+    });
+  gruppiEsclusi.sort((a, b) => a.nomi.length - b.nomi.length || a.motivo.localeCompare(b.motivo));
+  gruppiEsclusi.forEach((g) => (g.motivo = g.motivo.charAt(0).toUpperCase() + g.motivo.slice(1)));
+  const dataIt = sel.data.split('-').reverse().join('.');
+  const esclusiHtml = esclusi.length
+    ? '<details style="text-align:left;margin-top:10px"' +
+      (candidati.length ? '' : ' open') +
+      '><summary style="cursor:pointer;font-size:var(--fs-md,.875rem)">Colleghi liberi il ' +
+      dataIt +
+      ' non proposti (' +
+      esclusi.length +
+      ') e perché</summary><ul style="font-size:var(--fs-sm,.8125rem);margin:6px 0 0 18px;line-height:1.5">' +
+      gruppiEsclusi.map((g) => '<li>' + escP(g.motivo) + ': <b>' + g.nomi.map(escP).join(', ') + '</b></li>').join('') +
+      '</ul></details>'
+    : '';
   if (!candidati.length) {
-    toast('Nessun collega a riposo quel giorno può coprire ' + r.codice + ' rispettando le regole');
+    _ccDati = null;
+    document.getElementById('pwd-modal-content').innerHTML =
+      '<h3>Cerca cambio · ' +
+      escP(sel.nome) +
+      ' libero il ' +
+      dataIt +
+      '</h3><p style="font-size:var(--fs-md,.875rem)">Nessun collega a riposo quel giorno può coprire il turno <b>' +
+      escP(r.codice) +
+      '</b> rispettando le regole.' +
+      (esclusi.length ? '' : ' Quel giorno non ci sono colleghi liberi.') +
+      '</p>' +
+      esclusiHtml +
+      '<div class="pwd-modal-btns" style="margin-top:12px"><button class="btn-modal-cancel" onclick="document.getElementById(\'pwd-modal\').classList.add(\'hidden\')">Chiudi</button></div>';
+    document.getElementById('pwd-modal').classList.remove('hidden');
     return;
   }
   _ccDati = { nome: sel.nome, data: sel.data, codice: r.codice, candidati: candidati, liberoOk: liberoOk };
-  const dataIt = sel.data.split('-').reverse().join('.');
   let h =
     '<h3>Cerca cambio · ' +
     escP(sel.nome) +
@@ -561,6 +628,7 @@ async function apriCercaCambioLibero() {
           '">' +
           escP(c.nome) +
           (c.jolly ? ' (jolly)' : '') +
+          (c.faTutto ? ' (' + escP(c.faTutto) + ': fa tutti i turni)' : '') +
           ' · ' +
           c.rest.length +
           ' date possibili per la restituzione</option>',
@@ -569,6 +637,7 @@ async function apriCercaCambioLibero() {
     '</select></div>' +
     '<div class="field" style="text-align:left;margin-top:8px"><label>Giorno di restituzione</label><select id="cc-rest" style="width:100%;padding:9px"></select></div>' +
     '<div class="field" style="text-align:left;margin-top:8px"><label>Motivazione</label><input type="text" id="cc-motivo" placeholder="Es: esigenze personali..."></div>' +
+    esclusiHtml +
     '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-top:8px">Puoi stampare la lista dei colleghi con cui può cambiare e consegnarla al collaboratore: lui chiede a chi vuole, poi si torna qui e si conferma. Alla conferma: celle aggiornate col commento del cambio, formulario cambio turno già compilato da stampare e firmare, conteggio nel limite cambi del richiedente.</p>' +
     '<div class="pwd-modal-btns" style="margin-top:12px;flex-wrap:wrap;gap:6px"><button class="btn-modal-cancel" onclick="document.getElementById(\'pwd-modal\').classList.add(\'hidden\')">Chiudi</button>' +
     '<button class="btn-export" style="padding:8px 14px" onclick="stampaListaCambioLibero()">Stampa lista colleghi</button>' +
@@ -1362,6 +1431,10 @@ function _pianoGiornoDiIndice(g) {
 }
 // dstr (facoltativo): il giorno del turno, per la preferenza dei giorni di lavoro
 function _pianoIdoneoPerTurno(nome, turno, dstr) {
+  return _pianoIdoneitaPerTurno(nome, turno, dstr).ok;
+}
+// lo stesso controllo, con il risultato intero (passo) per spiegarlo a parole
+function _pianoIdoneitaPerTurno(nome, turno, dstr) {
   // idoneita per le PROPOSTE del programma (cerca cambio, copertura malattia e ND,
   // Migliora ore, finestra copertura del Diario): lo stesso motore della bozza
   // (PianoRegole.idoneita), con il giorno del turno e la storia del settore aperto; chi
@@ -1374,7 +1447,40 @@ function _pianoIdoneoPerTurno(nome, turno, dstr) {
       storiaDi: () => _pianoStoriaGruppiDi(nome, dstr),
       coperturaDi: (i) => _pianoCoperturaCfg(i),
     }),
-  ).ok;
+  );
+}
+// PERCHE NON E IDONEO, in parole semplici (Cerca cambio: colleghi liberi non proposti)
+function _pianoMotivoNonIdoneo(r, c, turno) {
+  const fz = String((c && c.funzione) || '').toUpperCase();
+  const gr = String((turno && turno.gruppo) || '').toUpperCase();
+  switch (r && r.passo) {
+    case 'solo_a_mano':
+      return 'fuori rotazione: i suoi turni si scrivono solo a mano';
+    case 'solo_diurni':
+      return 'fa solo turni di giorno';
+    case 'solo_notti':
+      return 'fa solo turni di notte';
+    case 'giorno':
+      return 'non lavora in quel giorno della settimana (Giorni di lavoro nella scheda)';
+    case 'bloccato':
+      return 'il turno ' + turno.codice + ' è bloccato nelle sue preferenze';
+    case 'funzione_turno':
+      return String(r.motivo || 'regola "chi fa cosa"').replace(/ \(Regole di gruppo\)$/, '');
+    case 'area_funzioni':
+      return "l'area " + gr + ' è aperta solo alle funzioni ' + (r.ammesse || []).join(', ') + ' e non è abilitato';
+    case 'tipo_vietato':
+      return "turni di questo tipo vietati nell'area " + gr;
+    case 'campo':
+      return "manca un requisito sulla scheda per l'area " + gr;
+    case 'mapp_fuori':
+      return 'la funzione ' + fz + ' fa solo ' + (r.voci || []).join(', ') + ' (Turni per funzione)';
+    case 'copertura_area':
+      return "viene da un altro settore e copre solo l'area " + r.gruppi;
+    case 'area':
+      return "non abilitato all'area " + gr + ' (nessuna competenza in Formazione e non ci ha lavorato di recente)';
+    default:
+      return 'non idoneo al turno ' + ((turno && turno.codice) || '');
+  }
 }
 // IDONEITA PER LE SCELTE A MANO: lo stesso motore in modo "mano", piu largo per scelta:
 // niente turni bloccati (S1 e S3 a chi non copre sala, reception e cassa: non vengono mai

@@ -32,7 +32,16 @@ const MODELLI_SEGNAPOSTI = {
   mese: 'mese di riferimento (es. novembre 2026)',
   giorno: 'giorno del mese entro cui consegnare la lista (Piano › Impostazioni)',
   richiesto: 'chi ha preparato il foglio',
+  reparto_hr: 'reparto del personale (Nomi e ruoli)',
+  redattore: 'chi ha redatto i moduli HR (Nomi e ruoli)',
+  direttore: 'direttore (Nomi e ruoli)',
+  ceo: 'AD / CEO (Nomi e ruoli)',
 };
+// NOMI E RUOLI (richiesta del titolare 11/12/2026: "se un domani cambia il nome dell HR o del
+// direttore"): scritti una volta sola nel documento comune "nomi" e usati dagli altri con i
+// campi automatici. I valori originali sono i testi di sempre: senza modifiche i PDF restano
+// identici.
+const _MOD_NOMI = ['reparto_hr', 'redattore', 'direttore', 'ceo'];
 const _MOD_BASE = ['azienda', 'programma'];
 // Catalogo dei documenti. campi: k = chiave, e = etichetta nell editor, t = testo
 // originale, r = righe (1 = una riga sola; piu righe = ogni riga va a capo nel PDF),
@@ -57,6 +66,22 @@ const _MOD_SCADENZA = [
   },
 ];
 const MODELLI_DOC = {
+  nomi: {
+    nome: 'Nomi e ruoli (tutti i documenti)',
+    descr:
+      'Nomi di persone e reparti nelle intestazioni dei moduli ufficiali. Si cambiano qui una volta sola e valgono in tutti i documenti che usano i campi {reparto_hr}, {redattore}, {direttore} e {ceo}. Il responsabile di ogni settore si imposta in Impostazioni › Settori e moduli › Responsabile di settore nei moduli.',
+    segnaposti: [],
+    varianti: [
+      ['assenza827', "Notifica d'assenza (827)"],
+      ['nd1187', 'Lista di non disponibilità (1187)'],
+    ],
+    campi: [
+      { k: 'reparto_hr', e: 'Reparto del personale (HR)', t: '4 - Human Resources' },
+      { k: 'redattore', e: 'Moduli HR: redatto da', t: 'O. Sampietro' },
+      { k: 'direttore', e: 'Direttore (approva la lista ND 1187)', t: 'Direttore' },
+      { k: 'ceo', e: "AD / CEO (approva la notifica d'assenza 827)", t: 'AD CEO' },
+    ],
+  },
   allineamento: {
     nome: 'Allineamento',
     descr: 'Rilevamento di non conformità e colloquio di allineamento (pagina Moduli)',
@@ -150,13 +175,13 @@ const MODELLI_DOC = {
   nd1187: {
     nome: 'Lista di non disponibilità (1187)',
     descr: 'Modulo HR 1187 dei jolly: quello creato da solo con gli ND e quello vuoto di Piano › Formulari',
-    segnaposti: ['nome', 'mese', 'giorno', 'data', 'settore'],
+    segnaposti: ['nome', 'mese', 'giorno', 'data', 'settore'].concat(_MOD_NOMI),
     varianti: [
       ['compilato', 'Compilato (con gli ND)'],
       ['vuoto', 'Vuoto da stampare'],
     ],
     campi: [
-      { k: 'emittente', e: 'Intestazione: reparto che emette il modulo', t: '4 - Human Resources' },
+      { k: 'emittente', e: 'Intestazione: reparto che emette il modulo', t: '{reparto_hr}' },
       { k: 'codice', e: 'Intestazione: numero e nome del modulo', t: '1187 - LISTA NON DISPONIBILITA JOLLY' },
       {
         k: 'data_modulo',
@@ -164,8 +189,8 @@ const MODELLI_DOC = {
         t: '18/12/2012',
         n: 'Nel modulo vuoto si stampa la data del giorno.',
       },
-      { k: 'redatto', e: 'Intestazione: redatto da', t: 'O. Sampietro' },
-      { k: 'approvato', e: 'Intestazione: approvato da', t: 'Direttore' },
+      { k: 'redatto', e: 'Intestazione: redatto da', t: '{redattore}' },
+      { k: 'approvato', e: 'Intestazione: approvato da', t: '{direttore}' },
       { k: 'titolo', e: 'Titolo', t: 'LISTA DI NON DISPONIBILITÀ (JOLLY)' },
       { k: 'sotto_inizio', e: 'Sottotitolo: inizio', t: '- da trasmettere' },
       { k: 'sotto_evidenza', e: 'Sottotitolo: parte sottolineata', t: 'al massimo entro il {giorno}° giorno' },
@@ -190,13 +215,13 @@ const MODELLI_DOC = {
   assenza827: {
     nome: "Notifica d'assenza (827)",
     descr: 'Modulo HR 827 vuoto da stampare (Piano › Formulari)',
-    segnaposti: ['settore'],
+    segnaposti: ['settore'].concat(_MOD_NOMI),
     campi: [
-      { k: 'emittente', e: 'Intestazione: reparto che emette il modulo', t: '4 - Human Resources' },
+      { k: 'emittente', e: 'Intestazione: reparto che emette il modulo', t: '{reparto_hr}' },
       { k: 'codice', e: 'Intestazione: numero e nome del modulo', t: '827 - NOTIFICA DI ASSENZA' },
       { k: 'data_modulo', e: 'Intestazione: data della versione del modulo', t: '14/03/2012' },
-      { k: 'redatto', e: 'Intestazione: redatto da', t: 'O. Sampietro' },
-      { k: 'approvato', e: 'Intestazione: approvato da', t: 'AD CEO' },
+      { k: 'redatto', e: 'Intestazione: redatto da', t: '{redattore}' },
+      { k: 'approvato', e: 'Intestazione: approvato da', t: '{ceo}' },
       { k: 'titolo', e: 'Titolo', t: "NOTIFICA D'ASSENZA" },
       { k: 'sottotitolo', e: 'Sottotitolo', t: '- da trasmettere tempestivamente al Responsabile di settore -' },
       { k: 'etich_nome', e: 'Riga del nome', t: 'Nome e Cognome:' },
@@ -329,13 +354,27 @@ function modelloTesti(tipo, sovra) {
   return Object.assign(modelloOriginali(tipo), modelloPulisci(tipo, salvati || {}));
 }
 // valori dei campi automatici: quelli del documento + azienda e programma
+// nomi e ruoli in uso (documento comune "nomi"); nell anteprima dell editor quelli scritti
+let _modelliNomiSovra = null;
+function _modelloNomi() {
+  const t = modelloTesti('nomi', _modelliNomiSovra);
+  const out = {};
+  _MOD_NOMI.forEach(
+    (k) =>
+      (out[k] = String(t[k] || '')
+        .replace(/\s+/g, ' ')
+        .trim()),
+  );
+  return out;
+}
 function modelloValori(v) {
   const id = typeof identita === 'function' ? identita() : {};
-  return Object.assign({ azienda: id.azienda || '', programma: id.programma || '' }, v || {});
+  return Object.assign({ azienda: id.azienda || '', programma: id.programma || '' }, _modelloNomi(), v || {});
 }
-// testo originale di un campo (per misurare quanto un testo cambiato e piu lungo)
+// testo originale di un campo (per misurare quanto un testo cambiato e piu lungo), con i nomi
+// e ruoli originali: con i testi di sempre il PDF non si sposta di un punto
 function modelloOriginale(tipo, k) {
-  return modelloOriginali(tipo)[k] || '';
+  return modelloSostituisci(modelloOriginali(tipo)[k] || '', modelloOriginali('nomi'));
 }
 // di quanti mm un testo e piu largo dell originale (0 se non lo e): chi disegna sposta di
 // tanto quello che segue, cosi con il testo originale il PDF non cambia di un punto
@@ -398,6 +437,15 @@ function modelliPuoModificare() {
 // PDF di prova con dati di esempio e i testi scritti nell editor (non salvati)
 async function _modelliAnteprimaDoc(tipo, testi, variante) {
   if (!window.jspdf) await caricaJsPDF();
+  // NOMI E RUOLI: anteprima di un modulo che li usa, con i nomi scritti nell editor
+  if (tipo === 'nomi') {
+    _modelliNomiSovra = testi;
+    try {
+      return await _modelliAnteprimaDoc(variante === 'nd1187' ? 'nd1187' : 'assenza827', null, 'vuoto');
+    } finally {
+      _modelliNomiSovra = null;
+    }
+  }
   const oggi = new Date();
   const oggiTxt = oggi.toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric' });
   const rep = typeof currentReparto !== 'undefined' ? currentReparto : 'slots';

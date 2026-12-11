@@ -1075,6 +1075,40 @@ function _pianoCopreQui(r, repAperto) {
   const qui = repAperto || _pianoReparto();
   return _pianoSettoreTurno(r, qui) === qui;
 }
+// ALLIEVO IN FORMAZIONE (controllo affiancamenti 11/12/2026): nei giorni della formazione
+// l allievo e IN PIU rispetto al fabbisogno e non copre un posto. Prima bozza, Avvisi,
+// Migliora e Organico lo contavano: con formatore e allievo su un turno da 2 il buco non si
+// vedeva. Si riconosce dalla formazione salvata (moduli formazione_piano non annullate) e
+// dalla nota FORMAZIONE ancora sulla cella (cambiata a mano dopo, torna a contare).
+let _pianoAllieviIdx = null;
+let _pianoAllieviIdxN = -1;
+const _pianoAllieviExtra = new Set(); // proposte di formazione non ancora applicate (misure)
+function _pianoAllieviIndiceReset() {
+  _pianoAllieviIdx = null;
+}
+function _pianoAllieviIndice() {
+  const mc = typeof moduliCache !== 'undefined' && Array.isArray(moduliCache) ? moduliCache : [];
+  if (_pianoAllieviIdx && _pianoAllieviIdxN === mc.length) return _pianoAllieviIdx;
+  const idx = new Set();
+  mc.forEach((m) => {
+    if (m.tipo !== 'formazione_piano' || m.eliminato) return;
+    const d = m.dati || {};
+    if (d.stato === 'annullata' || !d.allievo) return;
+    (d.giorni || []).forEach((g) => idx.add(d.allievo + '|' + String(g.data).substring(0, 10)));
+  });
+  _pianoAllieviIdx = idx;
+  _pianoAllieviIdxN = mc.length;
+  return idx;
+}
+function _pianoCellaAllievo(r) {
+  if (!r || !/^FORMAZIONE /.test(String(r.commento || ''))) return false;
+  const k = r.collaboratore + '|' + String(r.data).substring(0, 10);
+  return _pianoAllieviExtra.has(k) || _pianoAllieviIndice().has(k);
+}
+// la cella copre un posto del fabbisogno di questo settore (non l allievo in formazione)
+function _pianoCopreFabbisogno(r, repAperto) {
+  return _pianoCopreQui(r, repAperto) && !_pianoCellaAllievo(r);
+}
 // Definizione del turno di una RIGA: quella del settore a cui il turno appartiene
 // (oggi solo "9" ha due orari: Slots 06-14, Tavoli 21-05). Tutti i settori leggono
 // ore e orari di tutti i turni del casino.
@@ -3356,7 +3390,7 @@ async function _renderPianoCore() {
     const nomi = ordineCollabPiano(collabs, _pianoReparto()).concat(ordineCollabPiano(extra, _pianoReparto()));
     // coordinatori del mese (regola di gruppo "coordinatori"): il rosso si calcola qui
     window._pianoCoordMappa = _pianoCoordinatoriDa(
-      _pianoRighe.filter((r) => String(r.data).startsWith(ym) && _pianoCopreQui(r)),
+      _pianoRighe.filter((r) => String(r.data).startsWith(ym) && _pianoCopreFabbisogno(r)),
       _pianoReparto(),
     ).mappa;
     const puoMod = puoGestirePiano();
@@ -4047,7 +4081,7 @@ async function _renderPianoCore() {
         });
         const assMap = {}; // codice -> {giorno: n}
         _pianoRighe.forEach((r) => {
-          if (!_pianoCopreQui(r)) return; // turno di un altro settore: non copre questo fabbisogno
+          if (!_pianoCopreFabbisogno(r)) return; // altro settore o allievo in formazione: non copre
           const g = parseInt(r.data.split('-')[2]);
           (assMap[r.codice] = assMap[r.codice] || {})[g] =
             (assMap[r.codice] && assMap[r.codice][g] ? assMap[r.codice][g] : 0) + 1;

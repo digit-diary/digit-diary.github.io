@@ -664,7 +664,7 @@ function _pianoSolverMisura(celle, fabb) {
     const bl = _pianoBlocchiMese();
     const conta = {};
     _pianoRighe.forEach((x) => {
-      if (!String(x.data).startsWith(ym) || !_pianoCopreQui(x)) return;
+      if (!String(x.data).startsWith(ym) || !_pianoCopreFabbisogno(x)) return;
       const kk = String(x.data).substring(0, 10) + '|' + x.codice;
       conta[kk] = (conta[kk] || 0) + 1;
     });
@@ -2293,7 +2293,16 @@ async function _renderPianoFormulariTab() {
     (await secGet('piano_formulari?reparto_dip=eq.' + _pianoReparto() + '&order=cartella.asc,nome.asc&limit=500')) ||
     [];
   const puoMod = puoGestirePiano() || isAdmin();
-  const riga = (titolo, desc, onclick, etichetta) =>
+  // TESTI DEI FORMULARI (richiesta del titolare 11/12/2026): voci, firme, intestazioni e nomi
+  // si cambiano dai Modelli dei documenti; da qui un pulsante per ogni formulario
+  const puoTesti = typeof modelliPuoModificare === 'function' && modelliPuoModificare();
+  const btnTesti = (tipo) =>
+    puoTesti && tipo
+      ? '<button class="btn-export" style="font-size:var(--fs-sm,.8125rem);padding:5px 14px" title="Cambia titoli, voci, firme e intestazioni di questo formulario" onclick="modelliApriEditor(\'' +
+        tipo +
+        '\')">Modifica i testi</button>'
+      : '';
+  const riga = (titolo, desc, onclick, etichetta, tipo) =>
     '<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--line)"><div style="flex:1;min-width:260px"><b>' +
     titolo +
     '</b><br><span style="font-size:var(--fs-sm,.8125rem);color:var(--muted)">' +
@@ -2302,22 +2311,38 @@ async function _renderPianoFormulariTab() {
     onclick +
     '">' +
     (etichetta || 'Stampa PDF') +
-    '</button></div>';
-  let h = '<div class="main-card"><div class="card-header">Moduli standard</div><div style="padding:6px 16px 14px">';
+    '</button>' +
+    btnTesti(tipo) +
+    '</div>';
+  let h =
+    '<div class="main-card"><div class="card-header" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">Moduli standard' +
+    (puoTesti
+      ? ' <button class="btn-export" style="font-size:var(--fs-sm,.8125rem);padding:3px 12px" title="Reparto HR, redatto da, direttore, AD/CEO: si cambiano una volta sola per tutti i documenti" onclick="modelliApriEditor(\'nomi\')">Nomi e ruoli nei documenti</button>'
+      : '') +
+    '</div><div style="padding:6px 16px 14px">';
+  if (puoTesti)
+    h +=
+      '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin:6px 0 2px">Titoli, voci, firme e intestazioni di ogni formulario si cambiano con <b>Modifica i testi</b> (con l anteprima); nomi e ruoli che compaiono in più documenti (reparto HR, redatto da, direttore, AD/CEO) con <b>Nomi e ruoli nei documenti</b>. Il responsabile di ogni settore si imposta in Impostazioni › Settori e moduli › Responsabile di settore nei moduli.</p>';
   h += riga(
     'Richiesta cambio turno (modulo vuoto)',
     'Da compilare a mano e far firmare: collaboratori A e B, motivazione, autorizzazione.',
     'pdfCambioTurnoVuoto()',
+    '',
+    'cambio_turno',
   );
   h += riga(
     'Richiesta cambio vacanza (modulo vuoto)',
     'Scambio di settimana di vacanza tra due collaboratori, con firme e autorizzazione.',
     'pdfCambioVacanza()',
+    '',
+    'cambio_vacanza',
   );
   h += riga(
     "Notifica d'assenza (modulo 827)",
     'Il collaboratore indica le settimane di vacanza o le altre assenze (fino a 8 righe: settimana, dal, al, giorni, motivo); il responsabile autorizza riga per riga.',
     'pdfNotificaAssenza()',
+    '',
+    'assenza827',
   );
   h += riga(
     'Lista di non disponibilità (Jolly)',
@@ -2325,6 +2350,8 @@ async function _renderPianoFormulariTab() {
       _pianoGiornoNd() +
       '° giorno del mese).',
     'pdfNonDisponibilitaJolly()',
+    '',
+    'nd1187',
   );
   const rigaProtocollo = (titolo, nomeOriginale, chiave) =>
     '<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--line)"><div style="flex:1;min-width:260px"><b>' +

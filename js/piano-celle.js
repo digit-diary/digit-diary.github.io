@@ -765,6 +765,8 @@ function _pianoAccompagnamentoAvviso(overrides) {
           return t ? (t.gruppo || '').toUpperCase() : '';
         },
         isAccompagnato: (nm, gr) => {
+          // allievo nel giorno della sua formazione: mai da solo (controllo affiancamenti 11/12/2026)
+          if (_pianoAllieviIndice().has(nm + '|' + dstr)) return true;
           const info = _pianoCollabInfo(nm);
           if (!info) return false;
           if (info.accompagnamento_settori && _pianoAccompagnamentoDi(info).includes(gr)) return true;

@@ -303,7 +303,25 @@ function moduloRespSettore(rep) {
   if (v != null && String(v).trim()) return String(v).trim();
   return MODULI_RESP_DEFAULT[k] || '';
 }
-async function generaModuloPDF(tipo) {
+// UN CLIC ALLA VOLTA (controllo moduli 11/12/2026): il doppio clic su Genera PDF salvava il
+// modulo due volte (due righe, due voci nel registro, conteggi e avvisi doppi)
+function generaModuloPDF(tipo) {
+  return unaVoltaSola('moduli-genera', () => _generaModuloPDFEsegui(tipo));
+}
+// data del modulo: gg/mm/aaaa vera (anche con . o -, anno a due cifre); '' se non valida
+function _moduloDataValida(v) {
+  const m = String(v || '')
+    .trim()
+    .match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{2}|\d{4})$/);
+  if (!m) return '';
+  const g = parseInt(m[1]);
+  const me = parseInt(m[2]);
+  const a = m[3].length === 2 ? 2000 + parseInt(m[3]) : parseInt(m[3]);
+  const d = new Date(a, me - 1, g, 12);
+  if (d.getFullYear() !== a || d.getMonth() !== me - 1 || d.getDate() !== g) return '';
+  return String(g).padStart(2, '0') + '/' + String(me).padStart(2, '0') + '/' + a;
+}
+async function _generaModuloPDFEsegui(tipo) {
   if (!(await assicuraLibreria('jspdf'))) return;
   if (!(await assicuraLibreria('qrcode'))) return;
   // Cattura SUBITO i flag, prima di qualsiasi await (race condition con ristampaModuloPDF)
@@ -327,12 +345,32 @@ async function generaModuloPDF(tipo) {
     return;
   }
   let collab = capitalizzaNome((document.getElementById('mod-collaboratore') || {}).value || '');
-  const resp = (document.getElementById('mod-resp') || {}).value || '';
-  const data = (document.getElementById('mod-data') || {}).value || '';
+  const resp = ((document.getElementById('mod-resp') || {}).value || '').trim();
+  let data = ((document.getElementById('mod-data') || {}).value || '').trim();
   if (!collab) {
     toast('Inserisci il nome del collaboratore');
     _highlightField('mod-collaboratore');
     return;
+  }
+  // DATA E RESPONSABILE (controllo moduli 11/12/2026): prima un modulo usciva con la data e il
+  // responsabile vuoti, o con una data impossibile come 32/13/2026. La ristampa di un modulo
+  // vecchio resta com e.
+  if (!_isRistampaSnap) {
+    const dv = _moduloDataValida(data);
+    if (!dv) {
+      toastErrore(
+        'Data non valida: scrivila come giorno/mese/anno, per esempio ' + new Date().toLocaleDateString('it-IT'),
+      );
+      _highlightField('mod-data');
+      return;
+    }
+    data = dv;
+    document.getElementById('mod-data').value = dv;
+    if (!resp) {
+      toastErrore('Scrivi il nome del responsabile di settore');
+      _highlightField('mod-resp');
+      return;
+    }
   }
   // finestra "Nome simile" chiusa (clic fuori o Esc): il modulo non si genera. La RISTAMPA
   // non chiede: il nome e quello del modulo salvato (anche di chi non e piu nella lista)
@@ -361,6 +399,21 @@ async function generaModuloPDF(tipo) {
         );
         return;
       }
+    }
+  }
+  // APPREZZAMENTO senza descrizione e senza osservazioni: usciva con le sole intestazioni
+  if (!_isRistampaSnap && tipo === 'apprezzamento') {
+    const vuoto =
+      !((document.getElementById('mod-descrizione') || {}).value || '').trim() &&
+      !((document.getElementById('mod-osservazioni') || {}).value || '').trim();
+    if (
+      vuoto &&
+      !(await chiediConferma(
+        'Il colloquio di apprezzamento di ' + collab + ' non ha né descrizione né osservazioni.\n\nGenerarlo comunque?',
+      ))
+    ) {
+      _highlightField('mod-descrizione');
+      return;
     }
   }
   // Firma digitale
@@ -414,14 +467,13 @@ async function generaModuloPDF(tipo) {
   mostraPdfPreview(
     doc,
     'Modulo_' +
-      tipo.charAt(0).toUpperCase() +
-      tipo.slice(1) +
+      moduloTipoEtichetta(tipo).replace(/\s+/g, '_') +
       '_' +
       collab.replace(/\s+/g, '_') +
       '_' +
       data.replace(/\//g, '-') +
       '.pdf',
-    'Modulo ' + tipo.charAt(0).toUpperCase() + tipo.slice(1) + ' · ' + collab,
+    'Modulo ' + moduloTipoEtichetta(tipo) + ' · ' + collab,
   );
   // Salva/aggiorna nel database. In modifica si parte dai dati salvati: le voci che il modulo non
   // mostra (testi di allora, campi di versioni vecchie) restano come sono
@@ -689,6 +741,11 @@ function _pdfModuloDisciplinare(tipo, c, testiSovra) {
       .split('\n')
       .map((x) => x.trim())
       .filter(Boolean);
+  // FIRME E DISTRIBUZIONE INSIEME (controllo moduli 11/12/2026): prima potevano dividersi fra due
+  // pagine ("Distribuzione" da sola sulla seconda). Altezze come le disegnano drawFirmePro e
+  // drawDistribuzionePro: se il blocco non ci sta va tutto sulla pagina dopo.
+  const altFirme = 4 + (_fResp || _fCollab ? 20 : 8);
+  const altDistrib = () => 6 + distribuzione().length * 5;
   if (tipo === 'allineamento') {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(13);
@@ -702,6 +759,8 @@ function _pdfModuloDisciplinare(tipo, c, testiSovra) {
     doc.setFontSize(9);
     doc.setFont('helvetica', 'italic');
     doc.setTextColor(60);
+    // frase di chiusura, firme e distribuzione sulla stessa pagina
+    checkPage(doc.splitTextToSize(t('chiusura'), pw - mx * 2).length * 4 + 6 + altFirme + 14 + altDistrib());
     // la frase NON ripete il termine: sta gia' scritto qui sopra
     doc.splitTextToSize(t('chiusura'), pw - mx * 2).forEach(function (riga) {
       checkPage(5);
@@ -724,7 +783,7 @@ function _pdfModuloDisciplinare(tipo, c, testiSovra) {
     drawSection(t('sez_descrizione'), c.desc || '');
     drawSection(t('sez_osservazioni'), c.oss || '');
     y += 6;
-    checkPage(30);
+    checkPage(Math.max(30, altFirme + 20 + altDistrib()));
     const fy2 = drawFirmePro(doc, mx, y, pw, false, _fResp, _fCollab, t('firma_resp'), t('firma_collab'));
     y = fy2 + 20;
     checkPage(15);
@@ -739,7 +798,10 @@ function _pdfModuloDisciplinare(tipo, c, testiSovra) {
     drawSection(t('sez_obiettivo'), c.obiettivo || '');
     drawScadenza(c.scadenza);
     const livello = c.livello || 'I';
-    checkPage(20);
+    // livello, firme con la nota e distribuzione sulla stessa pagina
+    doc.setFontSize(7);
+    const altNota = doc.splitTextToSize(t('nota_firma'), pw - pw / 2 - 10 - mx).length * 3 + 8;
+    checkPage(Math.max(20, 7 + 4.5 + 6 + 4.5 + 10 + altFirme + 6 + altNota + altDistrib()));
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(10);
     doc.setTextColor(0);
@@ -785,6 +847,29 @@ function _pdfModuloDisciplinare(tipo, c, testiSovra) {
     y += notaLines.length * 3 + 8;
     checkPage(15);
     drawDistribuzionePro(doc, mx, y, distribuzione(), t('distrib_titolo'));
+  }
+  // PIE DI PAGINA con piu pagine (controllo moduli 11/12/2026): le pagine dopo la prima non
+  // dicevano di chi era il documento; un foglio di firme si poteva staccare dal contenuto.
+  // Con una pagina sola il PDF resta come prima.
+  const nPag = doc.internal.getNumberOfPages();
+  if (nPag > 1) {
+    for (let i = 1; i <= nPag; i++) {
+      doc.setPage(i);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.5);
+      doc.setTextColor(110);
+      const piede =
+        moduloTipoEtichetta(tipo) +
+        ' · ' +
+        (collab || '') +
+        (data ? ' · ' + data : '') +
+        ' · pagina ' +
+        i +
+        ' di ' +
+        nPag;
+      doc.text(doc.splitTextToSize(piede, pw - mx * 2 - 32)[0], mx, ph - 8);
+    }
+    doc.setTextColor(0);
   }
   // QR Code in basso a destra dell'ultima pagina
   try {
@@ -1028,7 +1113,14 @@ function aggiornaModuliLista() {
                   .reverse()
                   .join('.'),
               )
-            : 'Resp: ' + escP(m.resp_settore || '-')) +
+            : 'Resp: ' +
+              escP(m.resp_settore || '-') +
+              // data scritta nel documento, se diversa dal giorno in cui e stato creato
+              (m.data_modulo &&
+              String(m.data_modulo) !==
+                d.toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric' })
+                ? ' · Documento del ' + escP(String(m.data_modulo))
+                : '')) +
           (m.operatore ? ' · Creato da ' + escP(m.operatore) : '') +
           (m.modificato_da ? ' · Modificato da ' + escP(m.modificato_da) : '') +
           '</span><div style="margin-left:auto;display:flex;gap:6px">' +
@@ -2741,7 +2833,8 @@ async function importaModuloFile(input) {
   const lower = testo.toLowerCase();
   let tipo = 'allineamento';
   if (lower.includes('apprezzamento')) tipo = 'apprezzamento';
-  else if (lower.includes('rapporto disciplinare') || lower.includes('rdi')) tipo = 'rdi';
+  // \brdi\b: prima bastava "ordine", "giardino" o "Verdi" per farlo diventare un RDI
+  else if (lower.includes('rapporto disciplinare') || /\brdi\b/.test(lower)) tipo = 'rdi';
   // Estrai campi
   const parsed = parseModuloTesto(testo, tipo);
   // Apri form pre-compilato
@@ -2770,84 +2863,118 @@ async function importaModuloFile(input) {
       const os = document.getElementById('mod-osservazioni');
       if (os && parsed.osservazioni) os.value = parsed.osservazioni;
     }
-    // Salva file originale come base64 per scaricarlo dopo
-    const reader = new FileReader();
-    reader.onload = () => {
-      window._importedFileData = {
-        name: file.name,
-        type: file.type,
-        data: reader.result,
-      };
-    };
-    reader.readAsDataURL(file);
-    toast('Modulo importato - controlla i campi e genera il PDF');
+    const mancano = [];
+    if (!parsed.collaboratore) mancano.push('collaboratore');
+    if (!parsed.data) mancano.push('data');
+    mostraAvviso(
+      'Ho riempito i campi con il testo del file. Ricontrolla tutti i campi prima di generare il PDF: la lettura di un file non è mai sicura al 100%.' +
+        (mancano.length ? '\n\nNon trovati: ' + mancano.join(', ') + '.' : '') +
+        (tipo === 'rdi' ? '\n\nControlla anche il livello del rapporto (I o II): dal file non si può leggere.' : ''),
+      { titolo: 'Modulo importato' },
+    );
   }, 100);
 }
+// LETTURA DI UN MODULO DA FILE (controllo moduli 11/12/2026): si cercano le ETICHETTE nel
+// testo intero, non riga per riga. Dai PDF arriva una riga sola per pagina: prima il campo
+// Collaboratore riceveva tutto il documento, "Sig.ra" diventava "ra", la non conformita
+// cominciava dal titolo del documento e i testi erano tagliati a 500 caratteri.
 function parseModuloTesto(testo, tipo) {
   const r = {};
-  const lines = testo.split(/\n/);
-  // Cerca collaboratore
-  for (let i = 0; i < lines.length; i++) {
-    const l = lines[i].trim();
-    if (/collaboratore/i.test(l)) {
-      const next = (lines[i + 1] || '').trim();
-      if (next && next.length > 2 && !/resp|settore|data|non conf/i.test(next)) {
-        r.collaboratore = next.replace(/^(sig\.|sig\.ra|sig)\s*/i, '').trim();
-      }
-      const m = l.match(/collaboratore\s*[:\s]+(.+)/i);
-      if (m && m[1].trim().length > 2)
-        r.collaboratore = m[1]
-          .trim()
-          .replace(/^(sig\.|sig\.ra|sig)\s*/i, '')
-          .trim();
-    }
+  const tx = String(testo || '')
+    .replace(/ /g, ' ')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\s*\n\s*/g, '\n')
+    .trim();
+  // piè di pagina dei PDF di piu pagine ("RDI · Nome · data · pagina 1 di 2") e QR: fuori
+  const piatto = tx
+    .replace(/\n/g, ' ')
+    .replace(/[^·\n]{0,40} · [^·]{0,80}?(?: · [^·]{0,20}?)? · pagina \d+ di \d+/gi, ' ')
+    .replace(/Scansiona per verificare.*$/i, '')
+    .replace(/ {2,}/g, ' ');
+  // testi del modello in uso (titoli cambiati dalle schermate) piu quelli di sempre
+  let T = {};
+  try {
+    T = typeof modelloTesti === 'function' ? modelloTesti(tipo) : {};
+  } catch (e) {
+    T = {};
   }
-  // Cerca resp settore
-  for (let i = 0; i < lines.length; i++) {
-    const l = lines[i].trim();
-    if (/resp.*settore/i.test(l)) {
-      const next = (lines[i + 1] || '').trim();
-      if (next && next.length > 2 && !/data|non conf|collab/i.test(next)) {
-        r.resp = next.replace(/^(sig\.|sig\.ra|sig)\s*/i, '').trim();
-      }
-      const m = l.match(/settore\s*[:\s]+(.+)/i);
-      if (m && m[1].trim().length > 2)
-        r.resp = m[1]
-          .trim()
-          .replace(/^(sig\.|sig\.ra|sig)\s*/i, '')
-          .trim();
-    }
-  }
-  // Cerca data
-  const dm = testo.match(/(\d{1,2}[.\/]\d{1,2}[.\/]\d{2,4})/);
+  const esc = (x) =>
+    String(x || '')
+      .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      .replace(/\s+/g, '\\s*');
+  const etichetta = (generica, k) => {
+    const alt = [generica];
+    if (T[k] && !/[{}]/.test(T[k])) alt.unshift(esc(T[k]));
+    return new RegExp('(?:' + alt.join('|') + ')\\s*:?\\s*', 'i');
+  };
+  const E = {
+    collab: etichetta('\\bCollaboratore\\b', 'etich_collab'),
+    resp: etichetta('\\bResp(?:onsabile)?\\.?\\s*(?:di\\s*)?settore\\b', 'etich_resp'),
+    data: etichetta('\\bData\\b', 'etich_data'),
+    nonconf: etichetta('\\bnon\\s+conformit[àa]\\s+rilevata(?:\\s*\\(descrizione\\))?', 'sez_nonconf'),
+    obiettivo: etichetta('\\bObiettivo\\s+concordato(?:[^.:]{0,120}?non\\s+conformit[àa])?', 'sez_obiettivo'),
+    scadenza: etichetta('\\bScadenza\\b(?:\\s*\\([^)]*\\))?', 'scad_titolo'),
+    chiusura: /\bChiediamo che\b/i,
+    vale: etichetta('\\bIl presente RDI vale\\b', 'vale_titolo'),
+    firma: /\bFirma\s+del\b/i,
+    distrib: /\bDistribuzione\b/i,
+    desc: etichetta('\\bDescrizione\\b', 'sez_descrizione'),
+    oss: etichetta('\\bOsservazioni(?:\\s+da\\s+parte\\s+del\\s+Resp\\.?\\s*Settore)?', 'sez_osservazioni'),
+  };
+  // posizione (inizio e fine) della prima etichetta dopo "da"
+  const trova = (re, da) => {
+    const g = new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g');
+    g.lastIndex = da || 0;
+    const m = g.exec(piatto);
+    return m ? { i: m.index, f: m.index + m[0].length } : null;
+  };
+  // testo fra un etichetta e la prima delle successive
+  const fra = (da, fine) => {
+    if (!da) return '';
+    const stop = fine
+      .map((re) => trova(re, da.f))
+      .filter(Boolean)
+      .map((x) => x.i);
+    const a = stop.length ? Math.min(...stop) : piatto.length;
+    return piatto.substring(da.f, a).trim();
+  };
+  const togliSig = (x) =>
+    String(x || '')
+      .replace(/^(sig\.ra|sig\.|sig\b|sigra)\s*/i, '')
+      .trim();
+  const pCollab = trova(E.collab, 0);
+  const pResp = pCollab ? trova(E.resp, pCollab.f) : trova(E.resp, 0);
+  const pData = trova(E.data, (pResp || pCollab || { f: 0 }).f);
+  const c = togliSig(fra(pCollab, [E.resp, E.data, E.nonconf, E.desc]));
+  if (c && c.length <= 80) r.collaboratore = c;
+  const rs = togliSig(fra(pResp, [E.data, E.nonconf, E.desc]));
+  if (rs && rs.length <= 80) r.resp = rs;
+  const dm = (pData ? piatto.substring(pData.f, pData.f + 40) : piatto).match(/(\d{1,2}[./-]\d{1,2}[./-]\d{2,4})/);
   if (dm) r.data = dm[1];
-  // Cerca non conformità / descrizione
+  const dopoTab = (pData || pResp || pCollab || { f: 0 }).f;
   if (tipo === 'allineamento' || tipo === 'rdi') {
-    const ncMatch = testo.match(/non conformit[àa][^]*?(?=obiettivo|scadenza|firma|$)/i);
-    if (ncMatch) {
-      let t = ncMatch[0].replace(/non conformit[àa]\s*(rilevata)?\s*(\(descrizione\))?\s*/i, '').trim();
-      t = t.replace(/\n{2,}/g, '\n').trim();
-      if (t.length > 3) r.non_conformita = t.substring(0, 500);
-    }
-    const obMatch = testo.match(/obiettivo concordato[^]*?(?=scadenza|chiediamo|firma|$)/i);
-    if (obMatch) {
-      let t = obMatch[0].replace(/obiettivo concordato[^]*?non conformit[àa]\s*/i, '').trim();
-      if (t.length > 3) r.obiettivo = t.substring(0, 500);
-    }
-    if (tipo === 'rdi') {
-      r.livello = testo.toLowerCase().includes('ii°') || testo.toLowerCase().includes('grave') ? 'II' : 'I';
-    }
+    const pNc = trova(E.nonconf, dopoTab);
+    const pOb = trova(E.obiettivo, pNc ? pNc.f : dopoTab);
+    const nc = fra(pNc, [E.obiettivo, E.scadenza, E.chiusura, E.vale, E.firma]);
+    if (nc.length > 3) r.non_conformita = nc;
+    const ob = fra(pOb, [E.scadenza, E.chiusura, E.vale, E.firma]);
+    if (ob.length > 3) r.obiettivo = ob;
+    // la spiegazione fra parentesi accanto al titolo non fa parte della scadenza
+    let sc = fra(trova(E.scadenza, pOb ? pOb.f : dopoTab), [E.chiusura, E.vale, E.firma, E.distrib])
+      .replace(/^\([^)]*\)\s*/, '')
+      .trim();
+    if (sc && T.scad_vuota && sc.toLowerCase() === String(T.scad_vuota).toLowerCase()) sc = '';
+    if (sc) r.scadenza = sc;
+    // il livello I o II nel PDF e un pallino: dal testo non si legge (prima "grave" del testo
+    // fisso dava sempre II). Si propone I e si chiede di controllare.
+    if (tipo === 'rdi') r.livello = 'I';
   } else if (tipo === 'apprezzamento') {
-    const descMatch = testo.match(/descrizione[^]*?(?=osservazioni|firma|$)/i);
-    if (descMatch) {
-      let t = descMatch[0].replace(/descrizione\s*/i, '').trim();
-      if (t.length > 3) r.descrizione = t.substring(0, 500);
-    }
-    const ossMatch = testo.match(/osservazioni[^]*?(?=firma|distribuzione|$)/i);
-    if (ossMatch) {
-      let t = ossMatch[0].replace(/osservazioni[^]*?settore\s*/i, '').trim();
-      if (t.length > 3) r.osservazioni = t.substring(0, 500);
-    }
+    const pDs = trova(E.desc, dopoTab);
+    const pOs = trova(E.oss, pDs ? pDs.f : dopoTab);
+    const ds = fra(pDs, [E.oss, E.firma, E.distrib]);
+    if (ds.length > 3) r.descrizione = ds;
+    const os = fra(pOs, [E.firma, E.distrib]);
+    if (os.length > 3) r.osservazioni = os;
   }
   return r;
 }

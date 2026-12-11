@@ -253,7 +253,8 @@ function capitalizzaNome(s) {
     const l = w.toLowerCase();
     if (_nomeSigla(w, s) && !_NOMI_PARTICELLE.includes(l)) return w;
     if (_NOMI_PARTICELLE.includes(l) && s.indexOf(w) > 0) return l;
-    return l.replace(/(^|['-])(\w)/g, (m, sep, ch) => sep + ch.toUpperCase());
+    // \p{L}: anche le lettere accentate (prima "Émile" diventava "émile", "élodie" restava minuscola)
+    return l.replace(/(^|['-])(\p{L})/gu, (m, sep, ch) => sep + ch.toUpperCase());
   });
 }
 

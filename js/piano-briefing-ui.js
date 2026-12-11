@@ -183,7 +183,7 @@ function _briefComponi(pianoRighe) {
   const mappaCoord =
     typeof _pianoCoordinatoriDa === 'function'
       ? _pianoCoordinatoriDa(
-          (pianoRighe || []).filter((r) => _pianoCopreQui(r)),
+          (pianoRighe || []).filter((r) => _pianoCopreFabbisogno(r)),
           _pianoReparto(),
         ).mappa
       : {};

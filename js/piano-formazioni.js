@@ -32,8 +32,23 @@ const FORM_MODELLI_BASE = {
   REC: { diurni: ['R22', 'R22'], notti: ['R23', 'R23', 'R23'] },
   SALA: { diurni: ['S22', 'S22'], notti: ['S7', 'S7', 'S7'] },
 };
-// codici di assenza: in quei giorni non si mette una formazione
-const FORM_ASSENZE = ['V', 'M', 'M1', 'ASS', 'I', 'I1', 'ND', 'CGF', 'CNP', 'F', '1F', 'CS', 'LRD', 'FU', 'TR', 'AF'];
+// giorno utilizzabile per la formazione: cella vuota, un turno (si sposta) o un riposo. Ogni
+// altro codice (vacanze, malattie, permessi, corsi...) e un assenza. Prima c era una lista
+// fissa di assenze e MA, MI, PC, MT, NS, P non ne facevano parte: la formazione si metteva
+// sopra (controllo affiancamenti 11/12/2026)
+const FORM_RIPOSI = ['C', 'WD'];
+function _formCodiceLibero(cod) {
+  const c = String(cod || '').toUpperCase();
+  return !c || FORM_RIPOSI.includes(c) || !!_pianoTurnoInfo(c);
+}
+// la cella e di una formazione (allievo o formatore): nota FORMAZIONE ...
+function _formCellaDiFormazione(c) {
+  return !!c && /^FORMAZIONE /.test(String(c.commento || ''));
+}
+// commento atteso sulla cella di una formazione salvata (per Annulla: solo le celle sue)
+function _formCommentoAtteso(d, nome, g) {
+  return 'FORMAZIONE ' + d.reparto + ' con ' + (nome === d.allievo ? g.formatore : d.allievo);
+}
 
 function puoPianificareFormazioni() {
   return typeof puoAzioniAutoPiano === 'function' && puoAzioniAutoPiano('formazioni');
@@ -323,24 +338,50 @@ async function _renderPianoFormazioniTab() {
       : '') +
     '</div><div style="padding:12px 14px">';
   h +=
-    '<p style="font-size:var(--fs-md,.875rem);color:var(--muted);margin:0 0 10px;max-width:950px">Scegli allievo, competenza, formatore, quanti giorni e il periodo: il programma mette i turni del modello del reparto (prima i diurni, poi le notti, se possibile nel fine settimana). Se il piano e già fatto propone i cambi necessari rispettando tutte le regole, con meno cambi possibile: ogni proposta si stampa prima di confermare. L allievo e in più rispetto al fabbisogno. A formazione finita la competenza viene certificata e il livello si aggiorna nella scheda Formazione.</p>';
+    '<p style="font-size:var(--fs-md,.875rem);color:var(--muted);margin:0 0 10px;max-width:950px">Scegli allievo, competenza, formatore, quanti giorni e il periodo: il programma mette i turni del modello del reparto (prima i diurni, poi le notti, se possibile nel fine settimana). Se il piano è già fatto propone i cambi necessari rispettando tutte le regole, con meno cambi possibile: ogni proposta si stampa prima di confermare. L\'allievo è in più rispetto al fabbisogno: non copre un posto e non resta mai da solo. A formazione finita la competenza viene certificata e il livello si aggiorna nella scheda Formazione.</p>';
   // in corso e pianificate
   const attive = tutte.filter((f) => (f.dati || {}).stato === 'pianificata');
   const svolte = tutte.filter((f) => (f.dati || {}).stato === 'svolta');
+  const annullate = tutte.filter((f) => (f.dati || {}).stato === 'annullata');
+  // celle ancora nel piano? (dopo un Annulla del piano o un cambio a mano la riga lo dice)
+  const verifiche = {};
+  await Promise.all(
+    attive.map((f) =>
+      _formVerificaCelle(f.dati || {})
+        .then((v) => (verifiche[f.id] = v))
+        .catch(() => {}),
+    ),
+  );
+  const puoCert = isAdmin() || (typeof puoModificare === 'function' && puoModificare('gestione_competenze'));
   const riga = (f) => {
     const d = f.dati || {};
     const fmt = [...new Set((d.giorni || []).map((g) => g.formatore))].join(' / ');
     const fine = ((d.giorni || []).slice(-1)[0] || {}).data || '';
+    const ver = verifiche[f.id];
     const stato =
-      d.stato === 'svolta'
-        ? '<span style="color:var(--c-verde,#2c6e49)">svolta' +
-          (d.svolta && d.svolta.certificata ? ', certificata' : '') +
+      d.stato === 'annullata'
+        ? '<span style="color:var(--muted)">annullata' +
+          (d.annullata ? ' il ' + _formGg(String(d.annullata).substring(0, 10)) : '') +
+          (d.annullataDa ? ' (' + escP(d.annullataDa) + ')' : '') +
           '</span>'
-        : fine < oggi
-          ? '<span style="color:var(--c-oro,#b8860b)">finita, da certificare</span>'
-          : (d.giorni || []).some((g) => g.data <= oggi)
-            ? 'in corso'
-            : 'pianificata';
+        : d.stato === 'svolta'
+          ? '<span style="color:var(--c-verde,#2c6e49)">svolta' +
+            (d.svolta && d.svolta.certificata ? ', certificata' : ', da certificare') +
+            '</span>'
+          : ver && !ver.presenti
+            ? '<span style="color:var(--c-rosso,#b3261e)" title="Annullata dal piano o cambiata a mano: annullala qui">celle non più nel piano</span>'
+            : ver && ver.mancanti.length
+              ? '<span style="color:var(--c-oro,#b8860b)" title="' +
+                escP(ver.mancanti.join('\n')) +
+                '">' +
+                ver.mancanti.length +
+                (ver.mancanti.length === 1 ? ' cella cambiata' : ' celle cambiate') +
+                '</span>'
+              : fine < oggi
+                ? '<span style="color:var(--c-oro,#b8860b)">finita, da certificare</span>'
+                : (d.giorni || []).some((g) => g.data <= oggi)
+                  ? 'in corso'
+                  : 'pianificata';
     return (
       '<tr><td style="text-align:left"><b>' +
       escP(d.allievo || f.collaboratore) +
@@ -362,8 +403,14 @@ async function _renderPianoFormazioniTab() {
       (puo && d.stato === 'pianificata' && fine < oggi
         ? ' <button class="btn-act" onclick="formazioneSegnaSvolta(' + Number(f.id) + ')">Segna svolta</button>'
         : '') +
+      (puo && d.stato === 'pianificata' && fine >= oggi
+        ? ' <button class="btn-act" onclick="formazioneModifica(' + Number(f.id) + ')">Modifica</button>'
+        : '') +
       (puo && d.stato === 'pianificata'
         ? ' <button class="btn-act del" onclick="formazioneAnnulla(' + Number(f.id) + ')">Annulla</button>'
+        : '') +
+      (puoCert && d.stato === 'svolta' && !(d.svolta && d.svolta.certificata)
+        ? ' <button class="btn-act" onclick="formazioneCertifica(' + Number(f.id) + ')">Certifica</button>'
         : '') +
       '</td></tr>'
     );
@@ -376,6 +423,14 @@ async function _renderPianoFormazioniTab() {
       : '<p style="color:var(--muted)">' + vuoto + '</p>';
   h += '<h4 style="margin:6px 0 8px">Pianificate e in corso</h4>' + tabella(attive, 'Nessuna formazione pianificata.');
   h += '<h4 style="margin:14px 0 8px">Svolte</h4>' + tabella(svolte.slice(0, 30), 'Nessuna formazione svolta.');
+  // ANNULLATE: prima non comparivano da nessuna parte
+  if (annullate.length)
+    h +=
+      '<details style="margin-top:14px"><summary style="cursor:pointer;font-weight:600">Annullate (' +
+      annullate.length +
+      ')</summary>' +
+      tabella(annullate.slice(0, 30), '') +
+      '</details>';
   h += _formStoricoHtml(tutte);
   h += _formFormatoriHtml(puo);
   h += _formModelliHtml(puo);
@@ -454,7 +509,7 @@ function _formModelliHtml(puo) {
   const gruppi = _formGruppiSettore();
   const dis = puo ? '' : ' disabled';
   let h =
-    '<h4 style="margin:14px 0 8px">Modelli dei turni</h4><p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin:0 0 6px">Per ogni competenza: il gruppo di turni dove si fa la formazione e i turni, nell ordine (prima i diurni, poi le notti). Con un numero di giorni diverso si tiene la stessa proporzione. Le sigle devono essere turni del gruppo scelto.</p>';
+    '<h4 style="margin:14px 0 8px">Modelli dei turni</h4><p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin:0 0 6px">Per ogni competenza: il gruppo di turni dove si fa la formazione e i turni, nell\'ordine (prima i diurni, poi le notti). Con un numero di giorni diverso si tiene la stessa proporzione. Le sigle devono essere turni del gruppo scelto.</p>';
   tutte.forEach((c0) => {
     const c = comps.find((x) => x.key === c0.key) || Object.assign({}, c0, { gruppo: null });
     const m = c.gruppo ? _formModello(c) : { diurni: [], notti: [] };
@@ -645,7 +700,7 @@ async function formazioneNuova(pre) {
   const velo = document.createElement('div');
   velo.className = 'finestra-velo';
   velo.innerHTML =
-    '<div class="finestra-box" role="dialog" aria-modal="true" style="width:min(680px,100%)"><h3>Nuova formazione</h3>' +
+    '<div class="finestra-box" role="dialog" aria-modal="true" style="width:min(680px,100%)"><h3>Nuovo affiancamento</h3>' +
     '<div style="font-size:var(--fs-md,.875rem)">' +
     riga(
       'Allievo',
@@ -685,7 +740,7 @@ async function formazioneNuova(pre) {
     riga(
       'Formatori diurni',
       '<div id="fz-box-d"></div>',
-      'Uno o più: per ogni giorno si prende il primo libero, nell ordine scelto.',
+      "Uno o più: per ogni giorno si prende il primo libero, nell'ordine scelto.",
     ) +
     riga(
       'Formatori notti',
@@ -693,7 +748,9 @@ async function formazioneNuova(pre) {
     ) +
     riga(
       'Giorni',
-      '<input id="fz-n" type="number" min="1" max="10" value="5" style="width:80px;padding:6px 8px">',
+      '<input id="fz-n" type="number" min="1" max="10" value="' +
+        (parseInt(pre.n) || 5) +
+        '" style="width:80px;padding:6px 8px">',
       'Di fila, con i turni del modello del reparto (prima i diurni, poi le notti).',
     ) +
     riga(
@@ -707,7 +764,7 @@ async function formazioneNuova(pre) {
         '" min="' +
         oggi +
         '">',
-      'Anche in un altro mese o a cavallo di due mesi (al massimo 3 mesi). Ogni proposta sta dentro un mese.',
+      'Anche in un altro mese o a cavallo di due mesi (al massimo 3 mesi). I giorni di una proposta stanno dentro lo stesso mese.',
     ) +
     riga(
       'Preferenze',
@@ -715,8 +772,8 @@ async function formazioneNuova(pre) {
     ) +
     riga(
       'Tempo di ricerca',
-      '<select id="fz-tempo" style="padding:6px 8px"><option value="20">20 secondi</option><option value="45" selected>45 secondi</option><option value="90">90 secondi</option></select>',
-      'Nella proposta vedi le celle che cambiano; puoi stamparla prima di confermare.',
+      '<select id="fz-tempo" style="padding:6px 8px"><option value="20">circa 20 secondi</option><option value="45" selected>circa 45 secondi</option><option value="90">circa 90 secondi</option></select>',
+      'Tempo totale della ricerca. Nella proposta vedi le celle che cambiano; puoi stamparla prima di confermare.',
     ) +
     '</div><div class="finestra-pulsanti"><button type="button" class="finestra-no" id="fz-no">Annulla</button><button type="button" class="finestra-ok" id="fz-ok">Cerca proposte</button></div></div>';
   document.body.appendChild(velo);
@@ -752,7 +809,7 @@ async function formazioneNuova(pre) {
             'Esiste già: ' +
               gia.nome +
               (gia.attivo === false ? ' (disattivato: riattivalo in Gestione collaboratori)' : '') +
-              '. Toglie la spunta Nuovo allievo e sceglilo dalla lista',
+              '. Togli la spunta Nuovo allievo e sceglilo dalla lista',
           );
           return;
         }
@@ -802,7 +859,7 @@ async function formazioneNuova(pre) {
         return;
       }
       if (richiesta.formatoriD.concat(richiesta.formatoriN).includes(richiesta.allievo)) {
-        toastErrore('L allievo non può essere anche formatore');
+        toastErrore("L'allievo non può essere anche formatore");
         return;
       }
       if (!richiesta.dal || !richiesta.al || richiesta.al < richiesta.dal) {
@@ -824,8 +881,24 @@ async function formazioneNuova(pre) {
         return;
       }
       const elenco = (l) => l.join(', ');
+      // stessa competenza gia pianificata per l allievo (prima nessun avviso: due formazioni uguali)
+      const gia = _formTutte().find(
+        (f) =>
+          (f.dati || {}).stato === 'pianificata' &&
+          (f.dati || {}).allievo === richiesta.allievo &&
+          ((f.dati || {}).comp || {}).key === (richiesta.comp || {}).key,
+      );
       const ok = await chiediConferma(
-        richiesta.allievo +
+        (gia
+          ? '\u26a0 ' +
+            richiesta.allievo +
+            ' ha già una formazione ' +
+            richiesta.comp.label +
+            ' pianificata (' +
+            _formPeriodo(gia) +
+            "). Ne cerchi davvero un'altra?\n\n"
+          : '') +
+          richiesta.allievo +
           ' · ' +
           richiesta.comp.label +
           ': ' +
@@ -843,10 +916,10 @@ async function formazioneNuova(pre) {
           ' al ' +
           _formGg(richiesta.al) +
           (nuovoAllievo
-            ? '\n\n' + richiesta.allievo + ' e nuovo: viene aggiunto come jolly solo se applichi una proposta.'
+            ? '\n\n' + richiesta.allievo + ' è nuovo: viene aggiunto come jolly solo se applichi una proposta.'
             : '') +
           '\n\nCerco le proposte?',
-        { titolo: 'Nuova formazione' },
+        { titolo: 'Nuovo affiancamento', ok: 'Cerca le proposte' },
       );
       if (!ok) {
         _formTogliAllievoProvvisorio();
@@ -908,15 +981,18 @@ function formazioneAggiornaFormatori(preferito) {
 // giorni candidati nel mese ym: n giorni di fila dentro il periodo e dentro il mese,
 // senza assenze dell allievo; per ogni giorno il primo formatore libero nell ordine
 // scelto (lo stesso del giorno prima se possibile: meno cambi di formatore)
-async function _formCandidati(r, seq, ym, righe) {
+async function _formCandidati(r, seq, ym, righe, vacanze) {
   const out = [];
   const malattie = Object.assign({}, _pianoMalattieMese(ym), _pianoCnpMese(ym), _pianoFineMese(ym), _pianoNdMese(ym));
   const cellaDi = (n, d) => righe.find((x) => x.collaboratore === n && String(x.data).startsWith(d));
   const piu = _formPiu;
+  // libero: niente assenze nel Diario, vacanze confermate (anche non ancora scritte come V),
+  // codici di assenza, celle bloccate o di un altro settore, e nessun altra formazione quel
+  // giorno (prima lo stesso formatore poteva avere due allievi negli stessi giorni)
   const libero = (n, d) => {
-    if (malattie[n + '|' + d]) return false;
+    if (malattie[n + '|' + d] || (vacanze && vacanze[n + '|' + d])) return false;
     const c = cellaDi(n, d);
-    return !(c && (c.motivo_blocco || FORM_ASSENZE.includes(String(c.codice).toUpperCase()) || !_pianoCopreQui(c)));
+    return !(c && (c.motivo_blocco || !_formCodiceLibero(c.codice) || !_pianoCopreQui(c) || _formCellaDiFormazione(c)));
   };
   const inizio = r.dal > ym + '-01' ? r.dal : ym + '-01';
   for (let s = inizio; s.startsWith(ym) && piu(s, seq.length - 1) <= r.al; s = piu(s, 1)) {
@@ -940,9 +1016,11 @@ async function _formCandidati(r, seq, ym, righe) {
       });
       g.formatore = prec && lista.includes(prec) ? prec : giaQui || lista[0];
       prec = g.formatore;
+      // conflitto = un TURNO diverso da spostare (un riposo non lo e: prima ogni C contava e
+      // tutti i periodi di un mese pieno avevano lo stesso numero)
       [r.allievo, g.formatore].forEach((n) => {
         const c = cellaDi(n, g.data);
-        if (c && c.codice !== g.codice) conflitti++;
+        if (c && c.codice !== g.codice && _pianoTurnoInfo(c.codice)) conflitti++;
       });
       // notte di venerdi, sabato o domenica: piu lavoro, si vede di piu
       const dow = new Date(g.data + 'T12:00:00').getDay();
@@ -984,6 +1062,34 @@ async function _formCercaProposte(r, seq) {
   };
   const proposte = [];
   const meseAperto = _pianoMeseSel;
+  // il mese aperto nel calendario torna com era (prima restavano in memoria le righe
+  // dell ultimo mese cercato: dopo una ricerca su gennaio, dicembre mostrava dati di gennaio)
+  const righeAperte = _pianoRighe;
+  const bordoAperto = window._pianoRigheBordo;
+  const tornaAlMeseAperto = () => {
+    _pianoMeseSel = meseAperto;
+    _pianoRighe = righeAperte;
+    window._pianoRigheBordo = bordoAperto;
+  };
+  // tempo scelto = tempo TOTALE (prima era solo la ricerca, e la preparazione di ogni
+  // proposta si aggiungeva: 10 secondi scelti, quasi un minuto reale)
+  const scadenza = Date.now() + r.secondi * 1000;
+  // vacanze confermate di allievo e formatori (anche non ancora scritte come V nel piano)
+  const vacanze = {};
+  try {
+    const persone = new Set([r.allievo].concat(r.formatoriD || [], r.formatoriN || []));
+    const anni = [...new Set([r.dal.substring(0, 4), r.al.substring(0, 4)])].map((a) => parseInt(a));
+    const vac =
+      (await secGet(
+        'piano_vacanze?anno=in.(' + anni.map((a) => a - 1 + ',' + a + ',' + (a + 1)).join(',') + ')&limit=6000',
+      )) || [];
+    vac.forEach((v) => {
+      if (!v.confermata || !persone.has(v.collaboratore) || typeof _vacGiorni !== 'function') return;
+      anni.forEach((a) => _vacGiorni(v, a).forEach((d) => (vacanze[v.collaboratore + '|' + d] = true)));
+    });
+  } catch (e) {
+    console.warn('vacanze non lette', e);
+  }
   // dati di ogni mese del periodo: celle, fabbisogno e misura di partenza
   const mesi = {};
   const caricaMese = async (ym) => {
@@ -1005,26 +1111,41 @@ async function _formCercaProposte(r, seq) {
     for (let ym = r.dal.substring(0, 7); ym <= r.al.substring(0, 7) && !fermato; ym = _formMeseDopo(ym)) {
       prog('Cerco i giorni possibili in ' + _formMeseNome(ym) + '...', 0);
       const m = await caricaMese(ym);
-      tutti = tutti.concat(await _formCandidati(r, seq, ym, m.righe));
+      tutti = tutti.concat(await _formCandidati(r, seq, ym, m.righe, vacanze));
     }
     const cand = fermato ? [] : _formOrdinaCandidati(r, tutti).slice(0, 5);
     if (fermato) {
-      _pianoMeseSel = meseAperto;
+      tornaAlMeseAperto();
       _formTogliAllievoProvvisorio();
       velo.remove();
       toast('Ricerca fermata: niente è stato scritto');
       return;
     }
     if (!cand.length) {
-      _pianoMeseSel = meseAperto;
+      tornaAlMeseAperto();
       _formTogliAllievoProvvisorio();
       velo.remove();
-      toastErrore(
-        'Nessun periodo possibile: nei giorni scelti allievo o formatore sono assenti (vacanze, malattie, ND, CGF) o i giorni sono chiusi',
+      // il motivo giusto: i giorni di una proposta stanno in un solo mese (prima diceva sempre
+      // "assenti", anche quando il periodo era troppo corto o a cavallo di due mesi)
+      let stanno = false;
+      for (let d = r.dal; d <= r.al && !stanno; d = _formPiu(d, 1)) {
+        const f = _formPiu(d, r.n - 1);
+        if (f <= r.al && f.substring(0, 7) === d.substring(0, 7)) stanno = true;
+      }
+      await mostraAvviso(
+        stanno
+          ? "Nessun periodo possibile: in tutti i giorni scelti allievo o formatori sono assenti (vacanze, malattie, permessi, ND), hanno già un'altra formazione, oppure i giorni sono chiusi.\n\nProva con un periodo più lungo o con altri formatori."
+          : 'Nessun periodo possibile: i ' +
+              r.n +
+              ' giorni di fila devono stare nello stesso mese, e dal ' +
+              _formGg(r.dal) +
+              ' al ' +
+              _formGg(r.al) +
+              ' non ci stanno.\n\nAllarga il periodo (per esempio fino a metà del mese dopo) oppure scegli meno giorni.',
+        { titolo: 'Nuovo affiancamento' },
       );
       return;
     }
-    const ms = (r.secondi * 1000) / cand.length;
     for (let i = 0; i < cand.length && !(fermato && proposte.length); i++) {
       const c = cand[i];
       const m = await caricaMese(c.ym);
@@ -1060,6 +1181,8 @@ async function _formCercaProposte(r, seq) {
       // un buco lasciato dalla formazione si copre (1000) anche se serve un cambio (400);
       // una regola violata pesa sempre di piu
       const motore = PianoRicerca.crea(prep.problema, { pesoScoperto: 1000, pesoCambio: 400, seme: 7 + i });
+      // il tempo che resta, diviso fra le proposte che mancano (almeno un secondo ciascuna)
+      const ms = Math.max(1000, (scadenza - Date.now()) / (cand.length - i));
       // durata sull orologio di lavoro (utils.js): a pagina nascosta stesso lavoro, solo piu lento
       const orologio = pianoOrologio();
       let trascorso = 0;
@@ -1107,7 +1230,7 @@ async function _formCercaProposte(r, seq) {
       });
     }
   } catch (e) {
-    _pianoMeseSel = meseAperto;
+    tornaAlMeseAperto();
     _formTogliAllievoProvvisorio();
     velo.remove();
     console.error(e);
@@ -1115,7 +1238,7 @@ async function _formCercaProposte(r, seq) {
     return;
   }
   // il piano resta sul mese che era aperto; applicando si va al mese della proposta
-  _pianoMeseSel = meseAperto;
+  tornaAlMeseAperto();
   velo.remove();
   // le migliori: prima nessuna regola peggiorata, poi meno cambi, poi le notti nel weekend
   proposte.sort(
@@ -1158,12 +1281,22 @@ function _formPiu(d, k) {
 // conteggio ufficiale: Valida regole + posti scoperti (l allievo non copre un posto)
 function _formMisura(righe, fabb, form) {
   const giorniForm = form ? new Set(form.giorni.map((g) => g.data)) : null;
-  const perCopertura = form
-    ? righe.filter((x) => !(x.collaboratore === form.allievo && giorniForm.has(String(x.data).substring(0, 10))))
+  const eAllievo = (x) => form && x.collaboratore === form.allievo && giorniForm.has(String(x.data).substring(0, 10));
+  const perCopertura = form ? righe.filter((x) => !eAllievo(x)) : righe;
+  // le celle dell allievo come saranno scritte (nota FORMAZIONE): Valida non le segna "non
+  // formato" (prima ogni proposta aveva 5 regole violate per l allievo e mai "nessuna regola")
+  const conNota = form
+    ? righe.map((x) => (eAllievo(x) ? Object.assign({}, x, { commento: 'FORMAZIONE ' + form.allievo }) : x))
     : righe;
-  const m = _ricercaMisuraUfficiale(righe, fabb);
-  m.scoperti = _ricercaScoperti(perCopertura, fabb);
-  return m;
+  const chiavi = form ? [...giorniForm].map((d) => form.allievo + '|' + d) : [];
+  chiavi.forEach((k) => _pianoAllieviExtra.add(k));
+  try {
+    const m = _ricercaMisuraUfficiale(conNota, fabb);
+    m.scoperti = _ricercaScoperti(perCopertura, fabb);
+    return m;
+  } finally {
+    chiavi.forEach((k) => _pianoAllieviExtra.delete(k));
+  }
 }
 function _formMostraProposte() {
   const P = window._formProposte;
@@ -1175,7 +1308,7 @@ function _formMostraProposte() {
   const gg3 = (d) => GIORNI[new Date(d + 'T12:00:00').getDay()].slice(0, 3);
   const cella = (c) => (c ? escP(c) : '<span style="color:var(--muted)">riposo</span>');
   let h =
-    '<div class="finestra-box" role="dialog" aria-modal="true" style="width:min(820px,100%);max-height:90vh"><h3>Proposte di formazione</h3>' +
+    '<div class="finestra-box" role="dialog" aria-modal="true" style="width:min(820px,100%);max-height:90vh"><h3>Proposte di affiancamento</h3>' +
     '<div style="font-size:var(--fs-md,.875rem);line-height:1.6"><b>' +
     escP(r.allievo) +
     '</b> · ' +
@@ -1219,10 +1352,12 @@ function _formMostraProposte() {
       p.dopo.scoperti +
       '</b></span>' +
       (c.weekend ? '<span>Notti nel fine settimana: <b>' + c.weekend + '</b></span>' : '') +
-      '</div><div class="fzp-sotto">Giorni della formazione</div><div style="overflow-x:auto"><table class="fzp-tab"><thead><tr><th>Giorno</th><th>Turno</th><th>Formatore</th></tr></thead><tbody>' +
+      '</div><div class="fzp-sotto">Giorni della formazione</div><div style="overflow-x:auto"><table class="fzp-tab"><thead><tr><th>Giorno</th><th>Turno</th><th>Formatore</th><th>Prima: allievo</th><th>Prima: formatore</th></tr></thead><tbody>' +
       c.giorni
-        .map(
-          (g) =>
+        .map((g) => {
+          // cosa facevano prima allievo e formatore (prima non si vedeva: solo il turno nuovo)
+          const primaDi = (n) => ((p.prep.righeDi[n + '|' + g.data] || [])[0] || {}).codice || '';
+          return (
             '<tr><td>' +
             gg3(g.data) +
             ' ' +
@@ -1231,8 +1366,13 @@ function _formMostraProposte() {
             escP(g.codice) +
             '</b></td><td>' +
             escP(g.formatore) +
-            '</td></tr>',
-        )
+            '</td><td>' +
+            cella(primaDi(r.allievo)) +
+            '</td><td>' +
+            cella(primaDi(g.formatore)) +
+            '</td></tr>'
+          );
+        })
         .join('') +
       '</tbody></table></div>';
     if (p.altri.length) {
@@ -1269,7 +1409,7 @@ function _formMostraProposte() {
       ')">Applica questa proposta</button></div></div>';
   });
   h +=
-    '<div class="finestra-pulsanti"><button type="button" class="finestra-no" onclick="document.getElementById(\'fz-proposte\').remove();window._formProposte=null;_formTogliAllievoProvvisorio();toast(\'Nessuna modifica: proposte chiuse\')">Chiudi senza cambiare niente</button></div></div>';
+    '<div class="finestra-pulsanti"><button type="button" class="finestra-no" onclick="document.getElementById(\'fz-proposte\').remove();window._formProposte=null;_formTogliAllievoProvvisorio();toast(\'Nessuna modifica: proposte chiuse\');renderPiano()">Chiudi senza cambiare niente</button></div></div>';
   velo.innerHTML = h;
   document.body.appendChild(velo);
 }
@@ -1363,11 +1503,30 @@ async function formazioneStampaProposta(i) {
       doc.text(doc.splitTextToSize('- ' + v, 180)[0], 14, y);
     });
   }
-  mostraPdfPreview(
-    doc,
-    'proposta_formazione_' + r.allievo.replace(/\s+/g, '_') + '.pdf',
-    'Proposta di formazione ' + r.allievo,
-  );
+  // l anteprima si apre SOTTO le finestre del programma: prima non si vedeva. La finestra delle
+  // proposte si nasconde finche l anteprima e aperta, poi torna com era
+  const box = document.getElementById('fz-proposte');
+  const anteprima = document.getElementById('pdf-preview-modal');
+  if (box && anteprima) {
+    box.style.display = 'none';
+    const oss = new MutationObserver(() => {
+      if (anteprima.classList.contains('hidden')) {
+        box.style.display = '';
+        oss.disconnect();
+      }
+    });
+    oss.observe(anteprima, { attributes: true, attributeFilter: ['class'] });
+  }
+  try {
+    await mostraPdfPreview(
+      doc,
+      'proposta_formazione_' + r.allievo.replace(/\s+/g, '_') + '.pdf',
+      'Proposta di affiancamento ' + r.allievo,
+    );
+  } catch (e) {
+    if (box) box.style.display = '';
+    throw e;
+  }
 }
 // APPLICA: celle della formazione con il commento, altri cambi, fotografia per Annulla
 async function formazioneApplicaProposta(i) {
@@ -1405,11 +1564,15 @@ async function formazioneApplicaProposta(i) {
         [r.allievo, 'FORMAZIONE ' + P.reparto + ' con ' + g.formatore],
       ]) {
         const esist = (prep.righeDi[nome + '|' + g.data] || [])[0];
+        // la cella com era, anche protezione e origine (prima Annulla rimetteva i riposi
+        // generati come riposi scritti a mano, che Migliora e la bozza non spostavano piu)
         ripristino.push({
           nome: nome,
           data: g.data,
           codice: esist ? esist.codice : '',
           commento: esist ? esist.commento || '' : '',
+          protetto: esist ? !!esist.protetto : null,
+          generato: esist ? !!esist.generato : null,
         });
         const campi = {
           codice: g.codice,
@@ -1471,6 +1634,7 @@ async function formazioneApplicaProposta(i) {
       reparto_dip: _pianoReparto(),
     });
     if (salvato && salvato[0] && typeof moduliCache !== 'undefined') moduliCache.unshift(salvato[0]);
+    _pianoAllieviIndiceReset();
     logAzione(
       'Formazione pianificata',
       r.allievo +
@@ -1528,74 +1692,167 @@ async function formazioneStampa(id) {
     'Formazione ' + (d.allievo || ''),
   );
 }
-async function formazioneAnnulla(id) {
-  if (!_pianoAzioneAutoConsentita('formazioni')) return;
+// celle di persone e giorni della formazione, come sono ora nel database
+async function _formLeggiCelle(nomi, date) {
+  nomi = [...new Set(nomi)];
+  date = [...new Set(date.map((x) => String(x).substring(0, 10)))];
+  if (!nomi.length || !date.length) return [];
+  return (
+    (await secGet(
+      'piano?collaboratore=in.(' +
+        nomi.map((n) => encodeURIComponent(n)).join(',') +
+        ')&data=in.(' +
+        date.join(',') +
+        ')&limit=5000',
+    )) || []
+  );
+}
+// le celle della formazione sono ancora nel piano? (Annulla del piano, malattia, cambio a mano)
+// Ritorna { presenti, mancanti: ['Nome gg.mm', ...] } contando allievo e formatore di ogni giorno
+async function _formVerificaCelle(d, attuali) {
+  const giorni = d.giorni || [];
+  if (!attuali)
+    attuali = await _formLeggiCelle(
+      [d.allievo].concat(giorni.map((g) => g.formatore)),
+      giorni.map((g) => g.data),
+    );
+  const out = { presenti: 0, mancanti: [], giorniOk: 0 };
+  giorni.forEach((g) => {
+    let okG = true;
+    [d.allievo, g.formatore].forEach((n) => {
+      const c = attuali.find((y) => y.collaboratore === n && String(y.data).substring(0, 10) === g.data);
+      if (c && c.codice === g.codice && String(c.commento || '') === _formCommentoAtteso(d, n, g)) out.presenti++;
+      else {
+        okG = false;
+        out.mancanti.push(n + ' ' + _formGg(g.data));
+      }
+    });
+    if (okG) out.giorniOk++;
+  });
+  return out;
+}
+async function formazioneAnnulla(id, opz) {
+  opz = opz || {};
+  if (!_pianoAzioneAutoConsentita('formazioni')) return false;
   const f = _formTutte().find((x) => x.id === id);
-  if (!f) return;
+  if (!f) return false;
   const d = f.dati || {};
-  if (
-    !(await chiediConferma(
-      'Annullare la formazione di ' +
-        d.allievo +
-        ' (' +
-        _formPeriodo(f) +
-        ')?\n\nLe celle della formazione tornano come erano prima (se nel frattempo non sono state cambiate a mano). Gli altri cambi fatti per farle posto restano: si correggono dal calendario.',
-    ))
+  const altri = (d.altriCambi || []).filter(
+    (a) =>
+      !(
+        (d.giorni || []).some((g) => g.data === a.data) &&
+        (a.nome === d.allievo || (d.giorni || []).some((g) => g.formatore === a.nome && g.data === a.data))
+      ),
+  );
+  // ANCHE GLI ALTRI CAMBI (controllo affiancamenti 11/12/2026): prima restavano sempre, e
+  // dopo l annullamento c erano turni doppi (due C8, due S5). Ora si sceglie.
+  let anche = false;
+  const testo =
+    (opz.modifica
+      ? 'Per modificare, la formazione attuale si annulla e si apre di nuovo la finestra già compilata.\n\n'
+      : '') +
+    'Annullare la formazione di ' +
+    d.allievo +
+    ' (' +
+    _formPeriodo(f) +
+    ')?\n\nLe celle di allievo e formatore tornano come erano prima, se nel frattempo non sono state cambiate a mano.';
+  if (altri.length) {
+    const sc = await chiediScelta(
+      testo +
+        '\n\nPer farle posto erano stati cambiati anche ' +
+        altri.length +
+        (altri.length === 1 ? ' turno di altri colleghi' : ' turni di altri colleghi') +
+        ':\n' +
+        altri
+          .slice(0, 12)
+          .map(
+            (a) => '• ' + a.nome + ' ' + _formGg(a.data) + ': ' + (a.prima || 'riposo') + ' → ' + (a.dopo || 'riposo'),
+          )
+          .join('\n') +
+        (altri.length > 12 ? '\n• ...' : ''),
+      [
+        { valore: 'tutto', etichetta: 'Annulla la formazione e rimetti anche i turni dei colleghi' },
+        { valore: 'solo', etichetta: 'Annulla solo la formazione (i turni dei colleghi restano)' },
+      ],
+      { titolo: 'Annulla formazione', annulla: 'Non annullare' },
+    );
+    if (!sc) return false;
+    anche = sc === 'tutto';
+  } else if (
+    !(await chiediConferma(testo, {
+      titolo: 'Annulla formazione',
+      ok: 'Sì, annulla la formazione',
+      annulla: 'No, lasciala',
+    }))
   )
-    return;
-  // IN UNA SCRITTURA SOLA e solo se le celle sono ancora quelle della formazione (atteso);
-  // i giorni chiusi non si toccano e si elencano. Prima si rimettevano una a una, senza
-  // controllo dei giorni chiusi ne dei conflitti: un errore a meta lasciava mezza
-  // formazione (controllo 23/10 D22)
+    return false;
+  // IN UNA SCRITTURA SOLA e solo se le celle sono ancora QUELLE DI QUESTA formazione: stesso
+  // turno e stessa nota (prima bastava una nota FORMAZIONE qualsiasi: annullando una formazione
+  // si cancellava il formatore di un altra negli stessi giorni, e un turno cambiato a mano con
+  // la nota rimasta tornava come prima). I giorni chiusi non si toccano e si elencano.
   const avvisoRete = !!window._sessioneScadutaAvvisata;
   const rip = d.ripristino || [];
-  const nomiR = [...new Set(rip.map((x) => x.nome))];
-  const dateR = [...new Set(rip.map((x) => String(x.data).substring(0, 10)))];
   let attuali = [];
   try {
-    attuali =
-      nomiR.length && dateR.length
-        ? (await secGet(
-            'piano?collaboratore=in.(' +
-              nomiR.map((n) => encodeURIComponent(n)).join(',') +
-              ')&data=in.(' +
-              dateR.join(',') +
-              ')&limit=5000',
-          )) || []
-        : [];
+    attuali = await _formLeggiCelle(
+      rip.map((x) => x.nome).concat(anche ? altri.map((a) => a.nome) : []),
+      rip.map((x) => x.data).concat(anche ? altri.map((a) => a.data) : []),
+    );
   } catch (e) {
     _pianoErroreScrittura('Formazione NON annullata: ', e, avvisoRete);
-    return;
+    return false;
   }
   const ops = [];
   const chiusi = [];
   const cambiate = [];
   const gg = (x) => String(x).substring(8, 10) + '.' + String(x).substring(5, 7);
+  const cellaDi = (n, dx) => attuali.find((y) => y.collaboratore === n && String(y.data).substring(0, 10) === dx);
+  const chiuso = (dx) => _pianoGiornoBloccato(dx) && !_pianoGiornoSbloccato(dx);
+  const ora = new Date().toISOString();
   for (const x of rip) {
     const dx = String(x.data).substring(0, 10);
-    const cella = attuali.find((y) => y.collaboratore === x.nome && String(y.data).substring(0, 10) === dx);
-    if (!cella || !/^FORMAZIONE /.test(String(cella.commento || ''))) {
+    const g = (d.giorni || []).find((y) => y.data === dx) || {};
+    const cella = cellaDi(x.nome, dx);
+    if (!cella || cella.codice !== g.codice || String(cella.commento || '') !== _formCommentoAtteso(d, x.nome, g)) {
       cambiate.push(x.nome + ' ' + gg(dx));
       continue;
     }
-    if (_pianoGiornoBloccato(dx) && !_pianoGiornoSbloccato(dx)) {
+    if (chiuso(dx)) {
       chiusi.push(x.nome + ' ' + gg(dx));
       continue;
     }
-    ops.push({
-      collaboratore: x.nome,
-      data: dx,
-      atteso: _pianoAttesoDi(cella),
-      dati: x.codice
-        ? {
-            codice: x.codice,
-            commento: x.commento || null,
-            operatore: getOperatore(),
-            updated_at: new Date().toISOString(),
-          }
-        : null,
-    });
+    const dati = x.codice
+      ? { codice: x.codice, commento: x.commento || null, operatore: getOperatore(), updated_at: ora }
+      : null;
+    if (dati && x.protetto != null) dati.protetto = !!x.protetto;
+    if (dati && x.generato != null) dati.generato = !!x.generato;
+    ops.push({ collaboratore: x.nome, data: dx, atteso: _pianoAttesoDi(cella), dati: dati });
   }
+  let altriRimessi = 0;
+  if (anche)
+    for (const a of altri) {
+      const dx = String(a.data).substring(0, 10);
+      const cella = cellaDi(a.nome, dx);
+      const ora2 = cella ? String(cella.codice || '') : '';
+      // ancora come l aveva lasciata la formazione? (un riposo scritto come C conta come vuoto)
+      const come = ora2 === String(a.dopo || '') || (!a.dopo && ora2 === 'C');
+      if (!come) {
+        cambiate.push(a.nome + ' ' + gg(dx));
+        continue;
+      }
+      if (chiuso(dx)) {
+        chiusi.push(a.nome + ' ' + gg(dx));
+        continue;
+      }
+      if (!a.prima && !cella) continue;
+      ops.push({
+        collaboratore: a.nome,
+        data: dx,
+        atteso: _pianoAttesoDi(cella || null),
+        dati: a.prima ? { codice: a.prima, operatore: getOperatore(), updated_at: ora } : null,
+      });
+      altriRimessi++;
+    }
   const passo = _pianoUndoSnap('annulla formazione ' + _cognomeDi(d.allievo));
   let es = { ok: true, ops: [], righe: [] };
   if (ops.length) {
@@ -1604,35 +1861,74 @@ async function formazioneAnnulla(id) {
     } catch (e) {
       _pianoUndoScarta(passo);
       _pianoErroreScrittura('Formazione NON annullata: ', e, avvisoRete);
-      return;
+      return false;
     }
     if (!es.ok) {
       _pianoUndoScarta(passo);
       await _pianoAvvisaConflitti(es.conflitti, 'Formazione non annullata');
-      return;
+      return false;
     }
     _pianoMemoriaDopo(es.ops, es.righe);
   } else _pianoUndoScarta(passo);
-  const tornate = ops.length;
-  const nuovi = Object.assign({}, d, { stato: 'annullata', annullata: new Date().toISOString() });
+  const tornate = ops.length - altriRimessi;
+  const nuovi = Object.assign({}, d, {
+    stato: 'annullata',
+    annullata: new Date().toISOString(),
+    annullataDa: getOperatore(),
+  });
   await secPatch('moduli', 'id=eq.' + id, { dati: nuovi });
   f.dati = nuovi;
-  logAzione('Formazione annullata', d.allievo + ' · ' + _formPeriodo(f) + ' · celle rimesse ' + tornate);
-  toast('Formazione annullata: ' + tornate + (tornate === 1 ? ' cella rimessa' : ' celle rimesse'));
+  _pianoAllieviIndiceReset();
+  logAzione(
+    'Formazione annullata',
+    d.allievo +
+      ' · ' +
+      _formPeriodo(f) +
+      ' · celle rimesse ' +
+      tornate +
+      (anche ? ' · turni dei colleghi rimessi ' + altriRimessi : ''),
+  );
+  toast(
+    'Formazione annullata: ' +
+      tornate +
+      (tornate === 1 ? ' cella rimessa' : ' celle rimesse') +
+      (anche ? ', ' + altriRimessi + ' turni dei colleghi rimessi' : ''),
+  );
   if (chiusi.length || cambiate.length)
     await mostraAvviso(
       (chiusi.length
         ? 'Giorni chiusi, non toccati (per rimetterli: sblocca il giorno e correggi a mano):\n' +
-          chiusi.map((x) => '\u2022 ' + x).join('\n') +
+          chiusi.map((x) => '• ' + x).join('\n') +
           '\n\n'
         : '') +
         (cambiate.length
-          ? 'Celle cambiate a mano dopo la formazione, lasciate come sono:\n' +
-            cambiate.map((x) => '\u2022 ' + x).join('\n')
+          ? 'Celle cambiate dopo la formazione (a mano, malattia o altro), lasciate come sono:\n' +
+            cambiate.map((x) => '• ' + x).join('\n')
           : ''),
       { titolo: 'Formazione annullata' },
     );
-  renderPiano();
+  if (!opz.modifica) renderPiano();
+  return true;
+}
+// MODIFICA: annulla e riapre la finestra con gli stessi dati (allievo, competenza, formatore,
+// giorni e periodo). Prima per cambiare una formazione bisognava annullarla e rifarla a mano.
+async function formazioneModifica(id) {
+  const f = _formTutte().find((x) => x.id === id);
+  if (!f) return;
+  const d = f.dati || {};
+  const giorni = d.giorni || [];
+  if (!(await formazioneAnnulla(id, { modifica: true }))) return;
+  const oggi = oggiLocale();
+  const primo = (giorni[0] || {}).data || oggi;
+  const dal = primo < oggi ? oggi : primo;
+  await formazioneNuova({
+    allievo: d.allievo,
+    compKey: (d.comp || {}).key,
+    formatore: (giorni[0] || {}).formatore,
+    n: giorni.length || 5,
+    dal: dal,
+    al: _formPiu(dal, 27),
+  });
 }
 // FINE FORMAZIONE: svolta nello storico HR, competenza certificata (livelli inferiori
 // compresi, il livello si aggiorna da solo), punti se gli incentivi sono attivi
@@ -1641,6 +1937,47 @@ async function formazioneSegnaSvolta(id, automatica) {
   if (!f) return false;
   const d = f.dati || {};
   if (d.stato !== 'pianificata') return false;
+  // LE CELLE SONO ANCORA NEL PIANO? (controllo affiancamenti 11/12/2026) Prima, dopo un Annulla
+  // del piano o una malattia, la formazione restava "pianificata" e a fine periodo diventava
+  // svolta con la competenza certificata anche se non era mai avvenuta.
+  let ver = null;
+  try {
+    ver = await _formVerificaCelle(d);
+  } catch (e) {
+    if (automatica) return false; // senza rete non si decide niente da soli
+  }
+  if (ver && automatica) {
+    if (!ver.presenti) {
+      // nessuna cella della formazione nel piano: non e mai avvenuta
+      const nuovi = Object.assign({}, d, {
+        stato: 'annullata',
+        annullata: new Date().toISOString(),
+        annullataDa: 'programma: celle non più nel piano',
+      });
+      await secPatch('moduli', 'id=eq.' + id, { dati: nuovi });
+      f.dati = nuovi;
+      _pianoAllieviIndiceReset();
+      logAzione('Formazione annullata', d.allievo + ' · ' + _formPeriodo(f) + ' · le celle non erano più nel piano');
+      return false;
+    }
+    // qualche giorno mancante (malattia, cambio): decide chi gestisce, niente certificazione da sola
+    if (ver.mancanti.length) return false;
+  }
+  if (ver && !automatica && ver.mancanti.length) {
+    const ok = await chiediConferma(
+      '\u26a0 Nel piano mancano ' +
+        ver.mancanti.length +
+        ' celle della formazione (cambiate o tolte dopo):\n' +
+        ver.mancanti.map((x) => '\u2022 ' + x).join('\n') +
+        '\n\nGiorni completi: ' +
+        ver.giorniOk +
+        ' su ' +
+        (d.giorni || []).length +
+        '. Segnarla comunque come svolta e certificare la competenza?',
+      { titolo: 'Segna svolta', ok: 'Sì, segna svolta', annulla: 'No' },
+    );
+    if (!ok) return false;
+  }
   const puoCert = isAdmin() || (typeof puoModificare === 'function' && puoModificare('gestione_competenze'));
   const puoPunti = isAdmin() || (typeof puoModificare === 'function' && puoModificare('gestione_punti'));
   const formatori = [...new Set((d.giorni || []).map((g) => g.formatore))];
@@ -1649,24 +1986,7 @@ async function formazioneSegnaSvolta(id, automatica) {
   try {
     if (typeof _insertHrEvento === 'function')
       await _insertHrEvento(d.allievo, 'formazione', testo, ((d.giorni || []).slice(-1)[0] || {}).data);
-    let certificata = false;
-    const c = collaboratoriCache.find((x) => x.nome === d.allievo);
-    if (puoCert && c && d.comp && d.comp.key) {
-      const nuove = Object.assign({}, c.competenze || {});
-      nuove[d.comp.key] = true;
-      // un livello implica quelli sotto, come nella matrice della scheda Formazione
-      // competenze del settore della formazione (non quello aperto nell app)
-      const comps = _formCompetenzeSettore(f.reparto_dip || 'slots');
-      const lv = parseInt((comps.find((k) => k.key === d.comp.key) || {}).livello) || 0;
-      comps.forEach((k) => {
-        const l = parseInt(k.livello) || 0;
-        if (l > 0 && l < lv) nuove[k.key] = true;
-      });
-      await secPatch('collaboratori', 'id=eq.' + c.id, { competenze: nuove });
-      c.competenze = nuove;
-      certificata = true;
-      logAzione('Competenza certificata', d.allievo + ' · ' + d.comp.label + ' (formazione ' + periodo + ')');
-    }
+    const certificata = puoCert ? await _formCertificaCompetenza(f, periodo) : false;
     if (puoPunti && typeof incentiviAttivi === 'function' && typeof _insertPuntiEvento === 'function') {
       const cfgP = getPuntiConfig();
       const azF = cfgP.azioni.find((a) => a.key === 'formatore');
@@ -1696,6 +2016,59 @@ async function formazioneSegnaSvolta(id, automatica) {
     console.error(e);
     if (!automatica) toastErrore('Non riuscito: ' + (e.message || e));
     return false;
+  }
+}
+// competenza della formazione certificata nella scheda dell allievo (livelli sotto compresi)
+async function _formCertificaCompetenza(f, periodo) {
+  const d = f.dati || {};
+  const c = collaboratoriCache.find((x) => x.nome === d.allievo);
+  if (!c || !d.comp || !d.comp.key) return false;
+  const nuove = Object.assign({}, c.competenze || {});
+  nuove[d.comp.key] = true;
+  // un livello implica quelli sotto, come nella matrice della scheda Formazione
+  // competenze del settore della formazione (non quello aperto nell app)
+  const comps = _formCompetenzeSettore(f.reparto_dip || 'slots');
+  const lv = parseInt((comps.find((k) => k.key === d.comp.key) || {}).livello) || 0;
+  comps.forEach((k) => {
+    const l = parseInt(k.livello) || 0;
+    if (l > 0 && l < lv) nuove[k.key] = true;
+  });
+  await secPatch('collaboratori', 'id=eq.' + c.id, { competenze: nuove });
+  c.competenze = nuove;
+  logAzione('Competenza certificata', d.allievo + ' · ' + d.comp.label + ' (formazione ' + periodo + ')');
+  return true;
+}
+// CERTIFICA DOPO: formazione svolta senza certificazione (chi l ha chiusa non aveva il permesso
+// delle competenze). Prima da qui non si poteva piu certificare.
+async function formazioneCertifica(id) {
+  const f = (moduliCache || []).find((x) => x.id === id);
+  if (!f) return;
+  const d = f.dati || {};
+  if (!(isAdmin() || (typeof puoModificare === 'function' && puoModificare('gestione_competenze')))) {
+    toastErrore('Serve il permesso di gestire le competenze');
+    return;
+  }
+  if (
+    !(await chiediConferma(
+      'Certificare ' + ((d.comp || {}).label || '') + ' a ' + d.allievo + ' (formazione ' + _formPeriodo(f) + ')?',
+      { titolo: 'Certifica competenza', ok: 'Sì, certifica', annulla: 'No' },
+    ))
+  )
+    return;
+  try {
+    if (!(await _formCertificaCompetenza(f, _formPeriodo(f)))) {
+      toastErrore('Allievo o competenza non trovati');
+      return;
+    }
+    const nuovi = Object.assign({}, d, {
+      svolta: Object.assign({}, d.svolta || {}, { certificata: true, certificataDa: getOperatore() }),
+    });
+    await secPatch('moduli', 'id=eq.' + id, { dati: nuovi });
+    f.dati = nuovi;
+    toast('Competenza certificata');
+    renderPiano();
+  } catch (e) {
+    toastErrore('Non riuscito: ' + (e.message || e));
   }
 }
 // all apertura della scheda: le formazioni finite (ultimo giorno passato) diventano

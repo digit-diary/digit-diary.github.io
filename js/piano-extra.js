@@ -4750,7 +4750,7 @@ async function _pianoAvvisiLenti(forza) {
       : [];
     const ass = {};
     righe.forEach((r) => {
-      if (!_pianoCopreQui(r, rep)) return;
+      if (!_pianoCopreFabbisogno(r, rep)) return;
       const k = String(r.data).substring(0, 10) + '|' + r.codice;
       ass[k] = (ass[k] || 0) + 1;
     });
@@ -5560,7 +5560,7 @@ async function _pianoAnalisiScoperti(ym) {
   const righe = (await secGet('piano?data=gte.' + da + '&data=lte.' + a + '')) || [];
   const ha = {};
   righe.forEach((r) => {
-    if (!_pianoCopreQui(r) || !_pianoTurnoInfo(r.codice)) return;
+    if (!_pianoCopreFabbisogno(r) || !_pianoTurnoInfo(r.codice)) return;
     const k = String(r.data).substring(0, 10) + '|' + String(r.codice).toUpperCase();
     ha[k] = (ha[k] || 0) + 1;
   });

@@ -142,9 +142,50 @@ const orig = {
   },
   cambio_vacanza: { titolo: 'RICHIESTA CAMBIO VACANZA', piede: '{azienda} · formulario cambio vacanza' },
 };
+// il testo STAMPATO con i valori originali (i nomi e ruoli ora sono campi automatici del
+// documento comune "nomi": {reparto_hr}, {redattore}, {direttore}, {ceo})
 Object.keys(orig).forEach((tipo) =>
-  Object.keys(orig[tipo]).forEach((k) => eq(M.modelloOriginali(tipo)[k], orig[tipo][k], 'originale ' + tipo + '.' + k)),
+  Object.keys(orig[tipo]).forEach((k) =>
+    eq(
+      M.modelloSostituisci(M.modelloOriginali(tipo)[k], M.modelloOriginali('nomi')),
+      orig[tipo][k],
+      'originale ' + tipo + '.' + k,
+    ),
+  ),
 );
+// NOMI E RUOLI (11/12/2026): testi di sempre senza modifiche, un nome cambiato vale ovunque
+[
+  ['nd1187', 'emittente', '4 - Human Resources'],
+  ['nd1187', 'redatto', 'O. Sampietro'],
+  ['nd1187', 'approvato', 'Direttore'],
+  ['assenza827', 'emittente', '4 - Human Resources'],
+  ['assenza827', 'redatto', 'O. Sampietro'],
+  ['assenza827', 'approvato', 'AD CEO'],
+].forEach(([tipo, k, atteso]) => {
+  eq(
+    M.modelloTestoDi(M.modelloTesti(tipo), M.modelloValori())(k),
+    atteso,
+    'stampato senza modifiche ' + tipo + '.' + k,
+  );
+  eq(M.modelloOriginale(tipo, k), atteso, 'larghezza di riferimento ' + tipo + '.' + k);
+});
+vm.runInContext(
+  "_modelliCache = [{ tipo: 'nomi', testi: { redattore: 'M. Rossi', direttore: 'Direttrice generale' } }];",
+  ctx,
+);
+eq(M.modelloTestoDi(M.modelloTesti('nd1187'), M.modelloValori())('redatto'), 'M. Rossi', 'nome cambiato: 1187 redatto');
+eq(
+  M.modelloTestoDi(M.modelloTesti('assenza827'), M.modelloValori())('redatto'),
+  'M. Rossi',
+  'nome cambiato: 827 redatto',
+);
+eq(
+  M.modelloTestoDi(M.modelloTesti('nd1187'), M.modelloValori())('approvato'),
+  'Direttrice generale',
+  'ruolo cambiato: 1187 approvato',
+);
+eq(M.modelloTestoDi(M.modelloTesti('assenza827'), M.modelloValori())('approvato'), 'AD CEO', '827 approvato invariato');
+vm.runInContext('_modelliCache = null;', ctx);
 // negli originali solo campi automatici che il documento conosce; chiavi semplici e uniche
 Object.keys(M.MODELLI_DOC).forEach((tipo) => {
   const m = M.MODELLI_DOC[tipo];

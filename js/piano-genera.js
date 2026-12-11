@@ -1768,6 +1768,29 @@ function _pianoViolazioniGruppi(righe, ctx) {
   const lista = { push: (x) => out.push({ nome: x.nome, giorno: x.giorno, msg: x.msg, celle: [] }) };
   const aggiungi = (nome, giorno, msg) =>
     out.push({ nome: nome, giorno: giorno, msg: msg, celle: [ym + '-' + String(giorno).padStart(2, '0')] });
+  // ALLIEVO IN FORMAZIONE MAI DA SOLO (controllo affiancamenti 11/12/2026): nel giorno della
+  // formazione nel gruppo del suo turno deve esserci almeno un altro collega (di solito il
+  // formatore). Prima nessun avviso se il formatore si ammalava o cambiava turno.
+  {
+    const perGr = {};
+    const allievi = [];
+    _pianoRighe.forEach((r) => {
+      if (!String(r.data).startsWith(ym) || !_pianoCopreQui(r)) return;
+      const t = _pianoTurnoInfo(r.codice);
+      if (!t) return;
+      const k = String(t.gruppo || '').toUpperCase() + '|' + String(r.data).substring(0, 10);
+      if (_pianoCellaAllievo(r)) allievi.push({ r: r, k: k, gr: String(t.gruppo || '').toUpperCase() });
+      else perGr[k] = (perGr[k] || 0) + 1;
+    });
+    allievi.forEach((a) => {
+      if (!perGr[a.k])
+        aggiungi(
+          a.r.collaboratore,
+          parseInt(String(a.r.data).substring(8, 10)),
+          'allievo in formazione da solo nel gruppo ' + a.gr + ': manca il formatore',
+        );
+    });
+  }
   // ===== REGOLE DI GRUPPO (come il solver Turnivo) =====
   if (pianoRegoleGruppoCache.length) {
     const perGruppoGiornoFz = {}; // GRUPPO|FZ|g -> [nomi]
@@ -1776,7 +1799,7 @@ function _pianoViolazioniGruppi(righe, ctx) {
     const lavoraFz = {}; // FZ -> Set(nomi) con almeno un turno di questo settore nel mese
     const perGruppoGiornoTot = {}; // GRUPPO|g -> n
     _pianoRighe.forEach((r) => {
-      if (!_pianoCopreQui(r)) return; // copertura: solo i turni di questo settore
+      if (!_pianoCopreFabbisogno(r)) return; // copertura: solo i turni di questo settore, non l allievo
       const t = _pianoTurnoInfo(r.codice);
       if (!t) return;
       const gr = (t.gruppo || '').toUpperCase();
@@ -1876,7 +1899,7 @@ function _pianoViolazioniGruppi(righe, ctx) {
             let conta = 0;
             _pianoRighe.forEach((r) => {
               if (parseInt(r.data.split('-')[2]) !== g) return;
-              if (!_pianoCopreQui(r)) return;
+              if (!_pianoCopreFabbisogno(r)) return;
               const t = _pianoTurnoInfo(r.codice);
               if (!t || (gr !== '*' && (t.gruppo || '').toUpperCase() !== gr)) return;
               if (tipoF && (t.tipo || '').toUpperCase() !== tipoF) return;
@@ -1932,7 +1955,7 @@ function _pianoViolazioniGruppi(righe, ctx) {
             let conta = 0;
             let turniQuelGiorno = 0;
             _pianoRighe.forEach((r) => {
-              if (parseInt(r.data.split('-')[2]) !== g || !_pianoCopreQui(r)) return;
+              if (parseInt(r.data.split('-')[2]) !== g || !_pianoCopreFabbisogno(r)) return;
               const t = _pianoTurnoInfo(r.codice);
               if (!t || (gr !== '*' && (t.gruppo || '').toUpperCase() !== gr)) return;
               if (tipoF && (t.tipo || '').toUpperCase() !== tipoF) return;
@@ -1975,7 +1998,7 @@ function _pianoViolazioniGruppi(righe, ctx) {
             const dstr = ym + '-' + String(g).padStart(2, '0');
             if (dows && !dows.includes((new Date(dstr + 'T12:00:00').getDay() + 6) % 7)) continue;
             const delGiorno = _pianoRighe.filter((r) => {
-              if (parseInt(r.data.split('-')[2]) !== g || !_pianoCopreQui(r)) return false;
+              if (parseInt(r.data.split('-')[2]) !== g || !_pianoCopreFabbisogno(r)) return false;
               const t = _pianoTurnoInfo(r.codice);
               return t && (gr === '*' || (t.gruppo || '').toUpperCase() === gr);
             });
@@ -2020,7 +2043,7 @@ function _pianoViolazioniGruppi(righe, ctx) {
             let conta = 0;
             let turniQuelGiorno = 0;
             _pianoRighe.forEach((r) => {
-              if (parseInt(r.data.split('-')[2]) !== g || !_pianoCopreQui(r)) return;
+              if (parseInt(r.data.split('-')[2]) !== g || !_pianoCopreFabbisogno(r)) return;
               if (!nelGruppo(_pianoTurnoInfo(r.codice))) return;
               turniQuelGiorno++;
               const lv = _pianoLivelloNelSettore(_pianoCollabInfo(r.collaboratore));
@@ -2053,7 +2076,7 @@ function _pianoViolazioniGruppi(righe, ctx) {
   // chiusura non c e nessuno dei coordinatori scelti (il programma ne propone un altro)
   if (typeof _pianoCoordinatoriDa === 'function')
     _pianoCoordinatoriDa(
-      _pianoRighe.filter((r) => String(r.data).startsWith(ym) && _pianoCopreQui(r)),
+      _pianoRighe.filter((r) => String(r.data).startsWith(ym) && _pianoCopreFabbisogno(r)),
       _pianoReparto(),
     ).note.forEach((x) =>
       aggiungi(
@@ -2117,7 +2140,8 @@ function _pianoCalcolaViolazioni() {
     // gruppo non idoneo (settori, competenze, regole di gruppo): come l avviso a mano
     // "non risulta formato". I turni bloccati della persona non contano: a mano si possono
     // scrivere senza avviso (decisione S1/S3)
-    else if (_pianoCopreQui(r) && !_pianoIdoneoAMano(r.collaboratore, t))
+    // l allievo nei giorni della sua formazione impara proprio quel turno: niente avviso
+    else if (_pianoCopreQui(r) && !_pianoCellaAllievo(r) && !_pianoIdoneoAMano(r.collaboratore, t))
       msg = r.codice + ': non risulta formato/idoneo per il gruppo ' + (t.gruppo || '');
     if (msg) metti({ nome: r.collaboratore, giorno: parseInt(dstr.substring(8, 10)), msg: msg, celle: [dstr] });
   });
@@ -2231,7 +2255,9 @@ function _pianoPreferenzeImpedite() {
 // persone toccate. Le ore del mese sotto il minimo non contano (spostare un turno serve
 // proprio a quello). codIdx(k) / rigaIdx(k): codice e riga della persona nel giorno k
 // del mese ym (0, -1... = mese prima, oltre l ultimo = mese dopo, fino a 14 giorni).
-function _pianoChiaviViolazioni(nome, ym, codIdx, rigaIdx, ctxV) {
+// testi (facoltativo): oggetto che si riempie con chiave -> { msg, data } per spiegare a
+// parole la regola (Cerca cambio: perche un collega libero non viene proposto)
+function _pianoChiaviViolazioni(nome, ym, codIdx, rigaIdx, ctxV, testi) {
   const nG = _pianoUltimoGiorno(ym);
   const primo = new Date(ym + '-01T12:00:00');
   const dataIdx = (k) => {
@@ -2252,7 +2278,11 @@ function _pianoChiaviViolazioni(nome, ym, codIdx, rigaIdx, ctxV) {
   return new Set(
     _pianoViolazioniPersona(nome, mese, sett, ctxV || _pianoCtxViolazioni(ym))
       .filter((v) => !/SOTTO il minimo/.test(v.msg))
-      .map((v) => v.giorno + '|' + v.msg.replace(/[0-9]+([.,][0-9]+)?/g, '#')),
+      .map((v) => {
+        const k = v.giorno + '|' + v.msg.replace(/[0-9]+([.,][0-9]+)?/g, '#');
+        if (testi) testi[k] = { msg: v.msg, data: (v.celle && v.celle[0]) || null };
+        return k;
+      }),
   );
 }
 function _pianoViolazioniNuove(prima, dopo) {
@@ -3253,7 +3283,8 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
     const k = r.collaboratore + '|' + parseInt(r.data.split('-')[2]);
     cella[k] = r.codice;
     rigaDi[k] = r;
-    if (!_pianoCopreQui(r)) altroSettore[k] = true; // la sigla e di un altro settore
+    // la sigla e di un altro settore, o e l allievo in formazione (in piu, non copre un posto)
+    if (!_pianoCopreFabbisogno(r)) altroSettore[k] = true;
   });
   const nomiCellaSet = new Set(_pianoRighe.map((r) => r.collaboratore)); // completata con i nomi del settore piu sotto
   const oreMese = {}; // equità: ore gia' nel mese, turni E codici speciali (V, M, CGF...)

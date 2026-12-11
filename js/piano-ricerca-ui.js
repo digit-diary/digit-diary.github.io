@@ -339,6 +339,9 @@ async function _ricercaPrepara(opz) {
       const r = rr[0];
       if (!_pianoCopreQui(r)) return; // giorno passato in un altro settore
       if (_pianoCellaRiservata(r)) return;
+      // celle di una formazione gia nel piano (allievo e formatore): non si spostano, neanche
+      // con la ricerca estesa (prima una formazione nuova poteva togliere il formatore a un altra)
+      if (/^FORMAZIONE /.test(String(r.commento || ''))) return;
       if (!opz.estesa && (!r.generato || r.protetto)) return;
       if (r.codice === 'WD' || turniSettore.has(r.codice) || riempimento(r)) mobile[n + '|' + d] = true;
     });
@@ -358,7 +361,9 @@ async function _ricercaPrepara(opz) {
       const d = dstrDi(g);
       const rr = righeDi[n + '|' + d] || [];
       if (mobile[n + '|' + d]) stato[n][d] = rr.length && !riempimento(rr[0]) ? rr[0].codice : '';
-      else if (rr.length) stato[n][d] = (_pianoCopreQui(rr[0]) ? '' : '#') + rr[0].codice;
+      // allievo in formazione: segno ~ (in piu, non copre il fabbisogno, come nelle proposte)
+      else if (rr.length)
+        stato[n][d] = (!_pianoCopreQui(rr[0]) ? '#' : _pianoCellaAllievo(rr[0]) ? '~' : '') + rr[0].codice;
     }
   });
   // fabbisogno, tolti i posti gia coperti da chi non partecipa (coperture da altri settori)
@@ -372,14 +377,14 @@ async function _ricercaPrepara(opz) {
   const nomiSet = new Set(nomi);
   _pianoRighe.forEach((r) => {
     const d = String(r.data).substring(0, 10);
-    if (nomiSet.has(r.collaboratore) || !fabbisogno[d] || !fabbisogno[d][r.codice] || !_pianoCopreQui(r)) return;
+    if (nomiSet.has(r.collaboratore) || !fabbisogno[d] || !fabbisogno[d][r.codice] || !_pianoCopreFabbisogno(r)) return;
     fabbisogno[d][r.codice] = Math.max(0, fabbisogno[d][r.codice] - 1);
   });
   // solo i buchi nuovi: il fabbisogno non supera quanti posti sono coperti oggi
   if (opz.soloNuoviBuchi) {
     const oggiCoperti = {};
     _pianoRighe.forEach((r) => {
-      if (!_pianoCopreQui(r)) return;
+      if (!_pianoCopreFabbisogno(r)) return;
       const k = String(r.data).substring(0, 10) + '|' + r.codice;
       oggiCoperti[k] = (oggiCoperti[k] || 0) + 1;
     });
@@ -387,7 +392,8 @@ async function _ricercaPrepara(opz) {
       Object.keys(fabbisogno[d]).forEach((c) => {
         // i posti coperti da chi non partecipa sono gia stati tolti sopra
         const esterni = _pianoRighe.filter(
-          (r) => !nomiSet.has(r.collaboratore) && String(r.data).startsWith(d) && r.codice === c && _pianoCopreQui(r),
+          (r) =>
+            !nomiSet.has(r.collaboratore) && String(r.data).startsWith(d) && r.codice === c && _pianoCopreFabbisogno(r),
         ).length;
         fabbisogno[d][c] = Math.min(fabbisogno[d][c], Math.max(0, (oggiCoperti[d + '|' + c] || 0) - esterni));
       }),
@@ -754,7 +760,7 @@ function _ricercaFattoreBlocchi() {
 function _ricercaScoperti(righe, fabbisogno) {
   const cnt = {};
   righe.forEach((r) => {
-    if (!_pianoCopreQui(r)) return;
+    if (!_pianoCopreFabbisogno(r)) return;
     const k = String(r.data).substring(0, 10) + '|' + r.codice;
     cnt[k] = (cnt[k] || 0) + 1;
   });
@@ -770,7 +776,7 @@ function _ricercaScopertiRiservati(righe, fabbisogno, riservati) {
   if (!riservati) return 0;
   const cnt = {};
   righe.forEach((r) => {
-    if (!_pianoCopreQui(r)) return;
+    if (!_pianoCopreFabbisogno(r)) return;
     const k = String(r.data).substring(0, 10) + '|' + r.codice;
     cnt[k] = (cnt[k] || 0) + 1;
   });

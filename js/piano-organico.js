@@ -243,7 +243,7 @@ async function _organicoCaricaDati(anno) {
   const fabbisogni = (fabbRighe || []).map((f) => ({ data: f.data, codice: f.turno_codice, quantita: f.quantita }));
   const coperti = {};
   (copertura || []).forEach((r) => {
-    if (!_pianoCopreQui(r, rep)) return;
+    if (!_pianoCopreFabbisogno(r, rep)) return;
     const k = String(r.data).substring(0, 10) + '|' + r.codice;
     coperti[k] = (coperti[k] || 0) + 1;
   });
