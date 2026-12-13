@@ -303,7 +303,12 @@ function _organicoParametri() {
   return {
     oggi: oggiLocale(),
     oreSett: _pianoOreSett || 41,
-    domenicheLibere: num('domeniche_libere_anno', 12),
+    // tolte le vacanze (SECO, OLL 2 art. 12): 12 x (52 - 5) / 52 = 11
+    domenicheLibere: PianoRegole.quotaDomeniche(
+      num('domeniche_libere_anno', 12),
+      12,
+      PianoRegole.fattoreVacanzeDomeniche(num('vacanze_giorni_base', 35)),
+    ),
     jollyPct: num('jolly_percentuale_piano', 0.8),
     livelloServizio: window._organicoLivello || 0.95,
     codiciImpegni: P.codiciImpegni.concat(['ALTRO_SETTORE']),

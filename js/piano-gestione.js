@@ -10,7 +10,8 @@
 // DOMENICHE LIBERE DELL'ANNO · come il foglio DOMENICHE del piano Excel
 //
 // Ogni collaboratore ha diritto a 12 domeniche libere all'anno (OLL2 art. 24,
-// regola domeniche_libere_anno). Qui si conta, mese per mese, quante ne ha
+// regola domeniche_libere_anno), contate sulle settimane di lavoro: tolte le vacanze
+// (SECO, OLL 2 art. 12) diventano 11 (12 x 47 / 52 = 10,85). Qui si conta, mese per mese, quante ne ha
 // GIA' avute e quante ne restano da dare: quando per mancanza di personale si
 // mette al lavoro qualcuno in una domenica, il conto scende e si vede subito
 // a chi bisogna restituirla nei mesi che rimangono.
@@ -83,7 +84,7 @@ function _renderPianoDomenicheBody() {
   let h =
     '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-bottom:8px">Diritto: ' +
     diritto +
-    ' domeniche libere all anno (regola "Domeniche libere garantite in un anno"), in proporzione ai mesi di contratto: 1 al mese dalla data di inizio (o fino alla fine del rapporto); un mese conta se il contratto ne copre almeno metà (inizio il 16.8: agosto conta, il 20.8 no). Senza data di inizio si contano i mesi con il piano (segno *). Vacanza e malattia non contano né tra le libere né tra le lavorate (stesso criterio di Controlla le regole e di Benessere)' +
+    ' domeniche libere all anno (regola "Domeniche libere garantite in un anno") contate sulle settimane di lavoro: si tolgono le settimane di vacanza (indicazioni SECO all OLL 2, art. 12), con 5 settimane 12 x 47 / 52 = 10,85, cioè <b>11</b>; gli ausiliari, senza settimane di vacanza nel piano, restano a 12. In proporzione ai mesi di contratto, dalla data di inizio (o fino alla fine del rapporto); un mese conta se il contratto ne copre almeno metà (inizio il 16.8: agosto conta, il 20.8 no). Si arrotonda da mezzo in su: inizio il 1.7 = 6 (primo anno: 4 settimane di vacanza), inizio a metà dicembre = 1. Senza data di inizio si contano i mesi con il piano e quelli che restano (segno *). Vacanza e malattia non contano né tra le libere né tra le lavorate (stesso criterio di Controlla le regole e di Benessere)' +
     (chkSab ? '; il sabato deve finire entro le 23, come in Controlla le regole' : '') +
     '. Nei mesi senza piano non si conta nulla. Rosso = le domeniche rimaste nell anno non bastano più per arrivare al diritto: da li in poi vanno restituite per prime.</p>';
   h +=
@@ -197,9 +198,10 @@ function _renderPianoDomenicheBody() {
       (lavorate || '') +
       '</td><td title="' +
       escP(
-        contr.inizioMancante
-          ? 'Data di inizio mancante nella scheda: diritto dell anno sui mesi con il piano'
-          : contr.mesi.length + ' mesi di contratto contati nel ' + anno,
+        (contr.inizioMancante
+          ? 'Data di inizio mancante nella scheda: ' + contr.mesi.length + ' mesi con il piano nel ' + anno
+          : contr.mesi.length + ' mesi di contratto contati nel ' + anno) +
+          (contr.fattore < 1 ? ', tolte ' + Math.round((contr.giorniVacanza || 0) / 7) + ' settimane di vacanza' : ''),
       ) +
       '">' +
       dirittoP +
@@ -238,7 +240,7 @@ function _renderPianoDomenicheBody() {
       '<p style="font-size:var(--fs-sm,.8125rem);color:var(--c-oro,#8b6914);margin-top:6px">* Data di inizio mancante per ' +
       senzaInizio +
       (senzaInizio === 1 ? ' collaboratore' : ' collaboratori') +
-      ': il diritto resta quello dell anno sui mesi con il piano. Si completa nella scheda del collaboratore (Inizio attività).</p>';
+      ': il diritto si conta dai mesi in cui è nel piano invece che dalla data del contratto. Si completa nella scheda del collaboratore (Inizio attività).</p>';
   if (!scritte)
     h = '<p style="color:var(--muted);font-size:var(--fs-md,.875rem)">Nessun mese pianificato per il ' + anno + '.</p>';
   el.innerHTML = h;
@@ -375,8 +377,10 @@ async function caricaBenesserePiano() {
       ' ore fra i turni, massimo ' +
       sog.maxConsecutivi +
       ' giorni di fila, notti di fila, recupero dopo le notti, ' +
-      sog.domenicheAnno +
-      ' domeniche libere all anno) valgono per tutti. I turni del mattino e le malattie non pesano. Passa il mouse su una riga per tutte le voci; le soglie si cambiano in Regole, gruppo Benessere.</p>';
+      (typeof PianoRegole !== 'undefined' && PianoRegole.quotaDomeniche
+        ? PianoRegole.quotaDomeniche(sog.domenicheAnno, 12, PianoRegole.fattoreVacanzeDomeniche(sog.vacBase2))
+        : sog.domenicheAnno) +
+      ' domeniche libere all anno, tolte le vacanze) valgono per tutti. I turni del mattino e le malattie non pesano. Passa il mouse su una riga per tutte le voci; le soglie si cambiano in Regole, gruppo Benessere.</p>';
     h +=
       '<p style="font-size:var(--fs-base,.9375rem);margin:6px 0 8px">' +
       '<b style="color:' +

@@ -978,8 +978,13 @@
   // fine del mese mm (compreso) }
   //   escludi (facoltativo): mesi 'MM' in cui le domeniche non si contano per le preferenze della
   //   persona (domenicheSospese): restano fuori dai mesi di contratto, come i mesi fuori rapporto
-  function domenicheContratto(anno, inizio, fine, dirittoAnno, escludi) {
+  //   giorniVacanza (facoltativo): giorni di vacanza della persona in un anno intero (35 = 5
+  //   settimane). SECO, indicazioni OLL 2 art. 12: le domeniche libere si contano sulle sole
+  //   settimane di lavoro, tolte le vacanze: 12 x (52 - 5) / 52 = 10,85 -> 11 (titolare
+  //   13/12/2026). Si arrotonda da mezzo in su. Senza (0, ausiliari): niente da togliere.
+  function domenicheContratto(anno, inizio, fine, dirittoAnno, escludi, giorniVacanza) {
     const dir = dirittoAnno == null || isNaN(dirittoAnno) ? 12 : Number(dirittoAnno);
+    const fattore = fattoreVacanzeDomeniche(giorniVacanza);
     const ini = inizio ? String(inizio).substring(0, 10) : '';
     const fin = fine ? String(fine).substring(0, 10) : '';
     const p2 = (n) => String(n).padStart(2, '0');
@@ -996,13 +1001,38 @@
       const giorni = parseInt(a.substring(8, 10), 10) - parseInt(da.substring(8, 10), 10) + 1;
       if (giorni * 2 >= n) mesi.push(p2(m));
     }
-    const quota = (k) => Math.floor((dir * k) / 12);
+    const quota = (k) => quotaDomeniche(dir, k, fattore);
     return {
       mesi: mesi,
       diritto: quota(mesi.length),
       inizioMancante: !ini,
+      fattore: fattore,
       attese: (mm) => quota(mesi.filter((x) => x <= mm).length),
     };
+  }
+  // quota delle settimane di lavoro: (52 - settimane di vacanza) / 52 (giorni di vacanza / 7)
+  function fattoreVacanzeDomeniche(giorniVacanza) {
+    const g = parseFloat(giorniVacanza);
+    if (!(g > 0)) return 1;
+    return Math.max(0, 52 - g / 7) / 52;
+  }
+  // domeniche dovute per k mesi di contratto (1 al mese con la regola a 12), tolte le vacanze,
+  // arrotondate da mezzo in su (il piccolo margine evita che 5,5 diventi 5 per un errore di conto)
+  function quotaDomeniche(dirittoAnno, mesi, fattore) {
+    const f = fattore == null ? 1 : fattore;
+    return Math.floor(((dirittoAnno * mesi) / 12) * f + 0.5 + 1e-9);
+  }
+  // giorni di vacanza di un anno INTERO per il conto delle domeniche: ausiliari 0 (indennita in
+  // percentuale, nessuna settimana di vacanza nel piano); con la data di inizio la quota dei
+  // primi due anni finche non sono compiuti entro l anno, poi quella piena; senza data quella piena
+  function giorniVacanzaDomeniche(inizio, anno, base1, base2, jolly) {
+    if (jolly) return 0;
+    const b1 = base1 != null && !isNaN(base1) ? Number(base1) : 28;
+    const b2 = base2 != null && !isNaN(base2) ? Number(base2) : 35;
+    const ini = inizio ? String(inizio).substring(0, 10) : '';
+    if (!ini) return b2;
+    const due = parseInt(ini.substring(0, 4), 10) + 2 + ini.substring(4);
+    return due <= anno + '-12-31' ? b2 : b1;
   }
   // ===== DOMENICHE NON CONTEGGIATE PER LE PREFERENZE (richiesta del titolare 23/10/2026) =====
   // REGOLA GENERALE: una regola si sospende per una persona quando le sue preferenze (scelte dal
@@ -1292,6 +1322,9 @@
     domenicheIndietro,
     domenicheVerdetto,
     domenicheContratto,
+    fattoreVacanzeDomeniche,
+    quotaDomeniche,
+    giorniVacanzaDomeniche,
     domenicheSospese,
     domenicheSospesePossibili,
     domenicheSospeseNota,

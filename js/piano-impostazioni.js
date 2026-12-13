@@ -4061,7 +4061,7 @@ function _pianoAvvisoDomenicheGiorni(c) {
   if (!set.length || !set.includes(0)) return; // nessun limite o domenica esclusa
   const max = parseInt(c.giorni_settimana) || 0;
   if (max && max < set.length) return; // il programma puo scegliere: domeniche libere possibili
-  const min = parseInt(_pianoRegolaVal('domeniche_libere_anno')) || 12;
+  const min = _pianoDomDirittoAnnoPieno(c.nome);
   mostraAvviso(
     c.nome +
       ' lavora solo ' +

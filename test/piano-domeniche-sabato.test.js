@@ -47,6 +47,9 @@ ctx._pianoDomSabatoParam = () => ({ evita: true, copertura: true });
 ctx.PianoRegole = require('../js/piano-regole.js');
 const schede = {}; // nome -> { data_assunzione, data_fine_rapporto }
 ctx._pianoCollabInfo = (n) => schede[n] || null;
+ctx._pianoVacCfg = () => ({ base1: 28, base2: 35 });
+ctx._pianoOggiStr = () => '2026-12-13';
+ctx._pianoMeseSel = '2026-12';
 const sospesiDi = {}; // nome -> mesi 'MM' con le domeniche non conteggiate (preferenze)
 ctx._pianoDomMesiSospesi = (n) => sospesiDi[n] || [];
 vm.createContext(ctx);
@@ -56,6 +59,8 @@ vm.runInContext(
     '_pianoDomContratto',
     '_pianoDomAttese',
     '_pianoDomDirittoDi',
+    '_pianoDomGiorniVacanza',
+    '_pianoDomDirittoAnnoPieno',
     '_pianoViolDiLegge',
     '_pianoPesoBuco',
   ]) +
@@ -113,15 +118,16 @@ const cB = ctx._pianoDomAttese('B', '2026-11', datiB);
 ok(cB.diritto === 5 && cB.fineMese === 4 && cB.mesiContratto === 5, 'B: diritto 5, attese a fine novembre 4');
 ok(cB.arretrato === 1, 'B: fino a ottobre 3 attese, 2 avute: arretrato 1 (' + cB.arretrato + ')');
 ok(cB.restanti === 4, 'B: restano le domeniche di dicembre');
-// senza data di inizio: il conto di prima (proporzione sulle domeniche dei mesi con piano)
+// senza data di inizio (13/12/2026): mesi con il piano e quelli che restano, tolte 5 settimane
+// di vacanza: 12 mesi x 47 / 52 = 10,85 -> 11; a fine novembre 11 mesi = 9,94 -> 10
 const cA = ctx._pianoDomAttese('A', '2026-11', dati);
-ok(cA.inizioMancante && cA.diritto === 12 && cA.fineMese === Math.floor((12 * 48) / 52), 'A senza data: come prima');
+ok(cA.inizioMancante && cA.diritto === 11 && cA.fineMese === 10, 'A senza data: 11 nell anno (' + cA.diritto + ')');
 // fine del rapporto il 15.11 senza inizio: novembre non conta
 schede.C = { data_fine_rapporto: '2026-11-14' };
 const datiC = { perNome: { C: { libere: 10, mesi: dati.perNome.A.mesi } }, domMese: dati.domMese, domAnno: 52 };
 const cC = ctx._pianoDomAttese('C', '2026-11', datiC);
 ok(
-  cC.fineMese === Math.floor((12 * 43) / 52) && cC.restanti === 0,
+  cC.fineMese === 9 && cC.diritto === 9 && cC.restanti === 0,
   'C: fine 14.11 (14 giorni su 30), novembre e dicembre fuori',
 );
 // un mese passato senza piano (es. lungo congedo) non conta anche con la data
@@ -132,7 +138,31 @@ const datiD = {
   domAnno: 52,
 };
 const cD = ctx._pianoDomAttese('D', '2026-11', datiD);
-ok(cD.diritto === 10 && cD.fineMese === 9, 'D: aprile e maggio senza piano restano fuori (diritto 10)');
+ok(cD.diritto === 9 && cD.fineMese === 8, 'D: aprile e maggio senza piano restano fuori (10 mesi x 47/52 = 9)');
+
+console.log('== domeniche tolte le vacanze (SECO, OLL 2 art. 12, titolare 13/12/2026) ==');
+const dv = (ini, gVac) => PR.domenicheContratto(2026, ini, null, 12, [], gVac).diritto;
+ok(dv('2020-01-01', 35) === 11, 'anno intero, 5 settimane: 12 x 47 / 52 = 10,85 -> 11');
+ok(dv('2025-06-01', 28) === 11, 'anno intero, 4 settimane: 11,08 -> 11');
+ok(dv('2026-07-01', 28) === 6, 'inizio 1.7 (primo anno, 4 settimane): 6 x 48 / 52 = 5,54 -> 6');
+ok(dv('2026-08-01', 28) === 5 && dv('2026-08-20', 28) === 4, 'inizio 1.8: 4,6 -> 5; inizio 20.8: 3,7 -> 4');
+ok(dv('2026-12-13', 28) === 1, 'inizio 13.12 (19 giorni su 31): 1, non 12');
+ok(dv('2026-12-20', 28) === 0, 'inizio 20.12 (12 giorni su 31): 0');
+ok(dv('2020-01-01', 0) === 12, 'ausiliario (nessuna vacanza nel piano): 12');
+ok(PR.giorniVacanzaDomeniche('2020-01-01', 2026, 28, 35, false) === 35, 'oltre 2 anni: 35 giorni');
+ok(PR.giorniVacanzaDomeniche('2026-03-01', 2026, 28, 35, false) === 28, 'primo anno: 28 giorni');
+ok(PR.giorniVacanzaDomeniche('', 2026, 28, 35, false) === 35, 'senza data: 35 giorni');
+ok(PR.giorniVacanzaDomeniche('2020-01-01', 2026, 28, 35, true) === 0, 'ausiliario: 0');
+schede.E = { data_assunzione: '2020-01-01' };
+schede.J = { data_assunzione: '2020-01-01', is_jolly: true };
+ok(
+  ctx._pianoDomDirittoAnnoPieno('E', 2026) === 11 && ctx._pianoDomDirittoAnnoPieno('J', 2026) === 12,
+  'testi: fisso 11, ausiliario 12',
+);
+// nuovo assunto senza data che compare nel piano solo a dicembre: 1 domenica, non 12
+const datiN = { perNome: { N: { libere: 0, mesi: ['12'] } }, domMese: dati.domMese, domAnno: 52 };
+const cN = ctx._pianoDomAttese('N', '2026-12', datiN);
+ok(cN.diritto === 1 && cN.inizioMancante, 'senza data, nel piano solo a dicembre: 1 (' + cN.diritto + ')');
 
 console.log('== tipi per Migliora ==');
 ok(ctx._ricercaTipoViolazione(t) === 'sabato_tardi', 'avviso del sabato: tipo sabato_tardi');

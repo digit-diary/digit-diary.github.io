@@ -131,6 +131,8 @@
       domSosp: 0, // domeniche non conteggiate per le preferenze (domenica: 'sospesa')
       domSospMesi: [],
       domSospNota: '',
+      mesiPiano: [],
+      oggi: o.oggi || '',
       vac: 0,
       mal: 0,
     };
@@ -142,7 +144,12 @@
       serie = lav ? serie + 1 : 0;
       fila = lav && d.notte ? fila + 1 : 0;
       if (!dentro(d)) continue;
-      if (d.stato !== 'ignoto') m.giorni++;
+      if (d.stato !== 'ignoto') {
+        m.giorni++;
+        // mesi in cui la persona ha il piano (diritto alle domeniche come la tabella Domeniche)
+        const mmP = d.data.substring(5, 7);
+        if (m.mesiPiano.indexOf(mmP) < 0) m.mesiPiano.push(mmP);
+      }
       const p = g[i - 1];
       const s = g[i + 1];
       if (lav) {
@@ -453,28 +460,55 @@
     const notaSosp = ma.domSosp ? ma.domSospNota || 'Domeniche non conteggiate (preferenze)' : '';
     if (!domConosciute && notaSosp) voce('domeniche', 'Domeniche libere', 'nota', notaSosp, true);
     if (domConosciute > 0) {
-      let attese = Math.floor((so.domenicheAnno * domConosciute) / 52);
-      // CON LA DATA DI INIZIO (titolare 21/10/2026): 1 domenica per mese di contratto, come
-      // Controlla le regole e la tabella Domeniche (PianoRegole.domenicheContratto)
+      // tolte le settimane di vacanza (SECO, OLL 2 art. 12: 12 x 47 / 52 = 11), come la tabella
+      // Domeniche e Controlla le regole (PianoRegole.giorniVacanzaDomeniche)
+      const PRv = root.PianoRegole;
+      const annoB = parseInt(String(ma.a || '').substring(0, 4)) || new Date().getFullYear();
+      const gVac =
+        PRv && PRv.giorniVacanzaDomeniche
+          ? PRv.giorniVacanzaDomeniche(p.inizio, annoB, so.vacBase1, so.vacBase2, p.jolly)
+          : 0;
+      const fVac = PRv && PRv.fattoreVacanzeDomeniche ? PRv.fattoreVacanzeDomeniche(gVac) : 1;
+      const quotaB = (n) =>
+        PRv && PRv.quotaDomeniche
+          ? PRv.quotaDomeniche(so.domenicheAnno, (12 * n) / 52, fVac)
+          : Math.floor((so.domenicheAnno * n) / 52);
+      let attese = quotaB(domConosciute);
+      // MESI DI CONTRATTO (titolare 21/10/2026 e 13/12/2026): 1 domenica per mese di contratto
+      // dalla data di inizio, tolte le vacanze, come Controlla le regole e la tabella Domeniche
+      // (_pianoDomContratto): i mesi passati senza piano non contano; senza data di inizio si
+      // contano i mesi con il piano e quelli da questo mese in poi
       const PR = root.PianoRegole;
-      const ctr =
-        p.inizio && PR && PR.domenicheContratto && ma.a
-          ? PR.domenicheContratto(
-              parseInt(ma.a.substring(0, 4)),
-              p.inizio,
-              p.fine,
-              so.domenicheAnno,
-              ma.domSospMesi || [],
-            )
-          : null;
+      let ctr = null;
+      if (PR && PR.domenicheContratto && ma.a) {
+        const annoC = ma.a.substring(0, 4);
+        const base = PR.domenicheContratto(
+          parseInt(annoC),
+          p.inizio || '',
+          p.fine,
+          so.domenicheAnno,
+          ma.domSospMesi || [],
+          gVac,
+        );
+        const og = ma.oggi || '';
+        const daMese = !og ? '00' : og.substring(0, 4) === annoC ? og.substring(5, 7) : og < annoC ? '00' : '13';
+        const conPiano = new Set(ma.mesiPiano || []);
+        // i mesi dopo il periodo guardato non sono misurati qui: contano (come quelli futuri)
+        const dopoPeriodo = ma.a.substring(5, 7);
+        const mesiC = base.mesi.filter((mm) => conPiano.has(mm) || mm >= daMese || mm > dopoPeriodo);
+        const q = (k) => PR.quotaDomeniche(so.domenicheAnno, k, base.fattore);
+        ctr = {
+          diritto: q(mesiC.length),
+          attese: (mm) => q(mesiC.filter((x) => x <= mm).length),
+          inizioMancante: !p.inizio,
+        };
+      }
       if (ctr) attese = ctr.attese(ma.a.substring(5, 7));
       const manca = attese - ma.domLib;
       // diritto dell anno in proporzione alle domeniche in cui la persona c e (chi entra a meta
       // anno ne ha meno): bastano le domeniche che restano fino a dicembre?
       const restanti = domenicheRestanti(ma.a, ma.fine) + (ma.domFuture || 0);
-      const dirittoAnno = ctr
-        ? ctr.diritto
-        : Math.floor((so.domenicheAnno * Math.min(52, domConosciute + restanti)) / 52);
+      const dirittoAnno = ctr ? ctr.diritto : quotaB(Math.min(52, domConosciute + restanti));
       // quante delle domeniche che restano fino a dicembre devono essere libere per arrivare al
       // minimo? Fino a meta: si recupera senza sforzo (nota). Oltre meta: da tenere d occhio.
       // Piu di quelle che restano: il minimo dell anno non si raggiunge piu (critico).
@@ -484,7 +518,7 @@
         (ma.domLib === 1 ? ' domenica libera' : ' domeniche libere') +
         ' da gennaio (attese ' +
         attese +
-        (ctr ? '' : ', data di inizio mancante') +
+        (ctr && !ctr.inizioMancante ? '' : ', data di inizio mancante') +
         (ma.domTardi ? ', ' + ma.domTardi + ' non valide per il sabato oltre le 23' : '') +
         ')';
       let liv = 'ok';
@@ -685,6 +719,9 @@
       minRiposo: v('min_riposo_ore', P.minRiposo, 1),
       maxConsecutivi: v('max_consecutivi', P.maxConsecutivi, 1),
       domenicheAnno: v('domeniche_libere_anno', P.domenicheAnno, 0),
+      // giorni di vacanza di un anno intero, per togliere le vacanze dalle domeniche dovute
+      vacBase1: v('vacanze_giorni_primi2anni', 28, 0),
+      vacBase2: v('vacanze_giorni_base', 35, 0),
       notteInizio: v('notte_inizio', P.notteInizio, 0),
       notteFine: v('notte_fine', P.notteFine, 0),
       notteOreMin: P.notteOreMin,

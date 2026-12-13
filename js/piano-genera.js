@@ -912,9 +912,29 @@ function _pianoDomMesiSospesi(nome, anno) {
 }
 // diritto dell anno per le tabelle (Domeniche, Avvisi, avviso della cella): senza data di inizio
 // il valore della regola, salvo i mesi non conteggiati (allora in proporzione ai mesi che restano)
+// (13/12/2026: anche senza data di inizio si contano i mesi con il piano e quelli da oggi in poi,
+// e si tolgono le settimane di vacanza: chi c e da agosto non deve avere 12 domeniche)
 function _pianoDomDirittoDi(contr) {
-  const regola = parseInt(_pianoRegolaVal('domeniche_libere_anno')) || 12;
-  return contr.inizioMancante && !(contr.sospesi || []).length ? regola : contr.diritto;
+  return contr.diritto;
+}
+// giorni di vacanza di un anno intero della persona per il conto delle domeniche
+// (PianoRegole.giorniVacanzaDomeniche: 35 = 5 settimane, 12 x 47 / 52 = 11)
+function _pianoDomGiorniVacanza(nome, anno) {
+  const info = (nome && _pianoCollabInfo(nome)) || {};
+  const cfg = typeof _pianoVacCfg === 'function' ? _pianoVacCfg() : {};
+  return PianoRegole.giorniVacanzaDomeniche(
+    info.data_assunzione,
+    parseInt(anno),
+    cfg.base1,
+    cfg.base2,
+    !!(info.is_jolly || info.impiego === 'jolly'),
+  );
+}
+// diritto di un anno intero (per i testi: «almeno 11 all anno»)
+function _pianoDomDirittoAnnoPieno(nome, anno) {
+  const dir = parseInt(_pianoRegolaVal('domeniche_libere_anno')) || 12;
+  const a = anno || parseInt(String(_pianoMeseSel || _pianoOggiStr()).substring(0, 4));
+  return PianoRegole.quotaDomeniche(dir, 12, PianoRegole.fattoreVacanzeDomeniche(_pianoDomGiorniVacanza(nome, a)));
 }
 // la nota grigia dei mesi non conteggiati (o '' se si contano tutti)
 function _pianoDomNotaSospesi(nome, contr) {
@@ -1168,14 +1188,17 @@ function _pianoDomContratto(nome, anno, mesiPiano, daMese) {
   const dir = parseInt(_pianoRegolaVal('domeniche_libere_anno')) || 12;
   // i mesi in cui le preferenze non permettono una domenica valida non contano (_pianoDomSospesaMese)
   const sospesi = _pianoDomMesiSospesi(nome, parseInt(anno));
+  const gVac = _pianoDomGiorniVacanza(nome, anno);
   const c = Object.assign(
-    PianoRegole.domenicheContratto(parseInt(anno), info.data_assunzione, info.data_fine_rapporto, dir, sospesi),
-    { sospesi: sospesi, anno: parseInt(anno) },
+    PianoRegole.domenicheContratto(parseInt(anno), info.data_assunzione, info.data_fine_rapporto, dir, sospesi, gVac),
+    { sospesi: sospesi, anno: parseInt(anno), giorniVacanza: gVac },
   );
-  if (c.inizioMancante || !mesiPiano) return c;
+  if (!mesiPiano) return c;
+  // senza data di inizio come con la data: i mesi passati senza piano non contano (chi compare
+  // nel piano ad agosto ha le domeniche da agosto, non 12)
   const conPiano = new Set(mesiPiano);
   const mesi = c.mesi.filter((mm) => conPiano.has(mm) || mm >= (daMese || '00'));
-  const quota = (k) => Math.floor((dir * k) / 12);
+  const quota = (k) => PianoRegole.quotaDomeniche(dir, k, c.fattore);
   return Object.assign({}, c, {
     mesi: mesi,
     diritto: quota(mesi.length),
@@ -1187,42 +1210,18 @@ function _pianoDomContratto(nome, anno, mesiPiano, daMese) {
 // dei mesi in cui la persona ha un piano (meno i mesi dopo la fine del rapporto).
 function _pianoDomAttese(nome, ym, dati) {
   if (!dati) return null;
-  const dirittoRegola = parseInt(_pianoRegolaVal('domeniche_libere_anno')) || 12;
   const p = dati.perNome[nome] || { libere: 0, mesi: [] };
   const mese = ym.substring(5, 7);
   const contr = _pianoDomContratto(nome, ym.substring(0, 4), p.mesi, mese);
-  const inContratto = new Set(contr.mesi);
-  let diritto;
-  let fineMese;
-  let quotaPrima;
+  // con o senza data di inizio: mesi di contratto (o con il piano), tolte le vacanze
+  const diritto = contr.diritto;
+  const fineMese = contr.attese(mese);
+  const prec = String(parseInt(mese, 10) - 1).padStart(2, '0');
+  const quotaPrima = contr.attese(prec);
   let restanti = 0;
-  if (!contr.inizioMancante) {
-    diritto = contr.diritto;
-    fineMese = contr.attese(mese);
-    const prec = String(parseInt(mese, 10) - 1).padStart(2, '0');
-    quotaPrima = contr.attese(prec);
-    contr.mesi.forEach((mm) => {
-      if (mm > mese) restanti += dati.domMese[mm] || 0;
-    });
-  } else {
-    diritto = _pianoDomDirittoDi(contr);
-    const mesi = new Set(p.mesi);
-    mesi.add(mese);
-    let dom = 0;
-    let domPrima = 0;
-    mesi.forEach((mm) => {
-      if (!inContratto.has(mm)) return; // dopo la fine del rapporto
-      if (mm <= mese) dom += dati.domMese[mm] || 0;
-      if (mm < mese) domPrima += dati.domMese[mm] || 0;
-    });
-    const quota = (n) => Math.floor((dirittoRegola * n) / (dati.domAnno || 52));
-    fineMese = quota(dom);
-    quotaPrima = quota(domPrima);
-    // domeniche dell anno nei mesi dopo questo: bastano ancora per arrivare al diritto?
-    Object.keys(dati.domMese || {}).forEach((mm) => {
-      if (mm > mese && inContratto.has(mm)) restanti += dati.domMese[mm] || 0;
-    });
-  }
+  contr.mesi.forEach((mm) => {
+    if (mm > mese) restanti += dati.domMese[mm] || 0;
+  });
   // RECUPERO SPALMATO (decisione del titolare 11/10/2026): chi e indietro con le domeniche
   // libere non le recupera tutte nel mese generato (ai Tavoli a novembre 34 persone su 53
   // ne avrebbero dovute avere da 2 a 7 su 5, con 89 posti scoperti), ma in parti uguali nei
@@ -1240,7 +1239,8 @@ function _pianoDomAttese(nome, ym, dati) {
     arretrato: arretrato,
     fineMese: fineMese,
     restanti: restanti,
-    mesiContratto: contr.inizioMancante ? null : contr.mesi.length,
+    mesiContratto: contr.mesi.length,
+    settimaneVacanza: contr.fattore < 1 ? Math.round((contr.giorniVacanza || 0) / 7) : 0,
     inizioMancante: contr.inizioMancante,
     sospesi: contr.sospesi || [],
   };
@@ -1502,7 +1502,7 @@ function _pianoViolazioniPersona(nome, righeMese, righeSett, ctx) {
     if (String(r.codice).toUpperCase() === 'WD')
       aggiungi(parseInt(r.data.split('-')[2]), 'WD senza turno: giorno di lavoro obbligatorio (vacanze) da assegnare');
   });
-  // DOMENICHE LIBERE (OLL2 art. 24: minimo 12 all'anno · regola aziendale:
+  // DOMENICHE LIBERE (OLL2 art. 24: minimo 12 all'anno, 11 tolte le vacanze (SECO, OLL 2 art. 12) · regola aziendale:
   // la domenica conta solo se il sabato si finisce entro le 23)
   if (ctx.domeniche && righeMese.length) {
     const info = _pianoCollabInfo(nome);
@@ -1572,15 +1572,22 @@ function _pianoViolazioniPersona(nome, righeMese, righeSett, ctx) {
               conto.diritto +
               ' all anno' +
               (conto.inizioMancante
-                ? ', data di inizio mancante: conto sui mesi con il piano'
+                ? ', data di inizio mancante: ' + conto.mesiContratto + ' mesi con il piano'
                 : ', ' + conto.mesiContratto + ' mesi di contratto') +
+              (conto.settimaneVacanza ? ', tolte ' + conto.settimaneVacanza + ' settimane di vacanza' : '') +
               (conto.arretrato ? ', arretrato ' + conto.arretrato + ' da recuperare entro dicembre' : '') +
               '): da recuperare',
           );
         }
       } else {
         nonValide.forEach((g) => aggiungi(g, 'domenica non conteggiabile come libera: il sabato finisce oltre le 23'));
-        if (ultimaDom && ver.legge) aggiungi(ultimaDom, "nessuna domenica libera valida nel mese (minimo 12 all'anno)");
+        if (ultimaDom && ver.legge)
+          aggiungi(
+            ultimaDom,
+            'nessuna domenica libera valida nel mese (minimo ' +
+              _pianoDomDirittoAnnoPieno(nome, ym.substring(0, 4)) +
+              " all'anno)",
+          );
       }
     }
   }

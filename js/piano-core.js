@@ -3841,7 +3841,7 @@ async function _renderPianoCore() {
                   );
             if (_pianoDomenicaValida(codice, rs && rs.codice, sab, rs, !!malattie[nome + '|' + sab])) {
               cls += ' piano-dom-valida';
-              titolo += (titolo ? ' · ' : '') + 'Domenica libera valida: conta per le 12 domeniche dell anno';
+              titolo += (titolo ? ' · ' : '') + 'Domenica libera valida: conta per le domeniche libere dell anno';
             }
           }
           // dopo la fine del rapporto: cella grigia con la spiegazione
