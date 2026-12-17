@@ -1082,13 +1082,16 @@ function _pianoCopreQui(r, repAperto) {
 // dalla nota FORMAZIONE ancora sulla cella (cambiata a mano dopo, torna a contare).
 let _pianoAllieviIdx = null;
 let _pianoAllieviIdxN = -1;
+// (controllo 17/12/2026) anche l elenco stesso: ricaricato dal server (altro PC) con lo stesso
+// numero di moduli, l indice restava quello di prima
+let _pianoAllieviIdxArr = null;
 const _pianoAllieviExtra = new Set(); // proposte di formazione non ancora applicate (misure)
 function _pianoAllieviIndiceReset() {
   _pianoAllieviIdx = null;
 }
 function _pianoAllieviIndice() {
   const mc = typeof moduliCache !== 'undefined' && Array.isArray(moduliCache) ? moduliCache : [];
-  if (_pianoAllieviIdx && _pianoAllieviIdxN === mc.length) return _pianoAllieviIdx;
+  if (_pianoAllieviIdx && _pianoAllieviIdxN === mc.length && _pianoAllieviIdxArr === mc) return _pianoAllieviIdx;
   const idx = new Set();
   mc.forEach((m) => {
     if (m.tipo !== 'formazione_piano' || m.eliminato) return;
@@ -1098,6 +1101,7 @@ function _pianoAllieviIndice() {
   });
   _pianoAllieviIdx = idx;
   _pianoAllieviIdxN = mc.length;
+  _pianoAllieviIdxArr = mc;
   return idx;
 }
 function _pianoCellaAllievo(r) {

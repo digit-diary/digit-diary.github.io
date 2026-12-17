@@ -724,10 +724,25 @@ function maisonBuoniDelMeseCliente(b, mese, tipo) {
 // il contatore aggiornato dal server (un altro PC puo avere appena dato un buono)
 async function _maisonRileggiContatore(b) {
   try {
-    const righe = await secGet('maison_budget?nome=eq.' + encodeURIComponent(b.nome));
+    const righe = await secGet('maison_budget?select=id,buoni_mese&id=eq.' + encodeURIComponent(b.id));
     if (righe && righe[0]) b.buoni_mese = righe[0].buoni_mese || {};
   } catch (e) {
     console.warn('Contatore buoni non riletto:', e);
+  }
+}
+// tutti i contatori del settore (controllo 17/12/2026): dopo un eliminazione, un unione di schede
+// o i nomi tolti il server li ha cambiati; gli avvisi del budget leggevano quelli di prima
+async function _maisonRileggiContatori() {
+  try {
+    const righe = await secGet(
+      'maison_budget?select=id,buoni_mese&reparto_dip=eq.' + encodeURIComponent(currentReparto || 'slots'),
+    );
+    const perId = new Map((righe || []).map((r) => [r.id, r.buoni_mese || {}]));
+    maisonBudgetCache.forEach((b) => {
+      if (perId.has(b.id)) b.buoni_mese = perId.get(b.id);
+    });
+  } catch (e) {
+    console.warn('Contatori buoni non riletti:', e);
   }
 }
 // Prima di salvare: voci = [{ nome, tipo, qty, data, prima: { tipo, qty, data } }] (prima = la

@@ -1022,11 +1022,12 @@
     const f = fattore == null ? 1 : fattore;
     return Math.floor(((dirittoAnno * mesi) / 12) * f + 0.5 + 1e-9);
   }
-  // giorni di vacanza di un anno INTERO per il conto delle domeniche: ausiliari 0 (indennita in
-  // percentuale, nessuna settimana di vacanza nel piano); con la data di inizio la quota dei
-  // primi due anni finche non sono compiuti entro l anno, poi quella piena; senza data quella piena
+  // giorni di vacanza di un anno INTERO per il conto delle domeniche: ausiliari 28 (4 settimane,
+  // il minimo di legge, pagate in percentuale: titolare 17/12/2026 «anche per loro 11»); con la
+  // data di inizio la quota dei primi due anni finche non sono compiuti entro l anno, poi quella
+  // piena; senza data quella piena
   function giorniVacanzaDomeniche(inizio, anno, base1, base2, jolly) {
-    if (jolly) return 0;
+    if (jolly) return 28;
     const b1 = base1 != null && !isNaN(base1) ? Number(base1) : 28;
     const b2 = base2 != null && !isNaN(base2) ? Number(base2) : 35;
     const ini = inizio ? String(inizio).substring(0, 10) : '';

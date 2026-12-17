@@ -429,7 +429,9 @@ async function apriCercaCambioLibero() {
   // riposo 11 ore con l orario base e giorni di fila: un cambio poteva creare un
   // riposo singolo dopo 4 giorni o superare le ore della settimana.
   const ctxPer = {};
-  const testiViol = {}; // chiave -> { msg, data }: la regola a parole
+  // mese -> chiave -> { msg, data }: la regola a parole (controllo 17/12/2026: per mese, la stessa
+  // chiave in due mesi accanto dava il testo e la data dell altro mese)
+  const testiViol = {};
   const chiaviAttorno = (nomeP, mappa, dstr) => {
     const out = new Set();
     const d0 = new Date(dstr + 'T12:00:00');
@@ -452,7 +454,7 @@ async function apriCercaCambioLibero() {
         (k) => mappa[dIdx(k)],
         (k) => rigaPer[nomeP + '|' + dIdx(k)],
         ctxPer[ymD] || (ctxPer[ymD] = _pianoCtxViolazioni(ymD)),
-        testiViol,
+        testiViol[ymD] || (testiViol[ymD] = {}),
       ).forEach((k) => out.add(ymD + '|' + k));
     });
     return out;
@@ -463,7 +465,7 @@ async function apriCercaCambioLibero() {
     const nuove = _pianoViolazioniNuove(chiaviAttorno(nome, mappa, dstr), chiaviAttorno(nome, m2, dstr));
     if (!nuove.length) return null;
     // la regola a parole, con il giorno se non e quello del cambio
-    const t = testiViol[nuove[0].split('|').slice(1).join('|')];
+    const t = (testiViol[nuove[0].split('|')[0]] || {})[nuove[0].split('|').slice(1).join('|')];
     const testo = t ? t.msg : nuove[0].split('|').slice(2).join('|');
     return t && t.data && t.data !== dstr ? testo + ' (il ' + t.data.split('-').reverse().join('.') + ')' : testo;
   };

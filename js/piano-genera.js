@@ -976,7 +976,11 @@ async function _pianoDomenicheValideAnno(nome, anno) {
         (anno - 1) +
         '-12-31&data=lte.' +
         anno +
-        '-12-31&select=data,codice,ora_inizio,ora_fine&limit=500',
+        // solo il settore del Piano aperto (controllo 17/12/2026): chi lavora anche in un altro
+        // settore ha le celle di quello in mezzo, come la tabella Domeniche che legge questo
+        '-12-31&reparto_dip=eq.' +
+        encodeURIComponent(_pianoReparto()) +
+        '&select=data,codice,ora_inizio,ora_fine&limit=500',
     )) || [];
   const per = {};
   righe.forEach((r) => (per[String(r.data).substring(0, 10)] = r));

@@ -390,6 +390,8 @@ async function confermaRiallinea(idx) {
       st.errori++;
     }
   }
+  // il server ha spostato i buoni del mese sulla scheda del nome giusto
+  await _maisonRileggiContatori();
   c._done = true;
   st.confermati++;
   if (row) {
@@ -607,6 +609,24 @@ function _renderUnisciUI() {
   mc.innerHTML = html;
   document.getElementById('pwd-modal').classList.remove('hidden');
 }
+// somma i buoni del mese rimasti nella scheda «via» (righe senza nome) a quelli della scheda
+// «resta», per mese e tipo
+async function _maisonUnisciContatori(resta, via) {
+  const leggi = async (id) => {
+    const r = await secGet('maison_budget?select=id,buoni_mese&id=eq.' + encodeURIComponent(id));
+    return (r && r[0] && r[0].buoni_mese) || {};
+  };
+  const daVia = await leggi(via.id);
+  if (!Object.keys(daVia).length) return;
+  const somma = JSON.parse(JSON.stringify(await leggi(resta.id)));
+  Object.keys(daVia).forEach((mese) => {
+    const tipi = daVia[mese] || {};
+    somma[mese] = somma[mese] || {};
+    Object.keys(tipi).forEach((t) => (somma[mese][t] = (parseInt(somma[mese][t]) || 0) + (parseInt(tipi[t]) || 0)));
+  });
+  await secPatch('maison_budget', 'id=eq.' + resta.id, { buoni_mese: somma });
+  resta.buoni_mese = somma;
+}
 async function confermaUnisci(idx) {
   const st = window._unisciState;
   const c = st.coppie[idx];
@@ -654,7 +674,11 @@ async function confermaUnisci(idx) {
         st.errori++;
       }
     }
-    // 4) Elimina il record REMOVE
+    // 4) Buoni del mese (controllo 17/12/2026): il server ha gia spostato quelli delle righe
+    // con il nome; quelli delle righe gia senza nome restano solo nella scheda che si toglie e
+    // si sommano qui, altrimenti il cliente potrebbe ricevere un buono oltre il suo massimo
+    await _maisonUnisciContatori(c.keep, c.remove);
+    // 5) Elimina il record REMOVE
     await secDel('maison_budget', 'id=eq.' + c.remove.id);
     maisonBudgetCache = maisonBudgetCache.filter((b) => b.id !== c.remove.id);
     c._done = true;
@@ -2623,9 +2647,15 @@ function _invQtaSegno(r) {
   if (r._auto && r._conta === 0) return '(' + r.quantita + ')';
   return '-' + r.quantita;
 }
+// quanti buoni da la riga: il numero davanti al codice del SUO tipo nella nota («2BU»), come il
+// server (_maison_qta_buono; controllo 17/12/2026: prima il primo codice qualsiasi della nota,
+// con «1BL 3BU» su una riga BU il programma contava 1 e il server 3); almeno 1
 function _contaBuoniFromNote(r) {
-  const m = (r.note || '').match(buonoRegexQta());
-  return m ? parseInt(m[1]) : 1;
+  const tipo = String((r && r.tipo_buono) || '');
+  const m = tipo
+    ? (r.note || '').match(new RegExp('(\\d+)\\s*' + tipo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'))
+    : (r.note || '').match(buonoRegexQta());
+  return Math.max(1, m ? parseInt(m[1]) || 1 : 1);
 }
 function calcolaGiacenzeSigarette() {
   const inv = getInventarioReparto().filter((r) => r.categoria === 'sigaretta');

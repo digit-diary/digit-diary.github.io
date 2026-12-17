@@ -41,7 +41,8 @@ async function checkPwd() {
       document.getElementById('login-overlay').classList.add('hidden');
       document.getElementById('operatore-display').textContent = 'Operatore: ' + nome;
       var loginSettore = document.getElementById('login-settore');
-      currentReparto = settoreDopoAccesso(nome, loginSettore ? loginSettore.value : '') || currentReparto;
+      const _settoreScelto = loginSettore ? loginSettore.value : '';
+      currentReparto = settoreDopoAccesso(nome, _settoreScelto) || currentReparto;
       _ricordaSettore(true);
       applicaTemaOperatore();
       registraPushSubscription();
@@ -50,6 +51,7 @@ async function checkPwd() {
         console.warn('Login: dati vuoti, rinnovo token...');
         if (await _renewToken()) await loadAll();
       }
+      _settoreSceltoDopoCaricamento(nome, _settoreScelto);
       _initNoteRealtime();
       applicaVisibilita();
       // dopo l accesso si apre la Home (decisione del titolare 23.10, A27)
@@ -598,7 +600,8 @@ async function tentaBiometrico() {
       return;
     }
     var loginSettore = document.getElementById('login-settore');
-    currentReparto = settoreDopoAccesso(stored.op, loginSettore ? loginSettore.value : '') || currentReparto;
+    const _settoreScelto = loginSettore ? loginSettore.value : '';
+    currentReparto = settoreDopoAccesso(stored.op, _settoreScelto) || currentReparto;
     _ricordaSettore(true);
     document.getElementById('login-overlay').classList.add('hidden');
     document.getElementById('operatore-display').textContent = 'Operatore: ' + stored.op;
@@ -609,6 +612,7 @@ async function tentaBiometrico() {
       console.warn('Bio login: dati vuoti, rinnovo token...');
       if (await _renewToken()) await loadAll();
     }
+    _settoreSceltoDopoCaricamento(stored.op, _settoreScelto);
     _initNoteRealtime();
     applicaVisibilita();
     // dopo l accesso si apre la Home (decisione del titolare 23.10, A27)

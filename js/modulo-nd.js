@@ -104,6 +104,14 @@ async function ndSincronizzaPersona(nome, ym, opz) {
     const datiPrima = (attivo || tolto || {}).dati;
     if (!(datiPrima && datiPrima.modello_testi) && typeof modelliCarica === 'function') await modelliCarica();
     dati.modello_testi = _ndTestiDelModulo(datiPrima);
+    // anche i Nomi e ruoli di allora (controllo 17/12/2026): ristampato dopo un cambio di
+    // direttore o di redattore, il modulo diceva i nomi di oggi
+    dati.modello_nomi =
+      datiPrima && datiPrima.modello_nomi && typeof datiPrima.modello_nomi === 'object'
+        ? datiPrima.modello_nomi
+        : typeof _modelloNomi === 'function'
+          ? _modelloNomi()
+          : undefined;
     if (tolto) {
       const patch = { dati: dati, eliminato: false };
       await secPatch('moduli', 'id=eq.' + tolto.id, patch);
@@ -237,7 +245,9 @@ async function _pdfListaNd(dati, testiSovra) {
       ' ' +
       d.ym.substring(0, 4)
     : '';
+  const nomiDiAllora = d.modello_nomi && typeof d.modello_nomi === 'object' ? d.modello_nomi : {};
   const t = _ndTesti(testiSovra, {
+    ...nomiDiAllora,
     nome: String(d.nome || ''),
     mese: meseTxt,
     data: String(d.compilato || '')

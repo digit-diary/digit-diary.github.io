@@ -286,8 +286,9 @@ eq(_buoniAutoQty(15, B.valori().MU, 1, 1), 1, '2 Maison Unico 15 CHF = 1');
 // ---- 5. massimo di buoni al mese: avviso con conferma
 {
   let chiesto = null;
-  const clienti = [{ nome: 'Cliente Prova', budget_bu: 1, buoni_mese: {} }];
-  const servere = { 'Cliente Prova': { '2026-12': { BU: 1 } } };
+  const clienti = [{ id: 7, nome: 'Cliente Prova', budget_bu: 1, buoni_mese: {} }];
+  // il contatore si rilegge per scheda (id), non per nome (controllo 17/12/2026)
+  const servere = { 7: { '2026-12': { BU: 1 } } };
   const M = new Function(
     'getBudgetReparto',
     'secGet',
@@ -297,6 +298,7 @@ eq(_buoniAutoQty(15, B.valori().MU, 1, 1), 1, '2 Maison Unico 15 CHF = 1');
     'buonoNome',
     'MESI_FULL',
     pezzo(prom, 'function _contaBuoni(') +
+      pezzo(help, 'function _contaBuoniFromNote(') +
       pezzo(bud, 'function maisonMassimoBuoni(') +
       pezzo(bud, 'function maisonBuoniDelMeseCliente(') +
       pezzo(bud, 'async function _maisonRileggiContatore(') +
@@ -305,8 +307,8 @@ eq(_buoniAutoQty(15, B.valori().MU, 1, 1), 1, '2 Maison Unico 15 CHF = 1');
   )(
     () => clienti,
     async (q) => {
-      const nome = decodeURIComponent(q.split('nome=eq.')[1]);
-      return [{ nome: nome, buoni_mese: servere[nome] || {} }];
+      const id = decodeURIComponent(q.split('id=eq.')[1]);
+      return [{ id: Number(id), buoni_mese: servere[id] || {} }];
     },
     async (testo) => {
       chiesto = testo;

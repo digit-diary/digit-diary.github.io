@@ -58,6 +58,17 @@ async function _maisonTogliNomi(param) {
   }
   return parseInt(r) || 0;
 }
+// dopo che il server ha tolto i nomi (controllo 17/12/2026): prima di toglierli abbina ai buoni
+// pre-assegnati in attesa le righe che li coprono (senza il nome il programma non le
+// riconoscerebbe piu e la giacenza scenderebbe due volte): si rilegge l inventario
+async function _maisonRileggiDopoNomiTolti() {
+  try {
+    inventarioCache = (await secGet('inventario?order=data_movimento.desc')) || inventarioCache;
+  } catch (e) {
+    console.warn('Inventario non riletto:', e);
+  }
+  if (typeof _maisonRileggiContatori === 'function') await _maisonRileggiContatori();
+}
 async function _maisonAutoCleanup() {
   if (!maisonAutoDeleteGiorni || _maisonCleanupInCorso) return;
   const cutoffStr = _maisonCutoffConservazione(maisonAutoDeleteGiorni);
@@ -75,6 +86,7 @@ async function _maisonAutoCleanup() {
     const n = await _maisonTogliNomi({ prima_del: cutoffStr });
     // le righe passano fra quelle senza nome, con la categoria copiata dal server
     _maisonImpostaCache(await secGet('costi_maison?order=data_giornata.desc'));
+    if (n) await _maisonRileggiDopoNomiTolti();
     _speseImpostaCache(await secGet('spese_extra?order=data_spesa.desc'));
     // cancellare righe e permesso solo a chi vede la pagina Maison (il server lo controlla):
     // gli altri tolgono solo i nomi e la cancellazione la fa il primo che ha la pagina
@@ -3133,8 +3145,14 @@ async function spostaMaisonToExtra(id, nome) {
       tipo: 'cena_esterna',
       importo: r.costo,
       data_spesa: r.data_giornata,
-      luogo: r.note || '',
-      descrizione: 'Spostato da Costi Maison',
+      // la nota va nella descrizione, non nel luogo (controllo 17/12/2026): la cancellazione
+      // automatica toglie la descrizione (resta «(N px)») ma non il luogo, e la nota puo
+      // contenere nomi
+      luogo: '',
+      descrizione:
+        (parseInt(r.px) > 0 ? '(' + parseInt(r.px) + ' px) ' : '') +
+        (r.note ? r.note + ' · ' : '') +
+        'Spostato da Costi Maison',
       operatore: getOperatore(),
       reparto_dip: currentReparto,
     });
@@ -3170,9 +3188,14 @@ async function spostaExtraToMaison(id, nome) {
       nome: r.beneficiario,
       costo: r.importo,
       data_giornata: r.data_spesa,
-      px: 1,
+      px: parseInt((String(r.descrizione || '').match(/\((\d+) px\)/) || [])[1]) || 1,
       tipo_buono: '',
-      note: r.luogo || r.descrizione || '',
+      note:
+        r.luogo ||
+        String(r.descrizione || '')
+          .replace(/\(\d+ px\)\s*/, '')
+          .replace(/\s*·?\s*Spostato da Costi Maison/, '')
+          .trim(),
       gruppo: '',
       operatore: getOperatore(),
       reparto_dip: currentReparto,
@@ -3238,6 +3261,7 @@ async function _maisonTogliNomiPeriodo(dal, al, label) {
   try {
     const n = await _maisonTogliNomi({ dal: dal, al: al, reparto: currentReparto });
     _maisonImpostaCache(await secGet('costi_maison?order=data_giornata.desc'));
+    await _maisonRileggiDopoNomiTolti();
     logAzione('Maison: nomi tolti (privacy)', label + ' (' + n + ' righe, ' + currentReparto + ')');
     renderMaisonDashboard();
     renderMaisonBudgetAlerts();
@@ -3260,28 +3284,7 @@ async function eliminaMaisonGiorno() {
   }
   const giorno = sel.value;
   const label = new Date(giorno + 'T12:00:00').toLocaleDateString('it-IT');
-  const count = getMaisonReparto().filter((r) => r.data_giornata === giorno).length;
-  const modo = await _maisonSceltaElimina(
-    (count === 1 ? 'La registrazione del ' : 'Le ' + count + ' registrazioni del ') +
-      label +
-      ' (' +
-      currentReparto +
-      ')',
-  );
-  if (!modo) return;
-  if (modo === 'nomi') return _maisonTogliNomiPeriodo(giorno, giorno, 'giorno ' + label);
-  try {
-    await _secDelReparto('costi_maison', 'data_giornata=eq.' + giorno);
-    maisonCache = maisonCache.filter(
-      (r) => !(r.data_giornata === giorno && (r.reparto_dip || 'slots') === currentReparto),
-    );
-    logAzione('Maison: eliminato giorno', label + ' (' + count + ' righe, ' + currentReparto + ')');
-    renderMaisonDashboard();
-    renderMaisonBudgetAlerts();
-    toast('Giorno ' + label + ' eliminato');
-  } catch (e) {
-    toastNonRiuscito('Giorno NON eliminato', e);
-  }
+  return _maisonEliminaPeriodo(giorno, giorno, 'giorno ' + label, 'data_giornata=eq.' + giorno);
 }
 async function eliminaMaisonMese() {
   // eliminazioni in blocco: solo amministratore, come per le Spese extra
@@ -3303,28 +3306,51 @@ async function eliminaMaisonMese() {
   const _ultimoGiorno = new Date(parseInt(_parti[0]), parseInt(_parti[1]), 0).getDate();
   const meseEnd = mese + '-' + String(_ultimoGiorno).padStart(2, '0');
   const label = MESI_FULL[parseInt(mese.split('-')[1]) - 1] + ' ' + mese.split('-')[0];
-  const count = getMaisonReparto().filter((r) => r.data_giornata >= meseStart && r.data_giornata <= meseEnd).length;
+  return _maisonEliminaPeriodo(
+    meseStart,
+    meseEnd,
+    label,
+    'data_giornata=gte.' + meseStart + '&data_giornata=lte.' + meseEnd,
+  );
+}
+// ELIMINA GIORNO / MESE (controllo 17/12/2026): conta e toglie anche le righe gia senza nome
+// (prima sparivano senza dirlo, restavano a schermo fino al riavvio e un mese tutto senza nomi
+// diceva «Nessun dato»); dopo, i conteggi dei buoni delle schede si rileggono dal server.
+async function _maisonEliminaPeriodo(dal, al, label, filtro) {
+  const nelPeriodo = (r) => r.data_giornata >= dal && r.data_giornata <= al;
+  const nNomi = getMaisonReparto().filter(nelPeriodo).length;
+  const nAnon = getMaisonAnonReparto().filter(nelPeriodo).length;
+  const count = nNomi + nAnon;
   if (!count) {
     toast('Nessun dato per ' + label);
     return;
   }
-  const modo = await _maisonSceltaElimina(
-    (count === 1 ? 'La registrazione di ' : 'Le ' + count + ' registrazioni di ') + label + ' (' + currentReparto + ')',
-  );
+  let cosa = (count === 1 ? 'La registrazione' : 'Le ' + count + ' registrazioni') + ' di ' + label;
+  if (nAnon) cosa += ' (' + (nAnon === nNomi + nAnon ? 'tutte' : nAnon) + ' gia senza nome)';
+  cosa += ' · ' + currentReparto;
+  const modo = nNomi
+    ? await _maisonSceltaElimina(cosa)
+    : (await chiediConferma(cosa + ': eliminarle? I buoni tornano nell inventario e i Totali del mese scendono.', {
+          titolo: 'Costi Maison',
+          ok: 'Elimina',
+          pericolo: true,
+        }))
+      ? 'tutto'
+      : null;
   if (!modo) return;
-  if (modo === 'nomi') return _maisonTogliNomiPeriodo(meseStart, meseEnd, label);
+  if (modo === 'nomi') return _maisonTogliNomiPeriodo(dal, al, label);
   try {
-    await _secDelReparto('costi_maison', 'data_giornata=gte.' + meseStart + '&data_giornata=lte.' + meseEnd);
-    maisonCache = maisonCache.filter(
-      (r) =>
-        !(r.data_giornata >= meseStart && r.data_giornata <= meseEnd && (r.reparto_dip || 'slots') === currentReparto),
-    );
-    logAzione('Maison: eliminato mese', label + ' (' + count + ' righe, ' + currentReparto + ')');
+    await _secDelReparto('costi_maison', filtro);
+    const via = (r) => nelPeriodo(r) && (r.reparto_dip || 'slots') === currentReparto;
+    maisonCache = maisonCache.filter((r) => !via(r));
+    maisonAnonCache = maisonAnonCache.filter((r) => !via(r));
+    await _maisonRileggiContatori();
+    logAzione('Maison: eliminato ' + label, count + ' righe (' + nAnon + ' senza nome), ' + currentReparto);
     renderMaisonDashboard();
     renderMaisonBudgetAlerts();
     toast(label + ' eliminato (' + count + (count === 1 ? ' riga' : ' righe') + ')');
   } catch (e) {
-    toastNonRiuscito('Mese NON eliminato', e);
+    toastNonRiuscito('NON eliminato: ' + label, e);
   }
 }
 

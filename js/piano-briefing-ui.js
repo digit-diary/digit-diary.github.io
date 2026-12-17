@@ -1186,14 +1186,21 @@ function _briefCandidatiNome(testo, turno) {
 }
 // nome da mostrare sul foglio per la persona ricollegata: il cognome, con l iniziale se
 // nel briefing c e gia un altra persona con lo stesso cognome
+// (controllo 17/12/2026) il nome sul foglio e anche la chiave delle persone per il motore delle
+// pause: con lo stesso cognome e la stessa iniziale (ROSSI M. per Mario e Marco) le due persone
+// diventavano una sola, con la Formazione dell una o dell altra. Ora la stessa regola del
+// briefing preparato dal Piano (_briefNomiDistinti: iniziale, due lettere, nome intero)
 function _briefNomeCorto(nomeFull, i) {
   const pt = _cognomeParti(nomeFull);
   const cog = String(pt.cognome || nomeFull).toUpperCase();
-  const altro = (_briefState.righe || []).some(
+  const altri = (_briefState.righe || []).filter(
     (r, j) => j !== i && r.nomeFull && r.nomeFull !== nomeFull && _cognomeDi(r.nomeFull).toUpperCase() === cog,
   );
-  const proprio = String(pt.proprio || '').split(' ')[0];
-  return altro && proprio ? cog + ' ' + proprio.charAt(0).toUpperCase() + '.' : cog;
+  if (!altri.length || !pt.proprio) return cog;
+  const prova = [{ nome: cog, nomeFull: nomeFull }].concat(altri.map((r) => ({ nome: cog, nomeFull: r.nomeFull })));
+  const nome = _briefNomiDistinti(prova)[0].nome;
+  // stesso cognome e stesso nome: il nome intero
+  return prova.slice(1).some((r) => r.nome === nome) ? String(nomeFull).toUpperCase() : nome;
 }
 // collega la riga i alla persona, senza domande (usata anche dopo un incolla): true se fatto
 function _briefCollegaNome(i) {

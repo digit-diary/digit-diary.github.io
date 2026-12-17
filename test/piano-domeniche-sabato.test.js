@@ -148,16 +148,16 @@ ok(dv('2026-07-01', 28) === 6, 'inizio 1.7 (primo anno, 4 settimane): 6 x 48 / 5
 ok(dv('2026-08-01', 28) === 5 && dv('2026-08-20', 28) === 4, 'inizio 1.8: 4,6 -> 5; inizio 20.8: 3,7 -> 4');
 ok(dv('2026-12-13', 28) === 1, 'inizio 13.12 (19 giorni su 31): 1, non 12');
 ok(dv('2026-12-20', 28) === 0, 'inizio 20.12 (12 giorni su 31): 0');
-ok(dv('2020-01-01', 0) === 12, 'ausiliario (nessuna vacanza nel piano): 12');
+ok(dv('2020-01-01', 0) === 12, 'senza vacanze da togliere: 12');
 ok(PR.giorniVacanzaDomeniche('2020-01-01', 2026, 28, 35, false) === 35, 'oltre 2 anni: 35 giorni');
 ok(PR.giorniVacanzaDomeniche('2026-03-01', 2026, 28, 35, false) === 28, 'primo anno: 28 giorni');
 ok(PR.giorniVacanzaDomeniche('', 2026, 28, 35, false) === 35, 'senza data: 35 giorni');
-ok(PR.giorniVacanzaDomeniche('2020-01-01', 2026, 28, 35, true) === 0, 'ausiliario: 0');
+ok(PR.giorniVacanzaDomeniche('2020-01-01', 2026, 28, 35, true) === 28, 'ausiliario: 28 (4 settimane)');
 schede.E = { data_assunzione: '2020-01-01' };
 schede.J = { data_assunzione: '2020-01-01', is_jolly: true };
 ok(
-  ctx._pianoDomDirittoAnnoPieno('E', 2026) === 11 && ctx._pianoDomDirittoAnnoPieno('J', 2026) === 12,
-  'testi: fisso 11, ausiliario 12',
+  ctx._pianoDomDirittoAnnoPieno('E', 2026) === 11 && ctx._pianoDomDirittoAnnoPieno('J', 2026) === 11,
+  'testi: fisso 11, ausiliario 11 (4 settimane di legge)',
 );
 // nuovo assunto senza data che compare nel piano solo a dicembre: 1 domenica, non 12
 const datiN = { perNome: { N: { libere: 0, mesi: ['12'] } }, domMese: dati.domMese, domAnno: 52 };

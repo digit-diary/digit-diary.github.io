@@ -1146,8 +1146,14 @@ async function _formCercaProposte(r, seq) {
       );
       return;
     }
+    // TEMPO DI LAVORO CHE RESTA per le proposte (controllo 17/12/2026): si scala il tempo di
+    // lavoro usato da ciascuna (orologio di lavoro), non l ora reale. Prima, a pagina
+    // nascosta, la prima proposta consumava in ore reali quasi tutto il tempo scelto e le altre
+    // avevano solo un secondo ciascuna
+    let restoLavoro = scadenza - Date.now();
     for (let i = 0; i < cand.length && !(fermato && proposte.length); i++) {
       const c = cand[i];
+      const inizioPrep = Date.now();
       const m = await caricaMese(c.ym);
       if (!m.fabb) {
         m.fabb = await _formFabbisogno();
@@ -1181,8 +1187,10 @@ async function _formCercaProposte(r, seq) {
       // un buco lasciato dalla formazione si copre (1000) anche se serve un cambio (400);
       // una regola violata pesa sempre di piu
       const motore = PianoRicerca.crea(prep.problema, { pesoScoperto: 1000, pesoCambio: 400, seme: 7 + i });
+      // la preparazione conta come tempo di lavoro quando la pagina e visibile
+      if (!pianoPaginaNascosta()) restoLavoro -= Date.now() - inizioPrep;
       // il tempo che resta, diviso fra le proposte che mancano (almeno un secondo ciascuna)
-      const ms = Math.max(1000, (scadenza - Date.now()) / (cand.length - i));
+      const ms = Math.max(1000, restoLavoro / (cand.length - i));
       // durata sull orologio di lavoro (utils.js): a pagina nascosta stesso lavoro, solo piu lento
       const orologio = pianoOrologio();
       let trascorso = 0;
@@ -1195,6 +1203,7 @@ async function _formCercaProposte(r, seq) {
         );
         await pianoCedi();
       }
+      restoLavoro -= trascorso;
       const ris = await motore.risultatoAsync(() => pianoCedi());
       const righeDopo = _ricercaRigheDa(prep, ris.stato);
       const dopoUff = _formMisura(righeDopo, fabb, { allievo: r.allievo, giorni: c.giorni });

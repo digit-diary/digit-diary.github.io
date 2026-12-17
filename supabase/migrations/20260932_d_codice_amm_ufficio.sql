@@ -10,7 +10,9 @@ BEGIN;
 
 DO $$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM piano_codici WHERE upper(codice) = 'AMM') THEN
+  -- (controllo 17/12/2026) rilanciata a mano dopo 20260932_e, che ha tolto AMM, non lo rimette
+  IF NOT EXISTS (SELECT 1 FROM piano_codici WHERE upper(codice) = 'AMM')
+     AND NOT EXISTS (SELECT 1 FROM migrazioni_applicate WHERE nome = '20260932_e_togli_amm_usa_u') THEN
     INSERT INTO piano_codici (codice, descrizione, ore, formula, scala_percentuale, protetto, is_riposo, attivo)
     VALUES ('AMM', 'Amministrazione (ufficio)', 8.2, '41.0/5', false, true, false, true);
     UPDATE piano_regole SET valore = valore || ',AMM'

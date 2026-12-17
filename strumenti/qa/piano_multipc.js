@@ -87,6 +87,25 @@ async function apri(op) {
   const ctx = await browser.createBrowserContext();
   const p = await ctx.newPage();
   p._err = [];
+
+  // orologio della pagina fissato alla data per cui la prova e scritta (giorni di nov/dic 2026
+  // non ancora passati); ORA_PROVA='' usa l ora vera
+  const ORA = process.env.ORA_PROVA === undefined ? '2026-11-20T10:00:00' : process.env.ORA_PROVA;
+  if (ORA)
+    await p.evaluateOnNewDocument((iso) => {
+      const vero = Date;
+      const delta = new vero(iso).getTime() - vero.now();
+      class F extends vero {
+        constructor(...a) {
+          if (!a.length) super(vero.now() + delta);
+          else super(...a);
+        }
+        static now() {
+          return vero.now() + delta;
+        }
+      }
+      window.Date = F;
+    }, ORA);
   p.on('pageerror', (e) => p._err.push(e.message));
   p.on('dialog', (d) => d.dismiss());
   await p.setViewport({ width: 1400, height: 900 });

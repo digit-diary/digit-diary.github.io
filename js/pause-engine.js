@@ -6358,6 +6358,11 @@ async function peSchemiSalva() {
     toast('Sostituti di S1: solo S22 e C23 hanno lo schema delle pause di S1 (tolti: ' + ignote.join(', ') + ')');
   }
   const giorni = [...document.querySelectorAll('.pcfg-r24g:checked')].map((cb) => parseInt(cb.value));
+  // nessun giorno spuntato valeva come «tutti i giorni» (controllo 17/12/2026): si chiede
+  if (!giorni.length && (document.getElementById('pcfg-r24') || {}).checked) {
+    toast('R24 alle 22.30: spunta almeno un giorno, oppure spegni lo schema');
+    return;
+  }
   const c0 = _briefPauseCfg();
   const schemi = Object.assign({}, c0.schemi || {});
   schemi.slots = {

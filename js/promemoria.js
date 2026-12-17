@@ -1016,12 +1016,7 @@ async function _secPatchReparto(table, filtro, data) {
   for (const f of _filtriReparto(filtro)) await secPatch(table, f, data);
 }
 function _contaBuoni(righe, tipo) {
-  return righe
-    .filter((r) => r.tipo_buono === tipo)
-    .reduce((s, r) => {
-      const m = (r.note || '').match(buonoRegexQta());
-      return s + (m ? parseInt(m[1]) : 1);
-    }, 0);
+  return righe.filter((r) => r.tipo_buono === tipo).reduce((s, r) => s + _contaBuoniFromNote(r), 0);
 }
 function _parseMaisonNome(raw) {
   let nome = raw.trim(),

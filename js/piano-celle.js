@@ -765,8 +765,11 @@ function _pianoAccompagnamentoAvviso(overrides) {
           return t ? (t.gruppo || '').toUpperCase() : '';
         },
         isAccompagnato: (nm, gr) => {
-          // allievo nel giorno della sua formazione: mai da solo (controllo affiancamenti 11/12/2026)
-          if (_pianoAllieviIndice().has(nm + '|' + dstr)) return true;
+          // allievo nel giorno della sua formazione: mai da solo (controllo affiancamenti 11/12/2026);
+          // la stessa regola di Controlla le regole (_pianoCellaAllievo: anche la nota FORMAZIONE
+          // sulla cella; controllo 17/12/2026: prima bastava l affiancamento salvato)
+          const cella = _pianoRighe.find((r) => r.collaboratore === nm && r.data === dstr);
+          if (cella && _pianoCellaAllievo(cella)) return true;
           const info = _pianoCollabInfo(nm);
           if (!info) return false;
           if (info.accompagnamento_settori && _pianoAccompagnamentoDi(info).includes(gr)) return true;

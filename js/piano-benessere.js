@@ -264,6 +264,9 @@
       // domeniche libere a mesi di contratto (PianoRegole.domenicheContratto)
       inizio: c.data_assunzione ? String(c.data_assunzione).substring(0, 10) : '',
       fine: c.data_fine_rapporto ? String(c.data_fine_rapporto).substring(0, 10) : '',
+      // mesi dell anno con le domeniche non conteggiate (preparati dal programma per tutto l anno,
+      // come la tabella Domeniche; null = solo quelli visti nel periodo)
+      sospesiAnno: Array.isArray(c._domSospesiAnno) ? c._domSospesiAnno : null,
       bloccatiDiurni: bloccati.filter((k) => {
         const t = typeof turnoDi === 'function' ? turnoDi(k) : null;
         return t && t.tipo !== 'NOTTURNO';
@@ -487,7 +490,9 @@
           p.inizio || '',
           p.fine,
           so.domenicheAnno,
-          ma.domSospMesi || [],
+          // controllo 17/12/2026: tutti i mesi sospesi dell anno, anche dopo il periodo guardato
+          // (prima solo quelli visti nel periodo: diritto diverso dalla tabella Domeniche)
+          p.sospesiAnno || ma.domSospMesi || [],
           gVac,
         );
         const og = ma.oggi || '';
@@ -999,7 +1004,11 @@ async function pianoBenessereCalcola(opz) {
       // scelte valide in ogni parte del periodo (solo notti, solo diurni, giorni... messe o
       // tolte nel tempo: js/piano-scelte.js), non quelle di oggi
       const tratti = typeof pianoScelteSegmenti === 'function' ? pianoScelteSegmenti(c, da, a) : null;
-      return { nome: c.nome, info: c, giorni: giorni, tratti: tratti, servizio: servizioDi(c) };
+      const info =
+        typeof _pianoDomMesiSospesi === 'function'
+          ? Object.assign({}, c, { _domSospesiAnno: _pianoDomMesiSospesi(c.nome, parseInt(a.substring(0, 4))) })
+          : c;
+      return { nome: c.nome, info: info, giorni: giorni, tratti: tratti, servizio: servizioDi(c) };
     });
     const valutate = PianoBenessere.valutaSettore(persone, {
       da: da,

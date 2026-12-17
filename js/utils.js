@@ -1317,6 +1317,16 @@ async function caricaLoginElenco() {
 }
 // Settore in cui entra chi accede: un operatore con un solo settore entra sempre nel suo
 // (o in uno dei settori dei suoi accessi extra, se ha scelto quello), come setReparto.
+// SETTORE EXTRA SCELTO AL LOGIN (controllo 17/12/2026): gli accessi extra di un operatore si
+// leggono solo dopo l accesso (ognuno vede solo i suoi). Su un PC nuovo, o dopo un collega,
+// al momento del login non ci sono ancora e il settore extra scelto diventava il proprio:
+// caricati i dati, se ora e permesso si passa a quello scelto
+function _settoreSceltoDopoCaricamento(nome, scelto) {
+  if (!scelto || scelto === currentReparto) return;
+  if (settoreDopoAccesso(nome, scelto) !== scelto) return;
+  if (typeof setReparto === 'function') setReparto(scelto);
+  _ricordaSettore(true);
+}
 function settoreDopoAccesso(nome, scelto) {
   const proprio = (nome && operatoriRepartoMap && operatoriRepartoMap[nome]) || 'entrambi';
   if (proprio === 'entrambi') return scelto;
