@@ -58,9 +58,9 @@ async function _maisonTogliNomi(param) {
   }
   return parseInt(r) || 0;
 }
-// dopo che il server ha tolto i nomi (controllo 17/12/2026): prima di toglierli abbina ai buoni
-// pre-assegnati in attesa le righe che li coprono (senza il nome il programma non le
-// riconoscerebbe piu e la giacenza scenderebbe due volte): si rilegge l inventario
+// dopo che il server ha tolto i nomi (controllo 17/12/2026): le righe coperte da un buono
+// pre-assegnato in attesa lo ricordano (preassegno_id) e i contatori dei clienti possono essere
+// cambiati: si rileggono inventario e contatori
 async function _maisonRileggiDopoNomiTolti() {
   try {
     inventarioCache = (await secGet('inventario?order=data_movimento.desc')) || inventarioCache;
@@ -2969,6 +2969,20 @@ async function eseguiRinominaMaison(vecchio) {
   }
   if (nuovo === vecchio) {
     document.getElementById('pwd-modal').classList.add('hidden');
+    return;
+  }
+  // il nome nuovo e gia di un altro cliente con la scheda (controllo 17/12/2026): rinominando le
+  // righe passavano a lui e poi la scheda non si poteva rinominare. Si uniscono con Unisci Duplicati
+  const scheda = (n) => maisonBudgetCache.find((b) => _maisonNomeChiave(b.nome) === _maisonNomeChiave(n));
+  const altra = scheda(nuovo);
+  const propria = scheda(vecchio);
+  if (altra && propria && altra.id !== propria.id) {
+    await mostraAvviso(
+      'Esiste gia la scheda cliente «' +
+        altra.nome +
+        '». Per mettere insieme i due clienti usa «Unisci Duplicati» nella pagina Maison.',
+      { titolo: 'Rinomina cliente' },
+    );
     return;
   }
   try {

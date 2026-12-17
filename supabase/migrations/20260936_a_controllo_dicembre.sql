@@ -11,14 +11,19 @@
 --       ambito. Ora solo nei suoi settori / sulle registrazioni che vede.
 --   m5) le parti delle impostazioni e le scadenze / note fissate si scrivono con l insieme dei
 --       settori DOVE SCRIVE (prima quello dove legge: un accesso in sola lettura scriveva).
---   M1) buono pre-assegnato «in attesa» coperto da una riga Maison: tolto il nome dalla riga, la
---       giacenza scendeva due volte. Prima di togliere i nomi il pre-assegnato si abbina alla riga.
+--   M1) buono pre-assegnato «in attesa» coperto da righe Maison: tolto il nome dalle righe, la
+--       giacenza scendeva due volte. Prima di togliere i nomi le righe coperte lo ricordano
+--       (costi_maison.preassegno_id, colonna nuova).
 --   M3) contatore dei buoni del mese: righe spostate su un altro cliente (unione di schede,
 --       riallinea, condivisi) ora spostano anche il conteggio.
---   M4) contatore e categoria per nome E settore (lo stesso nome in due settori).
+--   M4) contatore e categoria per nome E settore (lo stesso nome in due settori); la riga senza
+--       nome ricorda la scheda (costi_maison.scheda_id, colonna nuova): eliminata, i suoi buoni
+--       escono anche dal contatore del cliente. Contatori portati almeno ai buoni delle righe
+--       con il nome (una volta).
 --   M5) categoria copiata quando si toglie il nome: stessa regola del programma (spazi, cognome).
 --   m1) limite del server per la cancellazione automatica: un giorno di troppo.
--- Idempotente. Dopo 20260935_a_maison_buoni_senza_nomi.sql.
+-- Persone che hanno cambiato settore: le loro righe di prima nel settore dove lavoravano restano
+-- scrivibili da quel settore. Idempotente. Dopo 20260935_a_maison_buoni_senza_nomi.sql.
 
 BEGIN;
 
@@ -97,11 +102,18 @@ BEGIN
   -- scrive), qualunque settore porti (i congedi si salvano col settore della persona, che puo
   -- lavorare anche qui); senza persona conta il settore. Prima bastava il proprio settore: una
   -- persona di un altro settore con il proprio settore passava.
+  -- Chi ha cambiato settore: le righe di prima (ore, saldi, timbrature di un mese passato) con il
+  -- settore dove lavorava restano scrivibili da quel settore, se la persona ha il piano li.
   IF v_col <> '' THEN
-    IF NOT (v_col = ANY(_nomi_ambito(p_token, true))) THEN
-      RAISE EXCEPTION 'Permesso mancante: % di una persona di un altro settore', p_table;
+    IF v_col = ANY(COALESCE(_nomi_ambito(p_token, true), ARRAY[]::text[])) THEN
+      RETURN;
     END IF;
-    RETURN;
+    IF v_rep <> '' AND v_rep = ANY(v_set)
+       AND EXISTS (SELECT 1 FROM piano pp WHERE lower(pp.collaboratore) = v_col
+                     AND lower(COALESCE(pp.reparto_dip, 'slots')) = v_rep) THEN
+      RETURN;
+    END IF;
+    RAISE EXCEPTION 'Permesso mancante: % di una persona di un altro settore', p_table;
   END IF;
   IF p_table <> 'piano_vacanze' AND v_rep <> '' AND NOT (v_rep = ANY(v_set)) THEN
     RAISE EXCEPTION 'Permesso mancante: % di un altro settore (%)', p_table, v_rep;
@@ -541,6 +553,13 @@ BEGIN
 END;
 $function$;
 
+-- due colonne nuove di costi_maison, scritte solo dal server quando toglie il nome:
+--   scheda_id: la scheda del cliente a cui sono contati i buoni della riga (per scalarli se la
+--     riga senza nome si elimina: Elimina giorno / mese);
+--   preassegno_id: il buono pre-assegnato «In attesa» che copriva la riga (M1, vedi sotto)
+ALTER TABLE public.costi_maison ADD COLUMN IF NOT EXISTS scheda_id bigint;
+ALTER TABLE public.costi_maison ADD COLUMN IF NOT EXISTS preassegno_id bigint;
+
 CREATE OR REPLACE FUNCTION public._maison_conta_buoni()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -562,10 +581,11 @@ BEGIN
     --    scheda), poi si rinomina la scheda: il conteggio la segue, non si tocca;
     --  - righe spostate su un ALTRO cliente che ha gia la scheda (unione di due schede,
     --    riallinea, un nome tolto da una riga condivisa): il conteggio passa alla scheda nuova.
-    IF OLD.tipo_buono IS NOT DISTINCT FROM NEW.tipo_buono AND OLD.note IS NOT DISTINCT FROM NEW.note
+    IF COALESCE(OLD.nome, '') <> '' AND COALESCE(NEW.nome, '') <> ''
+       AND OLD.tipo_buono IS NOT DISTINCT FROM NEW.tipo_buono AND OLD.note IS NOT DISTINCT FROM NEW.note
        AND OLD.data_giornata IS NOT DISTINCT FROM NEW.data_giornata
        AND OLD.reparto_dip IS NOT DISTINCT FROM NEW.reparto_dip THEN
-      IF COALESCE(NEW.tipo_buono, '') = '' OR COALESCE(NEW.nome, '') = '' THEN
+      IF COALESCE(NEW.tipo_buono, '') = '' THEN
         RETURN NULL;
       END IF;
       v_vecchia := _maison_cliente_id(OLD.nome, OLD.reparto_dip, false);
@@ -579,20 +599,25 @@ BEGIN
       RETURN NULL;
     END IF;
   END IF;
-  IF TG_OP IN ('UPDATE', 'DELETE') AND COALESCE(OLD.nome, '') <> '' AND COALESCE(OLD.tipo_buono, '') <> '' THEN
-    PERFORM _maison_buoni_mese_scheda(_maison_cliente_id(OLD.nome, OLD.reparto_dip, false), OLD.data_giornata,
-                                      OLD.tipo_buono, -_maison_qta_buono(OLD.note, OLD.tipo_buono));
+  -- la scheda della riga: dal nome finche c e, poi quella ricordata quando il nome e stato tolto
+  -- (riga senza nome eliminata: i suoi buoni escono anche dal contatore del cliente)
+  IF TG_OP IN ('UPDATE', 'DELETE') AND COALESCE(OLD.tipo_buono, '') <> '' THEN
+    PERFORM _maison_buoni_mese_scheda(
+      CASE WHEN COALESCE(OLD.nome, '') <> '' THEN _maison_cliente_id(OLD.nome, OLD.reparto_dip, false) ELSE OLD.scheda_id END,
+      OLD.data_giornata, OLD.tipo_buono, -_maison_qta_buono(OLD.note, OLD.tipo_buono));
   END IF;
-  IF TG_OP IN ('INSERT', 'UPDATE') AND COALESCE(NEW.nome, '') <> '' AND COALESCE(NEW.tipo_buono, '') <> '' THEN
-    PERFORM _maison_buoni_mese_scheda(_maison_cliente_id(NEW.nome, NEW.reparto_dip, false), NEW.data_giornata,
-                                      NEW.tipo_buono, _maison_qta_buono(NEW.note, NEW.tipo_buono));
+  IF TG_OP IN ('INSERT', 'UPDATE') AND COALESCE(NEW.tipo_buono, '') <> '' THEN
+    PERFORM _maison_buoni_mese_scheda(
+      CASE WHEN COALESCE(NEW.nome, '') <> '' THEN _maison_cliente_id(NEW.nome, NEW.reparto_dip, false) ELSE NEW.scheda_id END,
+      NEW.data_giornata, NEW.tipo_buono, _maison_qta_buono(NEW.note, NEW.tipo_buono));
   END IF;
   RETURN NULL;
 END;
 $function$;
 
 -- categoria copiata quando si toglie il nome: la scheda del settore della riga, con la regola
--- del programma (spazi, solo cognome se e uno solo) (M4, M5)
+-- del programma (spazi, solo cognome se e uno solo) (M4, M5); si ricorda anche la scheda a cui
+-- sono contati i buoni
 CREATE OR REPLACE FUNCTION public._maison_togli_nome_riga()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -607,6 +632,7 @@ BEGIN
       NEW.categoria_cliente := COALESCE((SELECT lower(b.categoria) FROM maison_budget b
                                           WHERE b.id = _maison_cliente_id(OLD.nome, OLD.reparto_dip, true)), '');
     END IF;
+    NEW.scheda_id := COALESCE(NEW.scheda_id, _maison_cliente_id(OLD.nome, OLD.reparto_dip, false));
     v_q := _maison_qta_buono(OLD.note, NEW.tipo_buono);
     NEW.note := CASE WHEN v_q > 1 THEN v_q || NEW.tipo_buono ELSE '' END;
     NEW.gruppo := '';
@@ -616,9 +642,11 @@ BEGIN
 END;
 $function$;
 
--- M1: prima di togliere i nomi, il buono pre-assegnato «in attesa» si abbina alla riga Maison che
--- lo copre (stesso settore, tipo e cliente; un pre-assegnato per riga, il piu vecchio): senza il
--- nome il programma non potrebbe piu riconoscerlo e la giacenza scenderebbe due volte
+-- M1: prima di togliere i nomi, le righe che il programma conta «Coperto dal pre-assegnato» (un
+-- buono pre-assegnato «In attesa» dello stesso tipo e cliente, nello stesso settore: la stessa
+-- regola di _invMovimentiBuoni) ricordano quel pre-assegnato (preassegno_id): senza il nome il
+-- programma non potrebbe piu riconoscerle e la giacenza scenderebbe due volte. Il pre-assegnato
+-- non cambia; la riga resta coperta finche lui resta in attesa, come le righe con il nome.
 CREATE OR REPLACE FUNCTION public._maison_abbina_preassegnati(p_dal date, p_al date, p_prima_del date, p_reparto text)
  RETURNS integer
  LANGUAGE plpgsql
@@ -626,35 +654,60 @@ CREATE OR REPLACE FUNCTION public._maison_abbina_preassegnati(p_dal date, p_al d
  SET search_path TO 'public'
 AS $function$
 DECLARE
-  m record;
-  v_pre bigint;
-  v_n integer := 0;
+  v_n integer;
 BEGIN
-  FOR m IN
-    SELECT c.id, c.nome, c.tipo_buono, c.data_giornata, lower(COALESCE(c.reparto_dip, 'slots')) AS rep
-      FROM costi_maison c
-     WHERE COALESCE(c.nome, '') <> '' AND COALESCE(c.tipo_buono, '') <> ''
-       AND (p_prima_del IS NULL OR c.data_giornata < p_prima_del)
-       AND (p_dal IS NULL OR c.data_giornata >= p_dal)
-       AND (p_al IS NULL OR c.data_giornata <= p_al)
-       AND (p_reparto IS NULL OR lower(COALESCE(c.reparto_dip, 'slots')) = lower(p_reparto))
-       AND NOT EXISTS (SELECT 1 FROM inventario i WHERE i.pareggio_maison_id = c.id)
-     ORDER BY c.data_giornata, c.id
-  LOOP
-    SELECT i.id INTO v_pre FROM inventario i
-     WHERE i.categoria = 'buono' AND i.movimento = 'preassegno' AND NOT COALESCE(i.pareggiato, false)
-       AND i.pareggio_maison_id IS NULL AND i.tipo = m.tipo_buono
-       AND lower(btrim(COALESCE(i.cliente, ''))) = lower(btrim(m.nome))
-       AND lower(COALESCE(i.reparto_dip, 'slots')) = m.rep
-     ORDER BY i.data_movimento, i.id LIMIT 1 FOR UPDATE;
-    IF v_pre IS NOT NULL THEN
-      UPDATE inventario SET pareggiato = true, pareggio_maison_id = m.id WHERE id = v_pre;
-      v_n := v_n + 1;
-    END IF;
-  END LOOP;
+  UPDATE costi_maison c
+     SET preassegno_id = (SELECT i.id FROM inventario i
+                           WHERE i.categoria = 'buono' AND i.movimento = 'preassegno'
+                             AND NOT COALESCE(i.pareggiato, false) AND i.tipo = c.tipo_buono
+                             AND lower(COALESCE(i.cliente, '')) = lower(c.nome)
+                             AND lower(COALESCE(i.reparto_dip, 'slots')) = lower(COALESCE(c.reparto_dip, 'slots'))
+                           ORDER BY i.data_movimento, i.id LIMIT 1)
+   WHERE COALESCE(c.nome, '') <> '' AND COALESCE(c.tipo_buono, '') <> '' AND c.preassegno_id IS NULL
+     AND (p_prima_del IS NULL OR c.data_giornata < p_prima_del)
+     AND (p_dal IS NULL OR c.data_giornata >= p_dal)
+     AND (p_al IS NULL OR c.data_giornata <= p_al)
+     AND (p_reparto IS NULL OR lower(COALESCE(c.reparto_dip, 'slots')) = lower(p_reparto))
+     AND NOT EXISTS (SELECT 1 FROM inventario l WHERE l.pareggio_maison_id = c.id)
+     AND EXISTS (SELECT 1 FROM inventario i
+                  WHERE i.categoria = 'buono' AND i.movimento = 'preassegno'
+                    AND NOT COALESCE(i.pareggiato, false) AND i.tipo = c.tipo_buono
+                    AND lower(COALESCE(i.cliente, '')) = lower(c.nome)
+                    AND lower(COALESCE(i.reparto_dip, 'slots')) = lower(COALESCE(c.reparto_dip, 'slots')));
+  GET DIAGNOSTICS v_n = ROW_COUNT;
   RETURN v_n;
 END;
 $function$;
+
+-- CONTATORI DI PARTENZA (una volta, M4): prima il contatore cercava la scheda solo per nome
+-- esatto (minuscole): le righe con spazi doppi non erano contate. Si porta ogni contatore almeno
+-- al numero dei buoni delle righe con il nome di quel mese (mai piu basso: le righe gia senza
+-- nome sono contate solo li)
+DO $$
+DECLARE
+  r record;
+BEGIN
+  IF EXISTS (SELECT 1 FROM migrazioni_applicate WHERE nome = '20260936_a_controllo_dicembre') THEN
+    RETURN;
+  END IF;
+  FOR r IN
+    SELECT x.scheda, x.mese, x.tipo, SUM(x.q)::int AS q
+      FROM (SELECT _maison_cliente_id(c.nome, c.reparto_dip, false) AS scheda,
+                   to_char(c.data_giornata, 'YYYY-MM') AS mese, c.tipo_buono AS tipo,
+                   _maison_qta_buono(c.note, c.tipo_buono) AS q
+              FROM costi_maison c
+             WHERE COALESCE(c.nome, '') <> '' AND COALESCE(c.tipo_buono, '') <> ''
+               AND to_char(c.data_giornata, 'YYYY-MM') >= _maison_mese_minimo()) x
+     WHERE x.scheda IS NOT NULL
+     GROUP BY 1, 2, 3
+  LOOP
+    UPDATE maison_budget b
+       SET buoni_mese = COALESCE(b.buoni_mese, '{}'::jsonb)
+                        || jsonb_build_object(r.mese, COALESCE(b.buoni_mese -> r.mese, '{}'::jsonb)
+                                                      || jsonb_build_object(r.tipo, r.q))
+     WHERE b.id = r.scheda AND COALESCE((b.buoni_mese -> r.mese ->> r.tipo)::int, 0) < r.q;
+  END LOOP;
+END $$;
 
 CREATE OR REPLACE FUNCTION public.maison_togli_nomi(p_token text, p_prima_del date DEFAULT NULL::date, p_dal date DEFAULT NULL::date, p_al date DEFAULT NULL::date, p_reparto text DEFAULT NULL::text, p_tabella text DEFAULT 'costi_maison'::text)
  RETURNS integer
@@ -746,6 +799,20 @@ BEGIN
     END IF;
     EXECUTE 'SELECT EXISTS (SELECT 1 FROM ' || quote_ident(p_table) || ' WHERE (' || p_filter || ') AND '
             || CASE WHEN p_table = 'costi_maison' THEN 'nome' ELSE 'beneficiario' END || ' = '''')'
+      INTO v_anon;
+    IF v_anon THEN
+      RAISE EXCEPTION 'Giorno gia senza nomi (privacy): non si reimporta';
+    END IF;
+    -- l import scrive i Costi Maison e poi il Seven (Spese extra) dello stesso giorno: si
+    -- controllano tutte e due prima della prima scrittura, cosi non si scrive mai solo meta
+    SELECT EXISTS (SELECT 1 FROM jsonb_array_elements(p_rows) x
+                    WHERE (EXISTS (SELECT 1 FROM costi_maison c
+                                    WHERE c.nome = '' AND c.data_giornata::text = COALESCE(x ->> 'data_giornata', x ->> 'data_spesa')
+                                      AND lower(COALESCE(c.reparto_dip, 'slots')) = lower(COALESCE(x ->> 'reparto_dip', 'slots'))))
+                       OR (EXISTS (SELECT 1 FROM spese_extra e
+                                    WHERE e.beneficiario = '' AND e.luogo = 'Ristorante Seven'
+                                      AND e.data_spesa::text = COALESCE(x ->> 'data_giornata', x ->> 'data_spesa')
+                                      AND lower(COALESCE(e.reparto_dip, 'slots')) = lower(COALESCE(x ->> 'reparto_dip', 'slots')))))
       INTO v_anon;
     IF v_anon THEN
       RAISE EXCEPTION 'Giorno gia senza nomi (privacy): non si reimporta';

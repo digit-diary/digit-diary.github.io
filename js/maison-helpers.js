@@ -2601,15 +2601,19 @@ function _invMovimentiBuoni(inv, maison) {
     .filter((r) => r.tipo_buono && buonoInInventario(r.tipo_buono) && !linkedIds.has(r.id))
     .forEach((r) => {
       const q = _contaBuoniFromNote(r);
-      const coperto =
-        !!r.nome &&
-        buoni.some(
-          (p) =>
-            p.movimento === 'preassegno' &&
-            !p.pareggiato &&
-            p.tipo === r.tipo_buono &&
-            String(p.cliente || '').toLowerCase() === String(r.nome || '').toLowerCase(),
-        );
+      // senza nome: coperta se il server, prima di togliere il nome, ha ricordato il
+      // pre-assegnato che la copriva (preassegno_id) e quello e ancora in attesa (controllo
+      // 17/12/2026: prima, tolto il nome, il buono scendeva due volte)
+      const coperto = r.nome
+        ? buoni.some(
+            (p) =>
+              p.movimento === 'preassegno' &&
+              !p.pareggiato &&
+              p.tipo === r.tipo_buono &&
+              String(p.cliente || '').toLowerCase() === String(r.nome || '').toLowerCase(),
+          )
+        : !!r.preassegno_id &&
+          buoni.some((p) => p.id === r.preassegno_id && p.movimento === 'preassegno' && !p.pareggiato);
       out.push({
         tipo: r.tipo_buono,
         movimento: 'auto',

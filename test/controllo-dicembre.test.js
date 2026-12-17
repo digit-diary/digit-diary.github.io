@@ -41,6 +41,49 @@ const brief = leggi('piano-briefing-ui.js');
   eq(conta({ tipo_buono: '', note: '2WL' }), 2, '1 senza tipo: il primo codice');
 }
 
+// ---- 1b. inventario: pre-assegnato di 3 BU che copre tre righe, due gia senza nome
+{
+  const mov = new Function(
+    'getInventarioReparto',
+    'getMaisonReparto',
+    'getMaisonAnonReparto',
+    'buonoInInventario',
+    'buonoRegexQta',
+    'const INV_CAMPO_PAREGGIO = "pareggio_maison_id";' +
+      pezzo(help, 'function _contaBuoniFromNote(') +
+      pezzo(help, 'function _invMovimentiBuoni(') +
+      'return _invMovimentiBuoni;',
+  )(
+    () => [],
+    () => [],
+    () => [],
+    () => true,
+    () => /(\d+)\s*(BU|BL)/i,
+  );
+  const inv = [
+    {
+      id: 9,
+      categoria: 'buono',
+      tipo: 'BU',
+      movimento: 'preassegno',
+      quantita: 3,
+      cliente: 'Rossi Mario',
+      pareggiato: false,
+    },
+  ];
+  const righe = [
+    { id: 1, nome: '', tipo_buono: 'BU', note: '', preassegno_id: 9, data_giornata: '2026-11-01' },
+    { id: 2, nome: '', tipo_buono: 'BU', note: '', preassegno_id: 9, data_giornata: '2026-11-02' },
+    { id: 3, nome: 'Rossi Mario', tipo_buono: 'BU', note: '', data_giornata: '2026-12-01' },
+  ];
+  const tot = (inv2, r) => mov(inv2, r).reduce((s, m) => s + m._conta, 0);
+  eq(tot(inv, righe), -3, '1b tre righe coperte dal pre-assegnato di 3: giacenza -3 (prima -5)');
+  const senza = righe.map((r) => Object.assign({}, r, { preassegno_id: null }));
+  eq(tot(inv, senza), -5, '1b senza il pre-assegnato ricordato le righe senza nome contano');
+  const pareggiato = [Object.assign({}, inv[0], { pareggiato: true })];
+  eq(tot(pareggiato, righe), -6, '1b pre-assegnato non piu in attesa: le righe contano come quelle con il nome');
+}
+
 // ---- 2. unione di schede: contatori sommati
 {
   const db = {
