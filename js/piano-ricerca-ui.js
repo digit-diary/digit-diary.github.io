@@ -81,6 +81,8 @@ const RICERCA_PESI = {
 // doppio di quello scelto): su un PC lento si ferma prima e lo dice (risultato non ripetibile).
 const RICERCA_ITER_MINUTO = 42000;
 const RICERCA_TEMPO_FRENO = 2;
+// parte della barra per la ricerca; il resto per i ritocchi finali (misurato: circa un terzo del tempo)
+const RICERCA_PARTE_CERCA = 0.7;
 // REGOLE DI LEGGE e di riposo: non possono mai aumentare (riposo minimo fra due
 // turni, giorni consecutivi, riposo singolo dopo 4 giorni, ore della settimana,
 // riposo attorno alla domenica). Con lo stesso peso la preferenza "giorni a
@@ -987,14 +989,26 @@ async function pianoRicercaCalcola(secondi, onPasso, opz) {
     orologio.passo(n);
     ultimiScoperti = m.scoperti;
     fatte += n;
-    if (onPasso) onPasso({ frazione: fatte / totIter, scoperti: m.scoperti, punteggio: m.punteggio });
+    if (onPasso)
+      onPasso({ frazione: RICERCA_PARTE_CERCA * (fatte / totIter), scoperti: m.scoperti, punteggio: m.punteggio });
     await pianoCedi();
   }
   // RIFINITURE CON LE PAUSE (15/10/2026): prima un blocco unico fino a 60 secondi, pagina ferma
   // e Ferma senza effetto; ora pezzi di ~40 ms. Stesso risultato, cella per cella.
-  if (onPasso) onPasso({ frazione: 1, scoperti: ultimiScoperti, rifinitura: true });
+  const passoRif = (f) => {
+    if (onPasso)
+      onPasso({
+        frazione: RICERCA_PARTE_CERCA + (1 - RICERCA_PARTE_CERCA) * f,
+        scoperti: ultimiScoperti,
+        rifinitura: true,
+      });
+  };
+  passoRif(0);
   const ris = await motore.risultatoAsync(
-    () => pianoCedi(),
+    (f) => {
+      passoRif(f || 0);
+      return pianoCedi();
+    },
     () => !!window._ricercaFerma,
   );
   const fermata = !!window._ricercaFerma;
@@ -1106,9 +1120,14 @@ async function pianoMigliora(opz) {
       (x) => {
         const pass = Math.round((Date.now() - t0) / 1000);
         if (x.rifinitura) {
-          barra.style.width = '100%';
+          barra.style.width = Math.round(x.frazione * 100) + '%';
           testo.textContent =
-            'Ultimi ritocchi (posti scoperti, blocchi, sabati): ancora qualche secondo.' + _ricercaNotaNascosta();
+            'Ultimi ritocchi (posti scoperti, blocchi, sabati): ' +
+            Math.round(x.frazione * 100) +
+            '% (' +
+            pass +
+            ' secondi).' +
+            _ricercaNotaNascosta();
           return;
         }
         barra.style.width = Math.round(x.frazione * 100) + '%';

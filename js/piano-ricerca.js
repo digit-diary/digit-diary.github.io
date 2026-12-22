@@ -874,6 +874,10 @@
     let tPausa = Date.now();
     let fermaRif = false;
     const pausa = () => Date.now() - tPausa > 40;
+    // a che punto sono le rifiniture (0-1), per la barra: prima restava ferma al 100%. Solo una
+    // stima (i giri finiscono prima se non migliora piu niente), non cambia nessuna scelta
+    let avanzRif = 0;
+    const segnaRif = (da, a, f) => (avanzRif = Math.max(avanzRif, da + (a - da) * Math.min(1, f)));
     function* rifinisci() {
       ricaricaMigliore();
       let giro = true;
@@ -981,7 +985,8 @@
       };
       for (let giro = 0; giro < 3 && prove < maxProve; giro++) {
         let migliorati = 0;
-        for (const n of persone) {
+        for (const [iN, n] of persone.entries()) {
+          segnaRif(0.2, 0.85, [0, 0.6, 0.85][giro] + [0.6, 0.25, 0.15][giro] * (iN / persone.length));
           for (const d1 of giorni) {
             if (prove >= maxProve) break;
             if (pausa()) {
@@ -1095,7 +1100,7 @@
     // Migliora di 1 minuto restavano 10-16 posti che si coprivano con una sola persona libera o
     // con una catena di due, senza nessuna regola in piu. o.rifinituraScoperti: quante prove al
     // massimo (default 20000; 0 = niente).
-    function* rifinisciScoperti() {
+    function* rifinisciScoperti(da, a) {
       const maxProve = o.rifinituraScoperti != null ? o.rifinituraScoperti : 20000;
       if (!(maxProve > 0)) return;
       // con i pesi della rifinitura (i buchi nei blocchi contano): un posto si copre con la
@@ -1209,7 +1214,8 @@
       };
       for (let giro = 0; giro < 3 && prove < maxProve; giro++) {
         let migliorati = 0;
-        for (const d of giorni) {
+        for (const [iD, d] of giorni.entries()) {
+          segnaRif(da, a, [0, 0.6, 0.85][giro] + [0.6, 0.25, 0.15][giro] * (iD / giorni.length));
           for (const c of Object.keys(fab[d] || {})) {
             while (manca(d, c) && prove < maxProve) {
               if (!(yield* copri(d, c))) break;
@@ -1297,11 +1303,13 @@
       }
     }
     function* rifiniture() {
-      yield* rifinisciScoperti();
+      yield* rifinisciScoperti(0, 0.15);
+      segnaRif(0, 0.15, 1);
       yield* rifinisciCritiche();
       yield* rifinisciScambi();
+      segnaRif(0.2, 0.85, 1);
       // gli scambi di giorni aprono altre catene corte (giorni di fila, riposi): un secondo giro
-      yield* rifinisciScoperti();
+      yield* rifinisciScoperti(0.85, 1);
       if (o.pesoCambio) yield* rifinisci();
     }
     // tutto di fila (test, uso semplice)
@@ -1310,14 +1318,14 @@
       while (!g.next().done) tPausa = Date.now();
       return finale();
     }
-    // con le pause: attende(), es. () => new Promise((r) => setTimeout(r, 0)), fra un pezzo e l altro;
+    // con le pause: attende(avanzamento 0-1), es. () => new Promise((r) => setTimeout(r, 0)), fra un pezzo e l altro;
     // ferma() -> true per chiudere le rifiniture (si tiene il migliore trovato)
     async function risultatoAsync(attende, ferma) {
       const g = rifiniture();
       tPausa = Date.now();
       while (!g.next().done) {
         if (ferma && ferma()) fermaRif = true;
-        await attende();
+        await attende(avanzRif);
         tPausa = Date.now();
       }
       return finale();
