@@ -2582,7 +2582,7 @@ async function _pianoMalattiaNelDiario(nome, dal, al, chiedi, codiceSostituito, 
         (e.nome || '').toLowerCase() === nome.toLowerCase() &&
         e.tipo === tipoMal &&
         !e.eliminato &&
-        (String(e.data || '').startsWith(dStr) || _pianoDateMalattia(e.testo || '', e.data).includes(dStr)),
+        (giornoDi(e.data) === dStr || _pianoDateMalattia(e.testo || '', e.data).includes(dStr)),
     );
     if (!esiste) giorniNuovi.push(dStr);
   }
@@ -2606,7 +2606,7 @@ async function _pianoMalattiaNelDiario(nome, dal, al, chiedi, codiceSostituito, 
               (e.nome || '').toLowerCase() === nome.toLowerCase() &&
               e.tipo === tipoMal &&
               !e.eliminato &&
-              (String(e.data || '').startsWith(dStr) || _pianoDateMalattia(e.testo || '', e.data).includes(dStr)),
+              (giornoDi(e.data) === dStr || _pianoDateMalattia(e.testo || '', e.data).includes(dStr)),
           ),
       );
       if (!(o && o.errori && o.errori.length) && !ancora.length) return giorniNuovi.length;
@@ -2730,7 +2730,7 @@ async function _pianoMalattiaViaDiario(nome, giorniDstr, opz) {
   // Una vecchia riga unica scritta a mano ("dal 2.11.2026 al 21.11.2026", "3 giorni")
   // copre tutto il suo periodo.
   const giorniDellaRiga = (e) => {
-    const g0 = String(e.data || '').substring(0, 10);
+    const g0 = giornoDi(e.data); // giorno locale: fra mezzanotte e l una era quello prima
     if (/\(dal \d{1,2}[./]\d{1,2}[./]\d{4} al \d{1,2}[./]\d{1,2}[./]\d{4}\)\s*$/.test(String(e.testo || '')))
       return [g0];
     const periodo = _pianoDateMalattia(e.testo || '', e.data);
