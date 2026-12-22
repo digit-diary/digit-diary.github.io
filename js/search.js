@@ -494,6 +494,11 @@ async function generaRiepilogoMensile() {
   mc.innerHTML = html;
   document.getElementById('pwd-modal').classList.remove('hidden');
 }
+function _registrazioniCassa(righe) {
+  return righe.filter(
+    (e) => e.tipo === nomeCorrente('Errore') && e.reparto === 'Cassa' && Math.abs(parseFloat(e.importo) || 0) > 0,
+  );
+}
 async function _eseguiRiepilogoMensile() {
   document.getElementById('pwd-modal').classList.add('hidden');
   if (!window.jspdf) {
@@ -552,7 +557,9 @@ async function _eseguiRiepilogoMensile() {
     // Panoramica (sempre visibile)
     const nCollab = new Set(meseData.map((e) => e.nome)).size;
     const nErr = meseData.filter((e) => e.tipo === nomeCorrente('Errore')).length;
-    const nMal = _contaTotaleMalattie(meseData, nomeCorrente('Malattia'));
+    // giorni di malattia di questo mese, anche di chi si e ammalato il mese prima
+    const ultimoGiorno = primoGiorno.substring(0, 8) + '31';
+    const nMal = _contaTotaleMalattie(getDatiReparto(), nomeCorrente('Malattia'), primoGiorno, ultimoGiorno);
     const totImp = meseData.reduce((s, e) => s + (parseFloat(e.importo) || 0), 0);
     const nAllin = meseModuli.filter((m) => m.tipo === 'allineamento').length;
     const nRdi = meseModuli.filter((m) => m.tipo === 'rdi').length;
@@ -638,7 +645,9 @@ async function _eseguiRiepilogoMensile() {
         y = doc.lastAutoTable.finalY + 10;
       }
       // Malattie
-      const malattie = meseData.filter((e) => e.tipo === nomeCorrente('Malattia'));
+      const malattie = getDatiReparto().filter(
+        (e) => e.tipo === nomeCorrente('Malattia') && _contaGiorniMalattia(e, primoGiorno, ultimoGiorno),
+      );
       if (malattie.length) {
         _checkPage(30);
         doc.setFont('helvetica', 'bold');
@@ -647,9 +656,13 @@ async function _eseguiRiepilogoMensile() {
         y += 2;
         const malMap = {};
         malattie.forEach((e) => {
-          if (!malMap[e.nome]) malMap[e.nome] = 0;
-          const gg = _contaGiorniMalattia(e);
-          malMap[e.nome] += gg;
+          if (malMap[e.nome]) return;
+          malMap[e.nome] = _contaTotaleMalattie(
+            malattie.filter((x) => x.nome === e.nome),
+            e.tipo,
+            primoGiorno,
+            ultimoGiorno,
+          );
         });
         const malSorted = Object.entries(malMap).sort((a, b) => b[1] - a[1]);
         doc.autoTable({
@@ -668,9 +681,9 @@ async function _eseguiRiepilogoMensile() {
     }
     // SEZIONE: Differenze cassa
     if (sez.differenze) {
-      const cassaEntries = meseData.filter(
-        (e) => e.tipo === nomeCorrente('Differenza Cassa') || e.tipo === 'Differenza Cassa',
-      );
+      // le differenze di cassa sono registrazioni «Errore» del reparto Cassa con un importo (come nel
+      // report settimanale): il tipo «Differenza Cassa» non esiste e la sezione non usciva mai
+      const cassaEntries = _registrazioniCassa(meseData);
       if (cassaEntries.length) {
         _checkPage(30);
         doc.setFont('helvetica', 'bold');
@@ -680,8 +693,8 @@ async function _eseguiRiepilogoMensile() {
         const cassaBody = cassaEntries.map((e) => [
           e.nome,
           e.data ? new Date(giornoDi(e.data) + 'T12:00:00').toLocaleDateString('it-IT') : '',
-          'CHF ' + fmtCHF(parseFloat(e.importo) || 0),
-          (e.descrizione || '').substring(0, 60),
+          (e.valuta || 'CHF') + ' ' + importoConSegno(e).txt,
+          (e.testo || '').replace(/\s+/g, ' ').substring(0, 90),
         ]);
         doc.autoTable({
           theme: 'grid',

@@ -255,6 +255,8 @@ function switchPage(name) {
     renderInventario();
     initInventarioFP();
   }
+  // dati rimasti vecchi mentre si guardava un altra finestra (api.js)
+  if (typeof datiRileggiSeServe === 'function') datiRileggiSeServe();
 }
 
 // TIPI

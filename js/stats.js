@@ -63,23 +63,20 @@ function renderStatistiche() {
   const nCollab = new Set(_ds.map((e) => e.nome)).size;
   const nErr = _ds.filter((e) => e.tipo === nomeCorrente('Errore')).length;
   const totImp = _ds.reduce((s, e) => s + (parseFloat(e.importo) || 0), 0);
-  const _nMalStat = _contaTotaleMalattie(_ds, nomeCorrente('Malattia'));
+  // (da tutte le registrazioni: una malattia iniziata prima del periodo ci conta i suoi giorni)
+  const _nMalStat = _contaTotaleMalattie(_dsAll, nomeCorrente('Malattia'), _sfDal, _sfAl);
   // Trend: current month vs previous month
   const _tNow = new Date(),
     _tCurrM = _tNow.getFullYear() + '-' + String(_tNow.getMonth() + 1).padStart(2, '0');
   const _tPrevD = new Date(_tNow.getFullYear(), _tNow.getMonth() - 1, 1);
   const _tPrevM = _tPrevD.getFullYear() + '-' + String(_tPrevD.getMonth() + 1).padStart(2, '0');
   const _tPrevName = MESI[_tPrevD.getMonth()].toLowerCase();
-  const _errCurr = _dsAll.filter((e) => e.tipo === nomeCorrente('Errore') && (e.data || '').startsWith(_tCurrM)).length;
-  const _errPrev = _dsAll.filter((e) => e.tipo === nomeCorrente('Errore') && (e.data || '').startsWith(_tPrevM)).length;
-  const _malCurr = _contaTotaleMalattie(
-    _dsAll.filter((e) => (e.data || '').startsWith(_tCurrM)),
-    nomeCorrente('Malattia'),
-  );
-  const _malPrev = _contaTotaleMalattie(
-    _dsAll.filter((e) => (e.data || '').startsWith(_tPrevM)),
-    nomeCorrente('Malattia'),
-  );
+  const _errMese = (ym) =>
+    _dsAll.filter((e) => e.tipo === nomeCorrente('Errore') && giornoDi(e.data).startsWith(ym)).length;
+  const _errCurr = _errMese(_tCurrM);
+  const _errPrev = _errMese(_tPrevM);
+  const _malCurr = _rdGiorniMalattia(_dsAll, _tCurrM, _tCurrM);
+  const _malPrev = _rdGiorniMalattia(_dsAll, _tPrevM, _tPrevM);
   function _trendBadge(curr, prev, label) {
     const d = curr - prev;
     if (d === 0) return '';
@@ -283,14 +280,16 @@ function renderStatistiche() {
   _ds.forEach((e) => {
     if (!cd[e.nome]) cd[e.nome] = { tot: 0 };
     cd[e.nome].tot++;
-    if (e.tipo === _tipoMalStat) {
-      cd[e.nome][e.tipo] = (cd[e.nome][e.tipo] || 0) + _contaGiorniMalattia(e);
-    } else {
-      cd[e.nome][e.tipo] = (cd[e.nome][e.tipo] || 0) + 1;
-    }
+    if (e.tipo !== _tipoMalStat) cd[e.nome][e.tipo] = (cd[e.nome][e.tipo] || 0) + 1;
+  });
+  const _malPers = {};
+  _dsAll.forEach((e) => e.tipo === _tipoMalStat && (_malPers[e.nome] = _malPers[e.nome] || []).push(e));
+  Object.keys(_malPers).forEach((n) => {
+    const g = _contaTotaleMalattie(_malPers[n], _tipoMalStat, _sfDal, _sfAl);
+    if (g) (cd[n] = cd[n] || { tot: 0 })[_tipoMalStat] = g;
   });
   const cr = Object.entries(cd).sort((a, b) => b[1].tot - a[1].tot),
-    tp = tutti.filter((t) => _ds.some((e) => e.tipo === t.nome));
+    tp = tutti.filter((t) => _ds.some((e) => e.tipo === t.nome) || (t.nome === _tipoMalStat && _nMalStat));
   let th =
     '<table class="collab-table"><thead><tr><th>Collaboratore</th><th class="num" title="Numero di registrazioni (la malattia e contata in giorni nella sua colonna)">Registrazioni</th>' +
     tp.map((t) => '<th class="num">' + escP(t.nome) + (t.nome === _tipoMalStat ? ' (giorni)' : '') + '</th>').join('') +
@@ -627,7 +626,8 @@ const _RD_MESI_FULL = [
   'Dicembre',
 ];
 function _rdInPeriodo(campo, da, a) {
-  const ym = (campo || '').substring(0, 7);
+  // giorno in ora locale: una registrazione dell 1.1 alle 00:30 (in UTC il 31.12) e di gennaio
+  const ym = giornoDi(campo).substring(0, 7);
   return ym >= da && ym <= a;
 }
 // Mostra/nasconde i controlli periodo in base al tipo scelto (Mese/Anno/Periodo)
@@ -716,9 +716,9 @@ function _plurale(nome) {
     /[eo]$/i.test(w) ? w.slice(0, -1) + 'i' : /a$/i.test(w) ? w.slice(0, -1) + 'e' : w,
   );
 }
-// giorni di malattia contati come a schermo e nella scheda (_contaGiorniMalattia, js/utils.js)
-function _rdGiorniMalattia(entries) {
-  return entries.reduce((g, e) => g + _contaGiorniMalattia(e), 0);
+// giorni di malattia dei mesi da..a ('YYYY-MM'), contati come a schermo e nella scheda (js/utils.js)
+function _rdGiorniMalattia(entries, da, a) {
+  return _contaTotaleMalattie(entries, nomeCorrente('Malattia'), da + '-01', a + '-31');
 }
 async function esportaReportDirezionePDF() {
   if (!isAdmin()) {
@@ -797,17 +797,16 @@ async function esportaReportDirezionePDF() {
     tot.collab += collabs.length;
 
     const dati = getDatiReparto();
-    const mal = dati.filter((e) => e.tipo === tipoMal && _rdInPeriodo(e.data, per.da, per.a));
-    const malG = _rdGiorniMalattia(mal);
+    // registrazioni con almeno un giorno nel periodo
+    const mal = dati.filter((e) => e.tipo === tipoMal && _contaGiorniMalattia(e, per.da + '-01', per.a + '-31'));
+    const malG = _rdGiorniMalattia(mal, per.da, per.a);
     const err = dati.filter((e) => e.tipo === tipoErr && _rdInPeriodo(e.data, per.da, per.a));
     const errChf = err.reduce((s2, e) => s2 + (parseFloat(e.importo) || 0), 0);
     // dettaglio differenze cassa: la direzione vede ammanchi ed eccedenze separati
     const errAmm = err.reduce((s2, e) => s2 + (/ammanco/i.test(e.testo || '') ? parseFloat(e.importo) || 0 : 0), 0);
     const errEcc = err.reduce((s2, e) => s2 + (/eccedenza/i.test(e.testo || '') ? parseFloat(e.importo) || 0 : 0), 0);
     const amm = dati.filter((e) => e.tipo === tipoAmm && _rdInPeriodo(e.data, per.da, per.a)).length;
-    malPrecTot += _rdGiorniMalattia(
-      dati.filter((e) => e.tipo === tipoMal && _rdInPeriodo(e.data, per.daPrec, per.aPrec)),
-    );
+    malPrecTot += _rdGiorniMalattia(dati, per.daPrec, per.aPrec);
     errPrecTot += dati.filter((e) => e.tipo === tipoErr && _rdInPeriodo(e.data, per.daPrec, per.aPrec)).length;
     const mods = getModuliReparto().filter((m) => _rdInPeriodo(m.created_at || m.data_modulo, per.da, per.a));
     const allin = mods.filter((m) => m.tipo === 'allineamento').length;

@@ -883,6 +883,29 @@ function _nomeSimileDist(scritto, nome) {
 // VERIFICA NOME COLLABORATORE (anti-doppioni). Ritorna il nome scelto. Finestra chiusa
 // senza scegliere (clic fuori, Esc): con annullabile=true ritorna null e chi chiama si
 // ferma (Diario); altrimenti il nome cosi come e stato scritto, senza aggiungerlo.
+// perche un nome non si puo aggiungere alla lista, in parole semplici
+async function _nomeNonAggiunto(nome, e) {
+  if (!/duplicate|unique|23505|esiste gi/i.test((e && e.message) || '')) {
+    toastNonRiuscito(nome + ' NON aggiunto alla lista', e);
+    return;
+  }
+  let c = collaboratoriCache.find((x) => x.nome.toLowerCase() === nome.toLowerCase());
+  try {
+    c = c || ((await secGet('collaboratori?nome=ilike.' + encodeURIComponent(nome))) || [])[0];
+  } catch (x) {}
+  const dove = !c
+    ? 'in un altro settore o fra i disattivati'
+    : c.attivo === false
+      ? 'fra i collaboratori disattivati' + (c.reparto_dip ? ' (' + repartoLabel(c.reparto_dip) + ')' : '')
+      : 'nel settore ' + repartoLabel(c.reparto_dip || 'slots');
+  await mostraAvviso(
+    nome +
+      ' è già registrato ' +
+      dove +
+      ', quindi non si può aggiungere qui.\n\nUsa la sua scheda in Impostazioni, Gestione collaboratori (riattivala o dagli anche questo settore), poi riprova.',
+    { titolo: 'Nome già esistente' },
+  );
+}
 async function _verificaNome(nome, annullabile) {
   const _annulla = () => (annullabile ? null : nome);
   if (!nome) return nome;
@@ -950,7 +973,14 @@ async function _verificaNome(nome, annullabile) {
           collaboratoriCache.sort((a, b) => a.nome.localeCompare(b.nome));
           aggiornaNomi();
           toast(nome + ' aggiunto alla lista');
-        } catch (e) {}
+        } catch (e) {
+          // il nome c e gia (altro settore o disattivato) o il database rifiuta: si dice e non si
+          // salva (prima l errore spariva e la registrazione restava senza la persona in lista)
+          this.remove();
+          await _nomeNonAggiunto(nome, e);
+          res(_annulla());
+          return;
+        }
       }
       res(nome);
       this.remove();
@@ -1157,13 +1187,28 @@ function importoConSegno(e) {
   return { txt: fmtCHF(v), colore: '' };
 }
 
-// Conta giorni malattia da una registrazione (1 se singola, N se range)
-function _contaGiorniMalattia(entry) {
-  const m = (entry.testo || '').match(/\((\d+)\s*giorni/);
-  return m ? parseInt(m[1]) : 1;
+// GIORNI DI MALATTIA VERI (22/12/2026): quelli del Piano (_pianoGiorniRegistrazione), non il numero
+// scritto nel testo. Prima «dal 29/12 al 06/01 (9 giorni)» contava 9 giorni a dicembre, e una
+// malattia di 4 giorni dal Diario (una riga per giorno) con «(4 giorni)» nel testo ne contava 16.
+// dal / al (facoltativi, 'YYYY-MM-DD' compresi): solo i giorni del periodo. Chi li usa passa tutte
+// le registrazioni, anche quelle iniziate prima.
+function _giorniMalattiaDi(entry, dal, al) {
+  const gg =
+    typeof _pianoGiorniRegistrazione === 'function'
+      ? _pianoGiorniRegistrazione(entry.testo || '', entry.data)
+      : [giornoDi(entry.data)];
+  return (gg.length ? gg : [giornoDi(entry.data)]).filter((g) => (!dal || g >= dal) && (!al || g <= al));
 }
-function _contaTotaleMalattie(entries, tipoMal) {
-  return entries.filter((e) => e.tipo === tipoMal).reduce((s, e) => s + _contaGiorniMalattia(e), 0);
+function _contaGiorniMalattia(entry, dal, al) {
+  return _giorniMalattiaDi(entry, dal, al).length;
+}
+// lo stesso giorno della stessa persona (Rapporto e Diario) vale una volta sola
+function _contaTotaleMalattie(entries, tipoMal, dal, al) {
+  const visti = new Set();
+  entries.forEach((e) => {
+    if (e.tipo === tipoMal) _giorniMalattiaDi(e, dal, al).forEach((g) => visti.add(e.nome + '|' + g));
+  });
+  return visti.size;
 }
 
 function _highlightField(id) {

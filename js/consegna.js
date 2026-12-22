@@ -119,7 +119,7 @@ async function _inviaConsegnaTurnoEsegui() {
             .filter((s) => s);
     inviaPush(pushDests, 'Consegna ' + turno + ' da ' + getOperatore(), msg.substring(0, 120), 'consegna');
   } catch (e) {
-    toast('Errore invio consegna');
+    toastNonRiuscito('Consegna NON inviata', e);
   }
 }
 // LETTA PER PERSONA (A15 del 23.10): letto_da e l elenco di chi l ha letta («Rossi Mario,
@@ -156,7 +156,7 @@ async function segnaConsegnaLetta(id) {
     renderConsegne();
     aggiornaConsegnaBadge();
   } catch (e) {
-    toast('Errore aggiornamento consegna');
+    toastNonRiuscito('Consegna NON segnata come letta', e);
   }
 }
 // Consegne che un operatore puo' vedere: le sue, quelle destinate a lui o a tutti
@@ -166,14 +166,106 @@ function _consegneVisibiliA(op) {
     (c) => c.operatore === op || _includeOpInCsv(c.destinatario, op) || (isAdmin() && !c.destinatario),
   );
 }
-function renderConsegne() {
-  const el = document.getElementById('consegne-list');
-  if (!el) return;
-  const op = getOperatore();
-  const _consDal = (document.getElementById('cons-filt-dal') || {}).value || '';
-  const _consAl = (document.getElementById('cons-filt-al') || {}).value || '';
-  const _consCerca = ((document.getElementById('cons-filt-cerca') || {}).value || '').trim().toLowerCase();
-  var _cr = _consegneVisibiliA(op).filter((c) => {
+// CONSEGNE PIU VECCHIE (22/12/2026). All accesso si leggono le ultime CONSEGNE_RECENTI; i filtri e
+// «Mostra altre» leggono dal database, a pagine. Prima si cercava solo fra le ultime 50 di tutti i
+// settori e se ne mostravano 20 senza dirlo: una consegna vecchia risultava «Nessuna consegna».
+// Le righe lette dopo hanno _archivio: non entrano nel numero rosso delle non lette.
+const CONSEGNE_RECENTI = 300;
+const CONSEGNE_DA_LEGGERE = 50;
+const CONSEGNE_PASSO = 20;
+const CONSEGNE_PAGINA = 200;
+let _consTutteLette = false; // il database non ne ha altre oltre a quelle recenti
+let _consVista = null; // vista aperta: { chiave, mostra, sotto, fine, inCorso, errore, tagliata }
+function consegneImpostaRecenti(righe) {
+  // le non lette (numero rosso, avviso all accesso) si contano come sempre sulle ultime 50
+  const nuove = (righe || []).map((c, i) => (i < CONSEGNE_DA_LEGGERE ? c : Object.assign({}, c, { _archivio: true })));
+  const ids = new Set(nuove.map((c) => c.id));
+  _consTutteLette = nuove.length < CONSEGNE_RECENTI;
+  consegneCache = nuove.concat((consegneCache || []).filter((c) => c._archivio && !ids.has(c.id)));
+}
+function _consFiltri() {
+  const v = (id) => ((document.getElementById(id) || {}).value || '').trim();
+  return { dal: v('cons-filt-dal'), al: v('cons-filt-al'), cerca: v('cons-filt-cerca').toLowerCase() };
+}
+function _consAggiungi(righe) {
+  const ids = new Set(consegneCache.map((c) => c.id));
+  (righe || []).forEach(
+    (r) => !ids.has(r.id) && ids.add(r.id) && consegneCache.push(Object.assign(r, { _archivio: true })),
+  );
+  consegneCache.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+}
+// una lettura per la vista v: con il testo in tutte le colonne dove si cerca, altrimenti una pagina
+async function _consLeggiPagina(v, f) {
+  const base =
+    'consegne_turno?reparto_dip=eq.' +
+    currentReparto +
+    (f.dal ? '&data_giornata=gte.' + f.dal : '') +
+    (f.al ? '&data_giornata=lte.' + f.al : '');
+  if (f.cerca) {
+    const pat = encodeURIComponent('*' + f.cerca.replace(/[*%_,()\\]/g, ' ').trim() + '*');
+    const parti = await Promise.all(
+      ['messaggio', 'operatore', 'destinatario', 'turno_uscente'].map((c) =>
+        secGet(base + '&' + c + '=ilike.' + pat + '&order=id.desc&limit=' + CONSEGNE_RECENTI),
+      ),
+    );
+    v.fine = true;
+    v.tagliata = parti.some((p) => p.length >= CONSEGNE_RECENTI);
+    return [].concat(...parti);
+  }
+  const righe = await secGet(base + (v.sotto ? '&id=lt.' + v.sotto : '') + '&order=id.desc&limit=' + CONSEGNE_PAGINA);
+  v.fine = righe.length < CONSEGNE_PAGINA;
+  if (righe.length) v.sotto = Math.min(...righe.map((r) => r.id));
+  return righe;
+}
+// legge finche ci sono abbastanza consegne da mostrare (o sono finite)
+async function _consLeggi(v) {
+  if (v.inCorso || v.fine) return;
+  v.inCorso = true;
+  v.errore = '';
+  renderConsegne();
+  try {
+    for (let giri = 0; giri < 10 && !v.fine && _consVista === v; giri++) {
+      _consAggiungi(await _consLeggiPagina(v, _consFiltri()));
+      if (_consFiltrate().length >= v.mostra) break;
+    }
+  } catch (e) {
+    v.errore = erroreInChiaro((e && e.message) || e);
+  }
+  v.inCorso = false;
+  if (_consVista === v) renderConsegne();
+}
+function consegneMostraAltre() {
+  const v = _consVista;
+  if (!v) return;
+  v.mostra += CONSEGNE_PASSO;
+  if (_consFiltrate().length < v.mostra && !v.fine) return _consLeggi(v);
+  renderConsegne();
+}
+function _consPiede(quante) {
+  const v = _consVista;
+  const viste = Math.min(quante, v.mostra);
+  let t = '';
+  if (v.inCorso) t = 'Cerco nelle consegne più vecchie…';
+  else if (v.errore) t = 'Consegne più vecchie non lette: ' + v.errore;
+  else if (quante) t = 'Mostrate ' + viste + (v.fine ? ' di ' + quante : ', ce ne possono essere di più vecchie');
+  if (v.tagliata) t += '. Troppi risultati: restringi le date o scrivi una parola in più.';
+  const altre = !v.inCorso && (viste < quante || !v.fine);
+  if (!t && !altre) return '';
+  return (
+    '<div style="display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap;padding:8px 0;color:var(--muted);font-size:var(--fs-sm,.8125rem)" role="status"><span>' +
+    escP(t) +
+    '</span>' +
+    (altre
+      ? '<button type="button" class="btn-act" onclick="consegneMostraAltre()">' +
+        (v.errore ? 'Riprova' : 'Mostra altre') +
+        '</button>'
+      : '') +
+    '</div>'
+  );
+}
+function _consFiltrate() {
+  const { dal: _consDal, al: _consAl, cerca: _consCerca } = _consFiltri();
+  return _consegneVisibiliA(getOperatore()).filter((c) => {
     const d = (c.data_giornata || c.created_at || '').substring(0, 10);
     if (
       _consCerca &&
@@ -184,13 +276,32 @@ function renderConsegne() {
     if (_consAl && d > _consAl) return false;
     return true;
   });
+}
+function renderConsegne() {
+  const el = document.getElementById('consegne-list');
+  if (!el) return;
+  const op = getOperatore();
+  const f = _consFiltri();
+  const chiave = JSON.stringify([currentReparto, op, f]);
+  if (!_consVista || _consVista.chiave !== chiave) {
+    const v = { chiave, mostra: CONSEGNE_PASSO, sotto: 0, fine: _consTutteLette, inCorso: false, errore: '' };
+    _consVista = v;
+    clearTimeout(window._consAttesa);
+    // con un filtro si guarda subito anche nel database (dopo una pausa, mentre si scrive)
+    if (!v.fine && (f.dal || f.al || f.cerca))
+      window._consAttesa = setTimeout(() => _consVista === v && _consLeggi(v), 350);
+  }
+  const _cr = _consFiltrate();
   if (!_cr.length) {
     el.innerHTML =
-      '<div class="empty-state"><p>Nessuna consegna</p><small>Le consegne appariranno qui dopo essere state inviate</small></div>';
+      (f.dal || f.al || f.cerca
+        ? '<div class="empty-state"><p>Nessuna consegna trovata</p><small>Cambia le date o la parola cercata</small></div>'
+        : '<div class="empty-state"><p>Nessuna consegna</p><small>Le consegne appariranno qui dopo essere state inviate</small></div>') +
+      _consPiede(0);
     return;
   }
   el.innerHTML = _cr
-    .slice(0, 20)
+    .slice(0, _consVista.mostra)
     .map((c) => {
       const d = new Date(c.created_at);
       const isAlta = c.priorita === 'alta';
@@ -260,6 +371,7 @@ function renderConsegne() {
       );
     })
     .join('');
+  el.insertAdjacentHTML('beforeend', _consPiede(_cr.length));
 }
 function modificaConsegna(id) {
   const c = consegneCache.find((x) => x.id === id);
@@ -296,7 +408,7 @@ async function salvaModificaConsegna(id) {
     renderConsegne();
     toast('Consegna modificata');
   } catch (e) {
-    toast('Errore modifica consegna');
+    toastNonRiuscito('Consegna NON modificata', e);
   }
 }
 async function annullaConsegna(id) {
@@ -331,7 +443,7 @@ async function annullaConsegna(id) {
     aggiornaConsegnaBadge();
     toast('Consegna annullata');
   } catch (e) {
-    toast('Errore annullamento consegna');
+    toastNonRiuscito('Invio NON annullato', e);
   }
 }
 function aggiornaConsegnaBadge() {
@@ -339,7 +451,7 @@ function aggiornaConsegnaBadge() {
   const badge = document.getElementById('consegna-badge');
   if (!badge || !op) return;
   const nonLette = getConsegneReparto().filter(
-    (c) => !_consegnaLettaDa(c, op) && c.operatore !== op && _includeOpInCsv(c.destinatario, op),
+    (c) => !c._archivio && !_consegnaLettaDa(c, op) && c.operatore !== op && _includeOpInCsv(c.destinatario, op),
   ).length;
   if (nonLette) {
     badge.style.display = 'inline';
@@ -355,7 +467,7 @@ function mostraConsegnaLogin() {
   // «letta» da chi non poteva leggerla e l autore non poteva piu correggerla
   if (typeof isVis === 'function' && !isVis('consegna')) return;
   const nonLette = getConsegneReparto().filter(
-    (c) => !_consegnaLettaDa(c, op) && c.operatore !== op && _includeOpInCsv(c.destinatario, op),
+    (c) => !c._archivio && !_consegnaLettaDa(c, op) && c.operatore !== op && _includeOpInCsv(c.destinatario, op),
   );
   if (!nonLette.length) return;
   const ultima = nonLette[0];
@@ -420,6 +532,17 @@ async function _completaPromemoriaDaHome(id) {
   await completaPromemoria(id);
   renderDashboard();
 }
+// GIORNATA DI GIOCO DI UNA REGISTRAZIONE: come getGiornataCasino, fino alle 6 vale il giorno prima.
+// Prima si confrontava la data UTC: di notte le registrazioni appena fatte non contavano. Quelle
+// nate dal Rapporto portano gia il giorno del rapporto (l ora e solo quella del salvataggio).
+function _giornataRegistrazione(e) {
+  const g = giornoDi(e && e.data);
+  if (!g || /da rapporto (PRESTO|NOTTE)/.test(e.testo || '') || !/T\d/.test(String(e.data))) return g;
+  const d = new Date(e.data);
+  if (d.getHours() >= 6) return g;
+  d.setDate(d.getDate() - 1);
+  return dataLocaleISO(d);
+}
 function renderDashboard() {
   const oggi = getGiornataCasino();
   const now = new Date();
@@ -441,7 +564,7 @@ function renderDashboard() {
     _rm = getMaisonRepartoExpanded();
   const maisonOggi = _rm.filter((r) => r.data_giornata === oggi).reduce((s, r) => s + parseFloat(r.costo || 0), 0);
   const alertCassa = checkCassaAlerts().length;
-  const regOggi = _rd.filter((e) => e.data && e.data.startsWith(oggi)).length;
+  const regOggi = _rd.filter((e) => _giornataRegistrazione(e) === oggi).length;
   const alertRischio = checkRischioAlerts().length;
   let statsH = '';
   // proposte di punti da approvare (solo per chi approva, punti-proposte.js)
@@ -805,8 +928,9 @@ function renderDashboard() {
         .map((e) => {
           const d = new Date(e.data);
           const ne = _jsArg(e.nome);
-          const gdD = d.getHours() < 6;
-          const gdDt = gdD ? new Date(d.getTime() - 86400000) : null;
+          const gdS = _giornataRegistrazione(e);
+          const gdD = gdS !== giornoDi(e.data);
+          const gdDt = gdD ? new Date(gdS + 'T12:00:00') : null;
           const gdB = gdD
             ? '<span class="mini-badge" style="background:var(--accent2)">GD ' +
               gdDt.getDate() +
@@ -948,7 +1072,7 @@ function _renderDashSettimana(_rd, _rm) {
         d6.getFullYear();
     }
   }
-  const regPerGiorno = sett.map((ds) => _rd.filter((e) => e.data && e.data.startsWith(ds)).length);
+  const regPerGiorno = sett.map((ds) => _rd.filter((e) => _giornataRegistrazione(e) === ds).length);
   const maisonPerGiorno = sett.map((ds) =>
     _rm.filter((r) => r.data_giornata === ds).reduce((s, r) => s + parseFloat(r.costo || 0), 0),
   );
@@ -1095,9 +1219,9 @@ async function generaReportSettimanale(sez) {
   }
   const dalLabel = new Date(sett[0] + 'T12:00:00').toLocaleDateString('it-IT'),
     alLabel = new Date(sett[6] + 'T12:00:00').toLocaleDateString('it-IT');
-  const settData = getDatiReparto().filter((e) => e.data >= sett[0] && e.data <= sett[6] + 'T23:59:59');
+  const settData = getDatiReparto().filter((e) => giornoDi(e.data) >= sett[0] && giornoDi(e.data) <= sett[6]);
   const settMaison = getMaisonRepartoExpanded().filter((r) => r.data_giornata >= sett[0] && r.data_giornata <= sett[6]);
-  const settModuli = getModuliReparto().filter((m) => (m.created_at || m.data_modulo || '') >= sett[0]);
+  const settModuli = getModuliReparto().filter((m) => giornoDi(m.created_at || m.data_modulo) >= sett[0]);
   const settPM = promemoriaCache.filter(
     (p) =>
       (!p.reparto_dip || p.reparto_dip === currentReparto) && p.data_scadenza >= sett[0] && p.data_scadenza <= sett[6],
@@ -1126,7 +1250,7 @@ async function generaReportSettimanale(sez) {
     const totMaison = settMaison.reduce((s, r) => s + parseFloat(r.costo || 0), 0);
     if (sez.panoramica) {
       const nErr = settData.filter((e) => e.tipo === nomeCorrente('Errore')).length;
-      const nMal = _contaTotaleMalattie(settData, nomeCorrente('Malattia'));
+      const nMal = _contaTotaleMalattie(getDatiReparto(), nomeCorrente('Malattia'), sett[0], sett[6]);
       const nAllin = settModuli.filter((m) => m.tipo === 'allineamento').length;
       const nRdi = settModuli.filter((m) => m.tipo === 'rdi').length;
       const nApprMod = settModuli.filter((m) => m.tipo === 'apprezzamento').length;
@@ -1421,7 +1545,7 @@ function generaReportSettimanaleCSV() {
   }
   const dalL = new Date(sett[0] + 'T12:00:00').toLocaleDateString('it-IT'),
     alL = new Date(sett[6] + 'T12:00:00').toLocaleDateString('it-IT');
-  const settData = getDatiReparto().filter((e) => e.data >= sett[0] && e.data <= sett[6] + 'T23:59:59');
+  const settData = getDatiReparto().filter((e) => giornoDi(e.data) >= sett[0] && giornoDi(e.data) <= sett[6]);
   const settMaison = getMaisonRepartoExpanded().filter((r) => r.data_giornata >= sett[0] && r.data_giornata <= sett[6]);
   const settSE = getSpeseReparto().filter((r) => r.data_spesa >= sett[0] && r.data_spesa <= sett[6]);
   const rows = [
@@ -1481,13 +1605,10 @@ function _getDatiAnno(anno) {
   const start = anno + '-01-01',
     end = anno + '-12-31';
   return {
-    data: getDatiReparto().filter((e) => e.data >= start && e.data <= end + 'T23:59:59'),
+    data: getDatiReparto().filter((e) => giornoDi(e.data) >= start && giornoDi(e.data) <= end),
     maison: getMaisonRepartoExpanded().filter((r) => r.data_giornata >= start && r.data_giornata <= end),
     spese: getSpeseReparto().filter((r) => r.data_spesa >= start && r.data_spesa <= end),
-    moduli: getModuliReparto().filter(
-      (m) =>
-        (m.created_at || m.data_modulo || '') >= start && (m.created_at || m.data_modulo || '') <= end + 'T23:59:59',
-    ),
+    moduli: getModuliReparto().filter((m) => giornoDi(m.created_at || m.data_modulo).startsWith(anno + '-')),
   };
 }
 async function generaReportAnnuale(sez) {
@@ -1512,7 +1633,7 @@ async function generaReportAnnuale(sez) {
   const anno = _getAnnoCorrente();
   const d = _getDatiAnno(anno);
   const nErr = d.data.filter((e) => e.tipo === nomeCorrente('Errore')).length;
-  const nMal = _contaTotaleMalattie(d.data, nomeCorrente('Malattia'));
+  const nMal = _rdGiorniMalattia(getDatiReparto(), anno + '-01', anno + '-12');
   const totMaison = d.maison.reduce((s, r) => s + parseFloat(r.costo || 0), 0);
   const totSE = d.spese.reduce((s, r) => s + parseFloat(r.importo || 0), 0);
   try {
@@ -1575,7 +1696,7 @@ async function generaReportAnnuale(sez) {
     const mesiBody = [];
     for (let m = 0; m < 12; m++) {
       const ms = anno + '-' + String(m + 1).padStart(2, '0');
-      const mData = d.data.filter((e) => e.data.startsWith(ms));
+      const mData = d.data.filter((e) => giornoDi(e.data).startsWith(ms));
       const mMaison = d.maison.filter((r) => r.data_giornata.startsWith(ms));
       const mSE = d.spese.filter((r) => r.data_spesa.startsWith(ms));
       if (mData.length || mMaison.length || mSE.length)
@@ -1676,7 +1797,7 @@ function generaReportAnnualeCSV() {
   for (var m = 0; m < 12; m++) {
     var ms = anno + '-' + String(m + 1).padStart(2, '0');
     var mData = d.data.filter(function (e) {
-      return e.data.startsWith(ms);
+      return giornoDi(e.data).startsWith(ms);
     });
     var mMaison = d.maison.filter(function (r) {
       return r.data_giornata.startsWith(ms);
@@ -1690,7 +1811,7 @@ function generaReportAnnualeCSV() {
       mData.filter(function (e) {
         return e.tipo === nomeCorrente('Errore');
       }).length,
-      _contaTotaleMalattie(mData, nomeCorrente('Malattia')),
+      _rdGiorniMalattia(getDatiReparto(), ms, ms),
       fmtCHF(
         mMaison.reduce(function (s, r) {
           return s + parseFloat(r.costo || 0);

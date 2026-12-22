@@ -96,6 +96,180 @@ async function diarioCercaArchivio(q) {
   ]);
   return _diarioUnisci((a || []).concat(b || []));
 }
+// DATI DEI COLLEGHI TORNANDO SULLA FINESTRA (22/12/2026). Diario, Maison, Inventario e Consegne si
+// leggevano solo all accesso: con due PC accesi le giacenze e gli elenchi restavano vecchi per ore.
+// Tornando sulla finestra (al massimo una volta al minuto) si rileggono quelli della pagina aperta;
+// gli altri quando si apre la loro pagina. Mai mentre si scrive in una casella, con una finestra
+// aperta o con un salvataggio in corso: si riprova appena si esce dalla casella.
+// Si rileggono gli ultimi DATI_RILETTI_GIORNI giorni; il resto dell archivio in memoria resta.
+const DATI_RILETTI_GIORNI = 92;
+const DATI_RILETTI_OGNI = 60000;
+const _DATI_PAGINA = {
+  dashboard: ['diario', 'consegna'],
+  diario: ['diario'],
+  maison: ['maison'],
+  inventario: ['maison', 'inventario'],
+  consegna: ['consegna'],
+};
+let _datiVecchi = {};
+let _datiLetti = 0;
+let _datiInCorso = false;
+// righe in memoria con quelle rilette al posto di quelle dal giorno «da» in poi
+function _datiFondi(vecchie, nuove, campo, da) {
+  const ids = new Set(nuove.map((r) => r.id));
+  return nuove
+    .concat((vecchie || []).filter((r) => String(r[campo] || '').substring(0, 10) < da && !ids.has(r.id)))
+    .sort((a, b) => String(b[campo] || '').localeCompare(String(a[campo] || '')));
+}
+const _datiDiversi = (a, b) => JSON.stringify(a) !== JSON.stringify(b);
+// ogni lettura ritorna la funzione che mette i dati in memoria (true = qualcosa e cambiato)
+const _DATI_LEGGI = {
+  async diario(da) {
+    const r = await secGet('registrazioni?data=gte.' + da + '&order=data.desc');
+    return () => {
+      const prima = datiCache;
+      datiCache = _datiFondi(
+        prima,
+        r.filter((e) => !e.eliminato),
+        'data',
+        da,
+      );
+      return _datiDiversi(prima, datiCache);
+    };
+  },
+  async maison(da) {
+    const [costi, spese, schede, regali, note] = await Promise.all([
+      secGet('costi_maison?data_giornata=gte.' + da + '&order=data_giornata.desc'),
+      secGet('spese_extra?data_spesa=gte.' + da + '&order=data_spesa.desc'),
+      secGet('maison_budget?order=nome.asc'),
+      secGet('regali_maison?order=created_at.desc'),
+      secGet('note_clienti?order=created_at.desc'),
+    ]);
+    return () => {
+      const foto = () => [
+        maisonCache,
+        maisonAnonCache,
+        speseExtraCache,
+        speseExtraAnonCache,
+        maisonBudgetCache,
+        regaliCache,
+        noteClientiCache,
+      ];
+      const prima = foto();
+      _maisonImpostaCache(_datiFondi(maisonCache.concat(maisonAnonCache), costi, 'data_giornata', da));
+      _speseImpostaCache(_datiFondi(speseExtraCache.concat(speseExtraAnonCache), spese, 'data_spesa', da));
+      maisonBudgetCache = schede.filter((b) => !b.eliminato);
+      regaliCache = regali;
+      noteClientiCache = note;
+      return _datiDiversi(prima, foto());
+    };
+  },
+  async inventario() {
+    const r = await secGet('inventario?order=data_movimento.desc');
+    return () => {
+      const prima = inventarioCache;
+      inventarioCache = r;
+      return _datiDiversi(prima, r);
+    };
+  },
+  async consegna() {
+    const r = await secGet('consegne_turno?order=id.desc&limit=' + CONSEGNE_RECENTI);
+    return () => {
+      const prima = consegneCache;
+      consegneImpostaRecenti(r);
+      return _datiDiversi(prima, consegneCache);
+    };
+  },
+};
+function _datiRidisegna(pg) {
+  const y = window.scrollY;
+  if (pg === 'dashboard') renderDashboard();
+  else if (pg === 'diario') {
+    aggiornaNomi();
+    render();
+    updateStats();
+    renderCassaAlerts();
+    renderRischioAlerts();
+    renderAmmonimentiAlerts();
+  } else if (pg === 'maison') {
+    renderMaisonDashboard();
+    renderMaisonBudgetUI();
+    renderMaisonBudgetAlerts();
+    renderSpeseExtra();
+    renderRegali();
+  } else if (pg === 'inventario') renderInventario();
+  else if (pg === 'consegna') renderConsegne();
+  aggiornaConsegnaBadge();
+  if (window.scrollY !== y) window.scrollTo(0, y);
+}
+// si sta scrivendo, c e una finestra aperta o un salvataggio in corso: non si tocca niente
+function _datiOccupato(pg) {
+  const el = document.activeElement;
+  if (
+    el &&
+    el.matches &&
+    el.matches(
+      'textarea, select, [contenteditable="true"], input:not([type=checkbox]):not([type=radio]):not([type=button])',
+    )
+  )
+    return true;
+  if (_scrittureInCorso > 0 || (typeof _salvataggiInCorso !== 'undefined' && _salvataggiInCorso.size)) return true;
+  if (
+    document.querySelector(
+      '#pwd-modal:not(.hidden), #modal-overlay:not(.hidden), #profilo-modal:not(.hidden), #note-modal:not(.hidden), .finestra-velo:not([hidden])',
+    )
+  )
+    return true;
+  // l inventario ridisegna anche i suoi moduli: se c e un dato scritto e non salvato si aspetta
+  return (
+    pg === 'inventario' &&
+    [...document.querySelectorAll('#page-inventario input, #page-inventario textarea')].some(
+      (x) =>
+        x.offsetParent &&
+        !x._flatpickr &&
+        !x.readOnly &&
+        !/filt/.test(x.id) &&
+        x.type !== 'checkbox' &&
+        x.value !== x.defaultValue,
+    )
+  );
+}
+async function datiRileggiSeServe() {
+  if (_datiInCorso || !window._loadAllDone || !getOpToken() || document.visibilityState !== 'visible') return;
+  const pg = localStorage.getItem('pagina_corrente') || 'dashboard';
+  const gruppi = (_DATI_PAGINA[pg] || []).filter((g) => _datiVecchi[g]);
+  if (!gruppi.length || _datiOccupato(pg)) return;
+  _datiInCorso = true;
+  const scritture = _scrittureFatte;
+  const d = new Date();
+  d.setDate(d.getDate() - DATI_RILETTI_GIORNI);
+  try {
+    const pronte = await Promise.all(gruppi.map((g) => _DATI_LEGGI[g](dataLocaleISO(d))));
+    // mentre si leggeva si e scritto qualcosa (o si e cambiata pagina): si rifa al prossimo giro
+    if (scritture !== _scrittureFatte || _datiOccupato(pg)) return;
+    const cambiato = pronte.map((f) => f()).some(Boolean);
+    gruppi.forEach((g) => delete _datiVecchi[g]);
+    if (cambiato && pg === (localStorage.getItem('pagina_corrente') || 'dashboard')) _datiRidisegna(pg);
+  } catch (e) {
+    /* rete assente: restano i dati che ci sono, si riprova al prossimo ritorno */
+  } finally {
+    _datiInCorso = false;
+  }
+}
+function _datiTornatoSullaFinestra() {
+  if (document.visibilityState !== 'visible' || !window._loadAllDone) return;
+  if (Date.now() - _datiLetti >= DATI_RILETTI_OGNI) {
+    _datiLetti = Date.now();
+    Object.keys(_DATI_LEGGI).forEach((g) => (_datiVecchi[g] = true));
+  }
+  datiRileggiSeServe();
+}
+if (typeof document !== 'undefined' && document.addEventListener && typeof window.addEventListener === 'function') {
+  document.addEventListener('visibilitychange', _datiTornatoSullaFinestra);
+  // due finestre affiancate: la pagina e sempre visibile, conta il clic sulla finestra
+  window.addEventListener('focus', _datiTornatoSullaFinestra);
+  document.addEventListener('focusout', () => setTimeout(datiRileggiSeServe, 800));
+}
 async function loadAll() {
   // Caricamento parallelo: impostazioni + dati + tabelle.
   // secGet ora lancia se il database rifiuta: se la lettura fallisce si avvisa
@@ -375,7 +549,7 @@ async function loadAll() {
     secGet('costi_maison?order=data_giornata.desc'),
     secGet('maison_budget?order=nome.asc'),
     secGet('promemoria?order=data_scadenza.asc'),
-    secGet('consegne_turno?order=created_at.desc&limit=50'),
+    secGet('consegne_turno?order=id.desc&limit=' + CONSEGNE_RECENTI),
     secGet('spese_extra?order=data_spesa.desc'),
     secGet('regali_maison?order=created_at.desc'),
     secGet('note_clienti?order=created_at.desc'),
@@ -434,7 +608,7 @@ async function loadAll() {
   // i clienti tolti (nel Cestino) non sono nella scheda ne fra i nomi della Maison
   maisonBudgetCache = (maisonB || []).filter((b) => !b.eliminato);
   promemoriaCache = promemoriaD || [];
-  consegneCache = consegneD || [];
+  consegneImpostaRecenti(consegneD);
   _speseImpostaCache(speseD);
   regaliCache = regaliD || [];
   noteClientiCache = noteClD || [];
@@ -465,6 +639,8 @@ async function loadAll() {
   if (typeof _checkGiubileiNotifiche === 'function') _checkGiubileiNotifiche().catch(() => {});
   // Health check silenzioso (solo se loggato)
   if (getOpToken()) _healthCheck();
+  _datiVecchi = {};
+  _datiLetti = Date.now();
   // dati pronti: se l'utente ha già aperto il Piano (era vuoto in attesa
   // dei dati), lo ridisegniamo ora che collaboratori e cache ci sono
   window._loadAllDone = true;
