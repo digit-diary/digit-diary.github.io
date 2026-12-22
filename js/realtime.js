@@ -674,8 +674,25 @@ function _filtroSqlClausola(k, v) {
 // Chiamata RPC che NON puo' fallire in silenzio: se il database risponde con
 // un errore, qui diventa un'eccezione con il testo del database. Le funzioni
 // secure_* la usano tutte, cosi' "salvato" vuol dire salvato davvero.
+// Le scritture (tutto cio che non e secure_read) si contano: chi rilegge i dati in sottofondo
+// (datiRileggiSeServe in api.js) scarta la lettura se nel frattempo si e scritto qualcosa
+let _scrittureFatte = 0;
+let _scrittureInCorso = 0;
 async function _rpcSicura(fn, params) {
-  const r = await sbRpc(fn, params);
+  const scrive = fn !== 'secure_read';
+  if (scrive) {
+    _scrittureFatte++;
+    _scrittureInCorso++;
+  }
+  let r;
+  try {
+    r = await sbRpc(fn, params);
+  } finally {
+    if (scrive) {
+      _scrittureFatte++;
+      _scrittureInCorso--;
+    }
+  }
   if (r === null && _sbUltimoErrore && _sbUltimoErrore.fn === fn) {
     const err = new Error(_sbErroreTesto(_sbUltimoErrore));
     err.status = _sbUltimoErrore.status;
@@ -787,7 +804,7 @@ async function _secPostRaw(table, data) {
       }
     }
     const err = new Error(
-      'Connessione interrotta durante il salvataggio: controlla se e stato salvato prima di riprovare',
+      'Connessione interrotta durante il salvataggio: controlla se è stato salvato prima di riprovare',
     );
     err.rete = true;
     throw err;

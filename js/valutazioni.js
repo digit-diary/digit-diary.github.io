@@ -383,6 +383,8 @@ function apriValutazioneEditor(nome, anno, tipo) {
   const a = anno || new Date().getFullYear();
   const tp = tipo || 'valutazione';
   const esistente = getValutazioniCollab(nome).find((v) => v.anno === a && v.tipo === tp);
+  // la scheda aperta: salvando con un altro anno o tipo si guarda di non coprirne un altra
+  window._valEditorId = esistente ? esistente.id : null;
   const aree = _areeNormalizza((esistente && esistente.aree) || {});
   const note = (esistente && esistente.aree_note) || {};
   const sug = _suggerisciAree(nome);
@@ -524,6 +526,28 @@ async function _salvaValutazioneEsegui(nome) {
   }
   const anno = parseInt((document.getElementById('val-anno') || {}).value) || new Date().getFullYear();
   const tipo = (document.getElementById('val-tipo') || {}).value || 'valutazione';
+  // ANNO O TIPO CAMBIATI E LA SCHEDA C E GIA (22/12/2026): prima il contenuto a video copriva quella
+  // scheda senza chiedere (a gennaio l anno proposto e quello nuovo: facile sbagliare)
+  const _altra = _valSchedaCoperta(getValutazioniCollab(nome), anno, tipo, window._valEditorId);
+  if (_altra) {
+    const scelta = await chiediScelta(
+      'Per ' +
+        nome +
+        ' esiste già la ' +
+        tipo +
+        ' ' +
+        anno +
+        (_altra.valutatore ? ' (valutatore: ' + _altra.valutatore + ')' : '') +
+        ', ed è un’altra scheda. Cosa faccio?',
+      [
+        { valore: 'apri', etichetta: 'Apri la scheda ' + anno + ' (quello che vedi ora non si salva)' },
+        { valore: 'copri', etichetta: 'Sostituisci la scheda ' + anno + ' con questa' },
+      ],
+      { titolo: 'Valutazione già esistente' },
+    );
+    if (scelta === 'apri') apriValutazioneEditor(nome, anno, tipo);
+    if (scelta !== 'copri') return;
+  }
   const aree = {};
   const areeNote = {};
   AREE_VALUTAZIONE.forEach((a) => {
@@ -585,6 +609,11 @@ async function _salvaValutazioneEsegui(nome) {
     console.error(e);
     toastNonRiuscito('Valutazione NON salvata', e);
   }
+}
+// la scheda (diversa da quella aperta) che un salvataggio con questo anno e tipo coprirebbe
+function _valSchedaCoperta(schede, anno, tipo, idAperta) {
+  const v = (schede || []).find((x) => x.anno === anno && x.tipo === tipo);
+  return v && v.id !== idAperta ? v : null;
 }
 // Data della valutazione dal campo dell'editor; senza campo resta quella gia' salvata, oggi solo
 // per una scheda nuova (23/10/2026: prima ogni Salva rimetteva la data di oggi)
@@ -916,7 +945,7 @@ async function importaValutazioneExcel(input, nome) {
     document.getElementById('pwd-modal').classList.remove('hidden');
   } catch (e) {
     console.error(e);
-    toast('Errore lettura file: ' + e.message);
+    toastNonRiuscito('File NON letto', e);
   }
 }
 // Riga nuova di una valutazione importata (23/10/2026): valutatore e data sono quelli scritti nel

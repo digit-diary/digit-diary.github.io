@@ -966,7 +966,7 @@ async function importaProtocolloExcel(compKey, input) {
     renderFormazione();
   } catch (e) {
     console.error(e);
-    toast('Errore lettura protocollo');
+    toastNonRiuscito('Protocollo NON letto', e);
   }
 }
 
@@ -1730,7 +1730,7 @@ async function registraFormazioneSvolta() {
     renderFormazione();
     toast('Formazione registrata per ' + nome);
   } catch (e) {
-    toast('Errore registrazione formazione');
+    toastNonRiuscito('Formazione NON registrata', e);
   }
 }
 
@@ -2131,7 +2131,7 @@ async function _toggleCompetenzaEsegui(collabId, key, cb) {
     renderFormazione();
   } catch (e) {
     cb.checked = !attiva;
-    toast('Errore salvataggio competenza');
+    toastNonRiuscito('Competenza NON salvata', e);
   }
 }
 // rif (punti automatici di copertura, cambio turno e rifiuto): { assente, data } = la persona
@@ -2331,7 +2331,7 @@ async function _assegnaPuntiRapidoEsegui() {
       }, 300);
     }
   } catch (e) {
-    toast('Errore assegnazione punti');
+    toastNonRiuscito('Punti NON assegnati', e);
   }
 }
 async function registraPremioConsegnato(nome, premio) {
@@ -2422,7 +2422,7 @@ async function registraPremioConsegnato(nome, premio) {
     renderFormazione();
     toast('Premio registrato per ' + nome);
   } catch (e) {
-    toast('Errore registrazione premio');
+    toastNonRiuscito('Premio NON registrato', e);
   }
 }
 async function eliminaPuntiEvento(id) {
@@ -2450,7 +2450,7 @@ async function eliminaPuntiEvento(id) {
     renderFormazione();
     toast('Eliminato');
   } catch (e) {
-    toast('Errore eliminazione');
+    toastNonRiuscito('Riga dei punti NON eliminata', e);
   }
 }
 
@@ -4214,7 +4214,7 @@ async function _rimuoviEventoCopertura(id) {
     _renderPopupCopertura();
     if (typeof render === 'function' && localStorage.getItem('pagina_corrente') === 'diario') render();
   } catch (e) {
-    toast('Errore rimozione');
+    toastNonRiuscito('NON rimosso', e);
   }
 }
 async function _chiudiPopupCopertura(conferma) {

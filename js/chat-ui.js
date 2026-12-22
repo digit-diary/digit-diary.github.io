@@ -60,7 +60,7 @@ async function inviaNotaCollega() {
     toast('Nota inviata a ' + dests.join(', '));
     inviaPush(dests, 'Nota da ' + da, msg.substring(0, 120), 'nota', true);
   } catch (e) {
-    toast('Errore invio: ' + e.message);
+    toastNonRiuscito('Nota NON inviata', e);
   }
 }
 async function segnaNotaLetta(id) {
@@ -68,7 +68,7 @@ async function segnaNotaLetta(id) {
     await _chatPatchMessage(id, { letta: true });
     renderNoteCollega();
   } catch (e) {
-    toast('Errore aggiornamento nota');
+    toastNonRiuscito('Nota NON segnata come letta', e);
   }
 }
 function rispondiNota(mittente, notaId) {
@@ -99,7 +99,7 @@ async function eliminaNotaCollega(id, ruolo) {
     renderNoteCollega();
     toast('Nota rimossa');
   } catch (e) {
-    toast('Errore rimozione nota');
+    toastNonRiuscito('Nota NON eliminata', e);
   }
 }
 function modificaNotaCollega(id) {
@@ -178,7 +178,7 @@ async function salvaModificaNota(id) {
     renderNoteCollega();
     toast('Nota modificata');
   } catch (e) {
-    toast('Errore modifica nota');
+    toastNonRiuscito('Nota NON modificata', e);
   }
 }
 async function eliminaNotaSmart(id) {
@@ -796,7 +796,7 @@ async function _confermaAggiungiMembri(gid, partner) {
     renderNoteCollega();
     toast(nuovi.map((n) => _nomeBreve(n)).join(', ') + ' aggiunt' + (nuovi.length === 1 ? 'o/a' : 'i') + ' al gruppo');
   } catch (e) {
-    toast('Errore: ' + e.message);
+    toastNonRiuscito('Persone NON aggiunte al gruppo', e);
   }
 }
 function apriConversazioneGruppo(reparto) {
@@ -1483,7 +1483,7 @@ async function toggleReazione(noteId, emoji) {
         if (timeEl) timeEl.after(newEl);
       }
     }
-    toast('Errore salvataggio reazione, riprova');
+    toastNonRiuscito('Reazione NON salvata', e);
   }
 }
 function renderReazioni(note) {
@@ -1630,7 +1630,7 @@ async function _eseguiInoltro(noteId, destKey, isSingle) {
     toast('Messaggio inoltrato');
     inviaPush(dests, 'Nota da ' + op, '[Inoltrato] ' + msgText.substring(0, 100), 'nota', true);
   } catch (e) {
-    toast('Errore inoltro: ' + e.message);
+    toastNonRiuscito('Messaggio NON inoltrato', e);
   }
 }
 // un salvataggio alla volta: il doppio click creava righe doppie (unaVoltaSola in utils.js)
@@ -1844,7 +1844,7 @@ async function _inviaNotaChatEsegui() {
     toast(_sendUrgent ? 'Messaggio urgente inviato' : 'Nota inviata');
     inviaPush(dests, (_sendUrgent ? '\u26A0\uFE0F URGENTE da ' : 'Nota da ') + op, msg.substring(0, 120), 'nota', true);
   } catch (e) {
-    toast('Errore invio');
+    toastNonRiuscito('Messaggio NON inviato', e);
   }
 }
 // Filtra conversazioni nella lista (cerca in nome + tutti i messaggi)
@@ -1997,7 +1997,7 @@ async function toggleImportante(noteId) {
     // Rollback
     if (cm) cm.importante = !nuovoVal;
     _chatBuildNoteCache();
-    toast('Errore salvataggio');
+    toastNonRiuscito('Segno «importante» NON salvato', e);
     if (window._noteConvAttiva) renderNoteChat(window._noteConvAttiva);
   }
 }
@@ -2154,16 +2154,14 @@ function _moduloCampi(m) {
   };
 }
 // Malattie: UNA unita' in scheda, confronto, media team e PDF. Si contano i
-// giorni (somma dei range, via _contaGiorniMalattia di utils.js) e, tra
+// giorni (via _contaTotaleMalattie di utils.js) e, tra
 // parentesi, gli episodi. Prima la scheda mostrava giorni e il confronto episodi.
 function _malattieDi(entries, tipoMal) {
   var ep = entries.filter(function (e) {
     return e.tipo === tipoMal;
   });
   return {
-    giorni: ep.reduce(function (s, e) {
-      return s + _contaGiorniMalattia(e);
-    }, 0),
+    giorni: _contaTotaleMalattie(ep, tipoMal),
     episodi: ep.length,
   };
 }
@@ -3415,18 +3413,20 @@ async function salvaDataAssunzione(nome) {
   try {
     await secPatch('collaboratori', 'id=eq.' + c.id, { data_assunzione: val });
     c.data_assunzione = val;
+    let hrOk = true;
     if (val !== prima)
-      await _insertHrEvento(
+      hrOk = await _insertHrEvento(
         nome,
         'assunzione',
         'Inizio contratto: ' + new Date(val + 'T12:00:00').toLocaleDateString('it-IT'),
         val,
       );
     logAzione('Inizio contratto', nome + ' · ' + val);
-    toast('Inizio contratto salvato');
+    // la data e salvata; se la riga dello Storico HR e stata rifiutata resta a video quell avviso
+    if (hrOk) toast('Inizio contratto salvato');
     apriSchedaCollaboratore(nome);
   } catch (e) {
-    toast('Errore salvataggio');
+    toastNonRiuscito('Inizio contratto NON salvato', e);
   }
 }
 async function salvaFineRapporto(nome, togli) {
@@ -3484,7 +3484,7 @@ async function _salvaFineContratto(nome, val, togli) {
   try {
     await secPatch('collaboratori', 'id=eq.' + c.id, { data_fine_rapporto: val });
     c.data_fine_rapporto = val;
-    await _insertHrEvento(
+    const hrOk = await _insertHrEvento(
       nome,
       togli ? 'altro' : 'cessazione',
       togli
@@ -3493,7 +3493,7 @@ async function _salvaFineContratto(nome, val, togli) {
       val || oggiLocale(),
     );
     logAzione(togli ? 'Fine contratto tolta' : 'Fine contratto', nome + (val ? ' · ultimo giorno ' + val : ''));
-    toast(togli ? nome + ' torna operativo' : 'Fine contratto salvata');
+    if (hrOk) toast(togli ? nome + ' torna operativo' : 'Fine contratto salvata');
     return true;
   } catch (e) {
     toastErrore('Fine contratto non salvata: ' + ((e && e.message) || e));
@@ -3511,7 +3511,7 @@ async function eliminaHrEvento(id, nome) {
     logAzione('Evento HR eliminato', nome + ' ID ' + id);
     apriSchedaCollaboratore(nome);
   } catch (e) {
-    toast('Errore eliminazione');
+    toastNonRiuscito('Evento dello Storico HR NON eliminato', e);
   }
 }
 
@@ -3821,7 +3821,7 @@ async function salvaSchedaNascita(nome) {
     logAzione('Data nascita collaboratore', nome + ' → ' + (val || 'rimossa'));
     toast(val ? 'Data nascita salvata' : 'Data nascita eliminata');
   } catch (e) {
-    toast('Errore salvataggio');
+    toastNonRiuscito('Data di nascita NON salvata', e);
   }
 }
 
