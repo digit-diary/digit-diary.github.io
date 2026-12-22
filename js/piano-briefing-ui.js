@@ -165,7 +165,7 @@ function _briefOrarioHM(s) {
 // con un ALTRO colore e un'etichetta (es. valet: coordinatore segnato in rosso
 // nel piano, sul foglio del briefing si vede verde). Configurabili dalla tab
 // Briefing. Impostazione 'brief_evidenziazioni':
-//   { valet: [ { da:'#FF6B6B', a:'#95E06C', label:'Coordinatore' } ] }
+//   { valet: [ { da:'#FF0000', a:'#92D050', label:'Coordinatore' } ] }
 function _briefEvidenziazioni(rep) {
   const cfg = window._briefEvidCfg || {};
   const lista = cfg[rep || _pianoReparto()];
@@ -173,9 +173,9 @@ function _briefEvidenziazioni(rep) {
 }
 function _briefColoreDaPiano(colorePiano) {
   if (!colorePiano) return '';
-  const su = String(colorePiano).toUpperCase();
-  const reg = _briefEvidenziazioni().find((x) => String(x.da || '').toUpperCase() === su);
-  if (reg) return reg.a || colorePiano;
+  const su = _coloreExcel(colorePiano).toUpperCase();
+  const reg = _briefEvidenziazioni().find((x) => _coloreExcel(x.da).toUpperCase() === su);
+  if (reg) return _coloreExcel(reg.a) || colorePiano;
   // senza regole configurate il valet mantiene il comportamento di sempre
   // (il colore del piano arriva tale e quale); gli altri settori no
   return _pianoReparto() === 'valet' ? colorePiano : '';
@@ -842,7 +842,7 @@ async function _renderPianoBriefingTab() {
           ? 'data-ignoto="1" title="Nome non collegato a un collaboratore: senza Formazione per le pause. Scrivi cognome e nome come nel Diario." '
           : '');
       const stNome = stDi('nome');
-      const bgNome = stNome.c || r.col || (r.fm ? '#FFFF00' : '');
+      const bgNome = stNome.c || _coloreExcel(r.col) || (r.fm ? '#FFFF00' : '');
       if (!(r.fm || bgNome)) return inp('nome', r.nome, 150, attrNome);
       // in formazione (giallo) o colorata: sfondo sulla cella del nome
       return (
@@ -1540,7 +1540,7 @@ function briefColoriToggle() {
   });
   _briefRigheSel().forEach((i) => {
     const r = _briefState && _briefState.righe[parseInt(i)];
-    if (r) cc.push(r.col || '');
+    if (r) cc.push(_coloreExcel(r.col));
   });
   const cur = cc.length && cc.every((x) => x === cc[0]) ? cc[0] : '__misto__';
   b.querySelectorAll('[data-c]').forEach((s) => {
@@ -1839,11 +1839,11 @@ function _briefRenderEvidCard() {
         '<option value="' +
         c +
         '"' +
-        (String(sel).toUpperCase() === c.toUpperCase() ? ' selected' : '') +
+        (_coloreExcel(sel).toUpperCase() === c ? ' selected' : '') +
         ' style="background:' +
         c +
         '">' +
-        c +
+        (PIANO_COLORI_NOMI[c] || c) +
         '</option>',
     ).join('');
   let h =
@@ -1859,13 +1859,13 @@ function _briefRenderEvidCard() {
       '<div class="tipo-item"><span style="font-size:var(--fs-md,.875rem)">nel piano</span> <select onchange="briefEvidSalva(' +
       i +
       ',\'da\',this.value)" style="padding:3px;background:' +
-      escP(ev.da || '') +
+      escP(_coloreExcel(ev.da)) +
       '">' +
       opz(ev.da) +
       '</select> <span style="font-size:var(--fs-md,.875rem)">sul briefing diventa</span> <select onchange="briefEvidSalva(' +
       i +
       ',\'a\',this.value)" style="padding:3px;background:' +
-      escP(ev.a || '') +
+      escP(_coloreExcel(ev.a)) +
       '">' +
       opz(ev.a) +
       '</select> <input type="text" value="' +

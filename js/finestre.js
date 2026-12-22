@@ -229,7 +229,7 @@ function mostraAvviso(testo, opz) {
 }
 
 // FINESTRA CON PIU CAMPI (es. orari dei JG): un gruppo per riga con titolo,
-// scelte a pulsante e caselle di testo. Restituisce { id: valore } oppure null.
+// scelte a pulsante, caselle di testo e spunte (tipo 'spunta': true/false). Restituisce { id: valore } oppure null.
 //   await chiediModulo(testo, [{ titolo, campi: [{ id, tipo: 'scelta'|'testo',
 //     opzioni: [{ valore, etichetta }], valore, etichetta, segnaposto, larghezza }] }], { titolo, ok })
 function chiediModulo(testo, gruppi, opz) {
@@ -290,6 +290,17 @@ function _finestraModulo(testo, gruppi, opz) {
             const x = riq.querySelector('input[name="fm-' + gi + '-' + cp.id + '"]:checked');
             return [cp.id, x ? x.value : ''];
           });
+        } else if (cp.tipo === 'spunta') {
+          // casella da spuntare: restituisce true o false
+          const l = document.createElement('label');
+          l.style.cssText = 'display:inline-flex;align-items:center;gap:6px;cursor:pointer;min-width:220px';
+          const r = document.createElement('input');
+          r.type = 'checkbox';
+          r.checked = !!cp.valore;
+          l.appendChild(r);
+          l.appendChild(document.createTextNode(cp.etichetta || ''));
+          riga.appendChild(l);
+          leggi.push(() => [cp.id, r.checked]);
         } else {
           if (cp.etichetta) riga.appendChild(document.createTextNode(cp.etichetta));
           const inp = document.createElement('input');

@@ -337,7 +337,7 @@ function _pianoColoreCoordinatore(rep) {
     const x = (ev || []).find((e) => /coord/i.test(e.label || '') && e.da);
     if (x) return x.da;
   } catch (e) {}
-  return '#FF6B6B';
+  return '#FF0000';
 }
 // righe di un periodo -> { mappa: {'nome|data': 'giorno'|'notte'}, note: [{data, fascia, nome, sostituto}] }
 function _pianoCoordinatoriDa(righe, rep) {

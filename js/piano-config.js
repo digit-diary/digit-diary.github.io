@@ -2182,6 +2182,84 @@ function _pianoMotivoBloccoDaNota(nota) {
   if (!t) return null;
   return /\bvisit[ae]\b|\bmedic[oaie]\b|controll[oi] medic|certificat[oi] medic/i.test(t) ? t.slice(0, 200) : null;
 }
+// IL FILE E DI UN ALTRO SETTORE? (22/12/2026: file delle Slots importato nel Valet, fine
+// contratto a 8 persone). Conta le persone riconosciute per settore di casa e i turni per
+// settore: se quelle di un altro settore sono piu di quelle del settore aperto, lo dice.
+// Senza persone riconosciute valgono i turni. persone: [{ settore, codici }].
+// Ritorna null oppure { settore, persone, qui, turni, turniQui }.
+function _xlsAltroSettore(persone, rep, settoreDelTurno) {
+  const nP = {};
+  const nT = {};
+  (persone || []).forEach((p) => {
+    if (p.settore) nP[p.settore] = (nP[p.settore] || 0) + 1;
+    (p.codici || []).forEach((c) => {
+      const s = settoreDelTurno(c);
+      if (s) nT[s] = (nT[s] || 0) + 1;
+    });
+  });
+  const primo = (o) => Object.keys(o).sort((a, b) => o[b] - o[a])[0] || '';
+  const s = primo(nP) || primo(nT);
+  if (!s || s === rep) return null;
+  const qui = nP[rep] || 0;
+  const turni = nT[s] || 0;
+  const turniQui = nT[rep] || 0;
+  if (nP[s] ? nP[s] <= qui || turniQui > turni : turni <= turniQui) return null;
+  return { settore: s, persone: nP[s] || 0, qui: qui, turni: turni, turniQui: turniQui };
+}
+// colore piu frequente che le regole di Excel danno a una sigla, SOLO se vale per la maggior
+// parte delle sue celle: una regola rimasta su una casella isolata non colora il turno in
+// tutti i mesi (il verde di C0, C5... e non di C4, 22/12/2026). conti: { colore: n }.
+function _xlsColoreSigla(conti, totale) {
+  const v = Object.entries(conti || {})
+    .filter((x) => x[0])
+    .sort((a, b) => b[1] - a[1])[0];
+  return v && v[1] * 2 > (totale || 0) ? v[0] : '';
+}
+// SEGUITO DELL IMPORT che non sta nelle celle (fine contratto, colore dei turni, ordine dei
+// collaboratori): Annulla dell import lo toglie, Ripristina lo rimette. Si tocca solo cio
+// che e ancora come l import l ha lasciato (un collega puo averlo cambiato dopo).
+async function _pianoSeguitoImport(sg, annulla) {
+  await window.Annulla.senzaTraccia(async () => {
+    const uguale = (a, b) => String(a || '').substring(0, 10) === String(b || '').substring(0, 10);
+    let n = 0;
+    for (const x of sg.contratti || []) {
+      const c = ((await secGet('collaboratori?id=eq.' + x.id + '&select=id,nome,data_fine_rapporto')) || [])[0];
+      if (!c || !uguale(c.data_fine_rapporto, annulla ? x.data : '')) continue;
+      const val = annulla ? null : x.data;
+      await secPatch('collaboratori', 'id=eq.' + x.id, { data_fine_rapporto: val });
+      const m = collaboratoriCache.find((k) => k.id === x.id);
+      if (m) m.data_fine_rapporto = val;
+      n++;
+      if (typeof _insertHrEvento === 'function')
+        await _insertHrEvento(
+          c.nome,
+          annulla ? 'altro' : 'cessazione',
+          annulla
+            ? 'Fine contratto tolta: annullata l’importazione del piano'
+            : 'Fine contratto: ultimo giorno ' + x.data.split('-').reverse().join('.') + ' (importazione ripristinata)',
+          annulla ? oggiLocale() : x.data,
+        );
+      logAzione(annulla ? 'Fine contratto tolta' : 'Fine contratto', c.nome + ' · importazione del piano');
+    }
+    for (const x of sg.colori || []) {
+      const t = pianoTurniCache.find((k) => k.id === x.id);
+      if (!t || (t.colore || '') !== (annulla ? x.dopo : x.prima)) continue;
+      const val = annulla ? x.prima : x.dopo;
+      await secPatch('piano_turni', 'id=eq.' + x.id, { colore: val || null });
+      t.colore = val;
+    }
+    if (sg.ordine) {
+      const tutto = window._pianoOrdineCollab || {};
+      const da = annulla ? sg.ordine.dopo : sg.ordine.prima;
+      if ((tutto[sg.ordine.rep] || []).join('|') === da.join('|')) {
+        const copia = Object.assign({}, tutto, { [sg.ordine.rep]: annulla ? sg.ordine.prima : sg.ordine.dopo });
+        if (await salvaImp('piano_ordine_collab', JSON.stringify(copia))) window._pianoOrdineCollab = copia;
+      }
+    }
+    if (n)
+      toast((annulla ? 'Tolta la fine del contratto a ' : 'Rimessa la fine del contratto a ') + n + ' collaboratori');
+  });
+}
 // opz.meseInCorso: secondo giro sul mese in corso dello stesso file (si chiede prima)
 // opz.colonne: colonne scelte dall utente (js/piano-import-colonne.js) per un file di un
 // altro formato; tutto il resto (controlli, riepilogo, scrittura) e quello di sempre
@@ -2214,6 +2292,8 @@ async function _importaPianoDaWb(wb, ym, opz) {
     // colori che le regole di Excel danno alle sigle (per proporli ai turni) e
     // colore che la vecchia lettura dava alla cella (per ripulire i colori sbagliati)
     const coloriSigla = {};
+    const nSigla = {}; // quante celle ha ogni sigla nel file
+    const seguito = { contratti: [], colori: [], ordine: null }; // per Annulla
     const coloreLettoPrima = {};
     const commentoCella = (rIdx, cIdx) => {
       if (!wsCommenti) return '';
@@ -2309,6 +2389,7 @@ async function _importaPianoDaWb(wb, ym, opz) {
         }
         const commento = mappa ? commentoCella(inizio + idxRiga, mappa[g]) : '';
         const cs = mappa ? coloreCella(inizio + idxRiga, mappa[g]) : null;
+        nSigla[cod] = (nSigla[cod] || 0) + 1;
         if (cs && cs.sfondoRegola) {
           const k = (coloriSigla[cod] = coloriSigla[cod] || {});
           k[cs.sfondo] = (k[cs.sfondo] || 0) + 1;
@@ -2390,6 +2471,55 @@ async function _importaPianoDaWb(wb, ym, opz) {
         });
       }
     });
+    // FILE DI UN ALTRO SETTORE: ci si ferma prima di toccare qualcosa
+    const altro = _xlsAltroSettore(
+      righeCollab.map((r) => {
+        const c = r.stato === 'ok' ? collabs.find((x) => x.nome === r.nome) : null;
+        return { settore: c ? _repartoDi(c) : '', codici: r.celle.map((x) => x.cod) };
+      }),
+      _pianoReparto(),
+      (cod) => {
+        const s = [
+          ...new Set(pianoTurniCache.filter((t) => t.codice === cod && t.attivo !== false).map((t) => _repartoDi(t))),
+        ];
+        return s.length === 1 ? s[0] : '';
+      },
+    );
+    if (altro && !opz.altroSettoreOk) {
+      const qui = repartoLabel(_pianoReparto());
+      const la = repartoLabel(altro.settore);
+      if (
+        !(await chiediConferma(
+          'Questo file sembra il piano di ' +
+            la +
+            ', ma è aperto il piano di ' +
+            qui +
+            '.\n\n• Collaboratori di ' +
+            la +
+            ' nel file: ' +
+            altro.persone +
+            '\n• Collaboratori di ' +
+            qui +
+            ' nel file: ' +
+            altro.qui +
+            '\n\nNiente è stato ancora modificato. Per importarlo nel posto giusto apri il Piano di ' +
+            la +
+            ' e ripeti l’importazione.',
+          {
+            titolo: 'File di un altro settore',
+            ok: 'Importa lo stesso qui',
+            annulla: 'Non importare',
+            attenzione: true,
+          },
+        ))
+      ) {
+        opz.annullato = true;
+        toast('Import annullato: il file è di ' + la);
+        return;
+      }
+      opz.altroSettoreOk = true;
+      logAzione('Import piano: file di un altro settore confermato', la + ' in ' + qui + ' · ' + ym);
+    }
     const nuoviCollab = righeCollab.filter((r) => r.stato === 'nuovo');
     const nuove = [];
     // FINE CONTRATTO: dopo l ultimo giorno di lavoro le celle del file non si importano
@@ -2537,8 +2667,8 @@ async function _importaPianoDaWb(wb, ym, opz) {
     Object.keys(coloriSigla).forEach((cod) => {
       const t = _pianoTurniReparto().find((x) => x.codice === cod);
       if (!t) return;
-      const col = Object.entries(coloriSigla[cod]).sort((a, b) => b[1] - a[1])[0][0];
-      if (!_xlsColoriVicini(col, t.colore)) coloriTurni.push({ turno: t, colore: col });
+      const col = _xlsColoreSigla(coloriSigla[cod], nSigla[cod]);
+      if (col && !_xlsColoriVicini(col, t.colore)) coloriTurni.push({ turno: t, colore: col });
     });
     const nTenute = Object.values(tenute).reduce((t, l) => t + l.length, 0);
     const righeTenute = [
@@ -2759,7 +2889,8 @@ async function _importaPianoDaWb(wb, ym, opz) {
     if (scelta.colsigle === 'file' && isAdmin())
       for (const c of coloriTurni) {
         const prima = c.turno.colore || '';
-        await secPatch('piano_turni', 'id=eq.' + c.turno.id, { colore: c.colore });
+        await window.Annulla.senzaTraccia(() => secPatch('piano_turni', 'id=eq.' + c.turno.id, { colore: c.colore }));
+        seguito.colori.push({ id: c.turno.id, prima: prima, dopo: c.colore });
         c.turno.colore = c.colore;
         logAzione('Colore sigla da import piano', c.turno.codice + ': ' + (prima || 'bianco') + ' > ' + c.colore);
       }
@@ -2816,30 +2947,45 @@ async function _importaPianoDaWb(wb, ym, opz) {
       d.setDate(d.getDate() - 1);
       return dataLocaleISO(d);
     })();
-    const daFermare = opz.meseInCorso ? [] : daDisattivare.filter((c) => !c.data_fine_rapporto);
-    if (
-      daFermare.length &&
-      (await chiediConferma(
-        'Questi collaboratori attivi NON hanno turni nel file (assenti o con solo congedo C). Segno la fine del contratto al ' +
-          ultimoPrima.split('-').reverse().join('.') +
-          '?\n\n' +
-          daFermare.map((x) => '• ' + x.nome).join('\n') +
-          '\n\nFino a quel giorno resta tutto (piano, ore, storico); dal giorno dopo non sono più nel piano e nelle ore dovute. La data si cambia in Gestione collaboratori > Disattiva o nella scheda > Storico HR. Annulla = restano come sono.',
-      ))
-    ) {
-      for (const c of daFermare) {
-        await secPatch('collaboratori', 'id=eq.' + c.id, { data_fine_rapporto: ultimoPrima });
+    // UNA PERSONA ALLA VOLTA, nessuna gia spuntata (22/12/2026): prima una sola conferma
+    // fermava tutti. Con un file di un altro settore non si propone niente.
+    const daFermare = opz.meseInCorso || opz.altroSettoreOk ? [] : daDisattivare.filter((c) => !c.data_fine_rapporto);
+    let scelti = [];
+    if (daFermare.length) {
+      const dataTesto = ultimoPrima.split('-').reverse().join('.');
+      const r = await chiediModulo(
+        'Questi collaboratori NON hanno turni nel file (assenti o con solo congedo C).\n\nSpunta SOLO chi ha davvero lasciato il lavoro: per loro segno la fine del contratto al ' +
+          dataTesto +
+          '. Se non è uscito nessuno, non spuntare niente.\n\nFino a quel giorno resta tutto (piano, ore, storico); dal giorno dopo non sono più nel piano e nelle ore dovute. Si può annullare con Annulla del piano.',
+        [
+          {
+            titolo: 'Chi ha finito il ' + dataTesto,
+            campi: daFermare.map((x) => ({ id: 'c' + x.id, tipo: 'spunta', etichetta: x.nome, valore: false })),
+          },
+        ],
+        { titolo: 'Collaboratori assenti dal file', ok: 'Avanti', annulla: 'Nessuno' },
+      );
+      scelti = r ? daFermare.filter((x) => r['c' + x.id]) : [];
+    }
+    if (scelti.length) {
+      for (const c of scelti) {
+        await window.Annulla.senzaTraccia(() =>
+          secPatch('collaboratori', 'id=eq.' + c.id, { data_fine_rapporto: ultimoPrima }),
+        );
+        seguito.contratti.push({ id: c.id, data: ultimoPrima });
         c.data_fine_rapporto = ultimoPrima;
         if (typeof _insertHrEvento === 'function')
-          await _insertHrEvento(
-            c.nome,
-            'cessazione',
-            'Fine contratto: ultimo giorno ' +
-              ultimoPrima.split('-').reverse().join('.') +
-              ' (assente dal piano ' +
-              ym +
-              ')',
-            ultimoPrima,
+          await window.Annulla.senzaTraccia(() =>
+            _insertHrEvento(
+              c.nome,
+              'cessazione',
+              'Fine contratto: ultimo giorno ' +
+                ultimoPrima.split('-').reverse().join('.') +
+                ' (assente dal piano ' +
+                ym +
+                ')',
+              ultimoPrima,
+            ),
           );
         logAzione(
           'Fine contratto da import piano',
@@ -2858,13 +3004,15 @@ async function _importaPianoDaWb(wb, ym, opz) {
       const nuovo = ordineFile.concat(prima.filter((n) => !ordineFile.includes(n)));
       if (ordineFile.length && nuovo.join('|') !== prima.join('|')) {
         const copia = Object.assign({}, tutto, { [rep]: nuovo });
-        if (await salvaImp('piano_ordine_collab', JSON.stringify(copia))) {
+        if (await window.Annulla.senzaTraccia(() => salvaImp('piano_ordine_collab', JSON.stringify(copia)))) {
           window._pianoOrdineCollab = copia;
+          seguito.ordine = { rep: rep, prima: prima, dopo: nuovo };
           logAzione('Piano: ordine collaboratori dal file', rep + ' · ' + ym);
         }
       }
     }
-    _pianoUndoSnap('importa piano ' + ym);
+    const passo = _pianoUndoSnap('importa piano ' + ym);
+    if (passo && (seguito.contratti.length || seguito.colori.length || seguito.ordine)) passo.seguitoImport = seguito;
     const r = nuoveCelle.length
       ? await _rpcSicura('piano_bulk_upsert', { p_token: getOpToken(), p_rows: nuoveCelle })
       : { inserite: 0 };

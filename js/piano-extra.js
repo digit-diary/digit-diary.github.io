@@ -658,6 +658,7 @@ async function pianoAnnulla() {
           t1: esito.fine,
           celle: esito.celle,
           seguito: st.seguito || null,
+          seguitoImport: st.seguitoImport || null,
         };
         window._pianoRedo = window._pianoRedo || [];
         window._pianoRedo.push(rd);
@@ -692,6 +693,7 @@ async function pianoAnnulla() {
         quando: new Date().toISOString(),
         righe: _pianoMappaRighe(cur, st.rep),
         seguito: st.seguito || null,
+        seguitoImport: st.seguitoImport || null,
         passato: !!st.passato,
         versione: !!st.versione,
       };
@@ -754,6 +756,8 @@ async function _pianoAnnullaSeguito(st) {
   // conta piu nel limite mensile dei cambi (prima restavano: il foglio si ristampava per
   // uno scambio mai avvenuto e il cambio contava)
   if (st.seguito) await _pianoSeguitoCambio(st.seguito, true);
+  // import del piano: fine contratto, colore dei turni e ordine tornano com erano
+  if (st.seguitoImport) await _pianoSeguitoImport(st.seguitoImport, true);
   return out;
 }
 // dopo Ripristina: foglio e conteggio dello scambio tornano; la malattia della copertura
@@ -761,6 +765,7 @@ async function _pianoAnnullaSeguito(st) {
 // conosce, cosi un altro Annulla la toglie di nuovo
 async function _pianoRipristinaSeguito(st, un) {
   if (st && st.seguito) await _pianoSeguitoCambio(st.seguito, false);
+  if (st && st.seguitoImport) await _pianoSeguitoImport(st.seguitoImport, false);
   if (st && st.malattiaRimetti && typeof _pianoMalattiaRimettiDiario === 'function') {
     const mr = st.malattiaRimetti;
     const rimessi = await _pianoMalattiaRimettiDiario(mr.nome, mr.ids);
@@ -872,6 +877,15 @@ async function pianoAnnullaTutto() {
     }
   }
   if (redo) (window._pianoRedo = window._pianoRedo || []).push(redo);
+  // anche fine contratto, colore dei turni e ordine messi da un import (dal piu recente)
+  for (const p of (window._pianoUndo || []).slice().reverse())
+    if (p.seguitoImport && p.ym === snap.ym && p.rep === snap.rep) {
+      try {
+        await _pianoSeguitoImport(p.seguitoImport, true);
+      } catch (e) {
+        toastErrore('Annullato, ma non del tutto: ' + ((e && e.message) || e));
+      }
+    }
   window._pianoUndo = (window._pianoUndo || []).filter((s) => !(s.ym === snap.ym && s.rep === snap.rep));
   delete window._pianoSessSnap[k];
   logAzione('Piano: annullate tutte le modifiche della sessione', snap.ym + ' · ' + snap.n + ' operazioni');
@@ -919,6 +933,7 @@ async function pianoRipristina() {
           t1: esito.fine,
           celle: esito.celle,
           seguito: st.seguito || null,
+          seguitoImport: st.seguitoImport || null,
         };
         window._pianoUndo = window._pianoUndo || [];
         window._pianoUndo.push(un);
@@ -957,6 +972,7 @@ async function pianoRipristina() {
       quando: new Date().toISOString(),
       righe: _pianoMappaRighe(cur, st.rep),
       seguito: st.seguito || null,
+      seguitoImport: st.seguitoImport || null,
       passato: !!st.passato,
       versione: !!st.versione,
     };
@@ -1263,7 +1279,7 @@ function _stileCella(s) {
   const out = { c: '', b: false, i: false, t: '' };
   if (!s) return out;
   const parti = String(s).split('|');
-  if (parti[0] && parti[0][0] === '#') out.c = parti[0];
+  if (parti[0] && parti[0][0] === '#') out.c = _coloreExcel(parti[0]);
   const f = parti[1] || '';
   out.b = f.indexOf('b') >= 0;
   out.i = f.indexOf('i') >= 0;
@@ -1279,7 +1295,7 @@ function _stileStr(st) {
 // Ricorda anche "nessuno" ('' = barretta bianca barrata, il bottone toglie il colore)
 function _colUltimo() {
   const v = localStorage.getItem('piano_col_ult');
-  return v === null ? PIANO_COLORI_CELLA[0] : v;
+  return v === null ? PIANO_COLORI_CELLA[0] : _coloreExcel(v);
 }
 function _colChipPaint(el, c) {
   el.style.background = c || '#fff';
@@ -1298,7 +1314,51 @@ function _colChipHtml() {
     '"></span>'
   );
 }
-const PIANO_COLORI_CELLA = ['#FF6B6B', '#FFB86B', '#FFF06B', '#95E06C', '#6BCBFF', '#B39DDB', '#F48FB1', '#D7CCC8'];
+// GLI STESSI COLORI DEI FILE EXCEL DEL PIANO (22/12/2026, richiesta del titolare): prima erano
+// tinte piu chiare, e un rosso scelto qui era diverso dal rosso importato
+const PIANO_COLORI_CELLA = [
+  '#FF0000',
+  '#FFC000',
+  '#FFFF00',
+  '#92D050',
+  '#00B0F0',
+  '#CC99FF',
+  '#FF99CC',
+  '#D9D9D9',
+  '#00B050',
+  '#B9CDE5',
+  '#FCD5B5',
+  '#C3D69B',
+];
+// tavolozza di prima -> colore di adesso: le celle gia colorate, i briefing salvati e le
+// evidenziazioni si vedono con il colore nuovo senza riscrivere i dati
+const PIANO_COLORI_VECCHI = {
+  '#FF6B6B': '#FF0000',
+  '#FFB86B': '#FFC000',
+  '#FFF06B': '#FFFF00',
+  '#95E06C': '#92D050',
+  '#6BCBFF': '#00B0F0',
+  '#B39DDB': '#CC99FF',
+  '#F48FB1': '#FF99CC',
+  '#D7CCC8': '#D9D9D9',
+};
+const PIANO_COLORI_NOMI = {
+  '#FF0000': 'Rosso',
+  '#FFC000': 'Arancione',
+  '#FFFF00': 'Giallo',
+  '#92D050': 'Verde chiaro',
+  '#00B0F0': 'Azzurro',
+  '#CC99FF': 'Viola',
+  '#FF99CC': 'Rosa',
+  '#D9D9D9': 'Grigio',
+  '#00B050': 'Verde',
+  '#B9CDE5': 'Celeste',
+  '#FCD5B5': 'Pesca',
+  '#C3D69B': 'Verde oliva',
+};
+function _coloreExcel(c) {
+  return (c && PIANO_COLORI_VECCHI[String(c).toUpperCase()]) || c || '';
+}
 function _pianoColoriBarHtml() {
   // secchiello stile Excel: il bottone applica subito l'ultimo colore usato
   // (chip colorata), la freccia apre la palette con formato G/C
@@ -1359,7 +1419,7 @@ function _pianoColoriUsati() {
     .sort((a, b) => conti[b] - conti[a])
     .slice(0, 8);
 }
-const PIANO_COLORI_TESTO = ['#000000', '#c0392b', '#1a4a7a', '#2c6e49', '#e67e22', '#8e44ad', '#ffffff'];
+const PIANO_COLORI_TESTO = ['#000000', '#FF0000', '#0070C0', '#00B050', '#FF6600', '#7030A0', '#ffffff'];
 // helper comune: righe del piano dentro la selezione corrente della griglia
 function _pianoRigheSelezione() {
   const b = window._pianoBlocco;

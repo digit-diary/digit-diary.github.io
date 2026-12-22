@@ -5283,7 +5283,7 @@ async function pdfBriefingGiorno() {
       body.push([{ content: '', colSpan: cols.length, styles: { minCellHeight: 3.5 } }]);
     gPrec = g;
     const nomePdf = (r.nome || '') + (r.fm ? ' (formazione)' : '');
-    if (r.col || r.fm) righeFm[body.length] = r.col || '#FFFF00';
+    if (r.col || r.fm) righeFm[body.length] = _coloreExcel(r.col) || '#FFFF00';
     if (r.bold || r.ital || r.colT) righeFmt[body.length] = { b: !!r.bold, i: !!r.ital, t: r.colT || '' };
     if (r.cs) righeCs[body.length] = r.cs;
     body.push(ids.map((id) => (id === 'e' || id === 'u' ? '' : id === 'nome' ? nomePdf : r[id] || '')));
