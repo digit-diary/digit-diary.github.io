@@ -1929,10 +1929,14 @@ function scegliCollaboratore(testo, preferiti, scelte) {
 // chiave (facoltativa): la risposta, anche "salta", vale per tutta la sessione,
 // cosi il salvataggio automatico del rapporto non ripropone la stessa domanda.
 const _omonimiRisposte = {};
-async function chiediOmonimo(testo, nomi, contesto, chiave) {
+const _omonimiRifiuti = {}; // chiave -> testo del campo quando si e chiuso senza scegliere
+// testoCampo (facoltativo): chiusa la finestra senza scegliere, si richiede quando il testo del
+// campo cambia (22/12/2026: prima non si chiedeva piu e la persona restava fuori dal Diario)
+async function chiediOmonimo(testo, nomi, contesto, chiave, testoCampo) {
   if (chiave && Object.prototype.hasOwnProperty.call(_omonimiRisposte, chiave)) {
     const g = _omonimiRisposte[chiave];
-    return g && nomi.includes(g) ? g : null;
+    if (g && nomi.includes(g)) return g;
+    if (testoCampo == null || _omonimiRifiuti[chiave] === testoCampo) return null;
   }
   const info = (n) => {
     const c = (collaboratoriCache || []).find((x) => x.nome === n) || {};
@@ -1950,7 +1954,10 @@ async function chiediOmonimo(testo, nomi, contesto, chiave) {
     { titolo: 'Nome da chiarire', ok: 'Conferma' },
   );
   const scelto = r && r.n ? r.n : null;
-  if (chiave) _omonimiRisposte[chiave] = scelto;
+  if (chiave) {
+    _omonimiRisposte[chiave] = scelto;
+    if (!scelto) _omonimiRifiuti[chiave] = testoCampo;
+  }
   return scelto;
 }
 // NOMI DENTRO UNA FRASE LIBERA («Oggi ha chiamato Provetti, non sta bene», «cassa 3 Rossi
@@ -2151,7 +2158,42 @@ function _avvisoUnaVolta(chiave, testo) {
   _avvisiDetti.add(chiave);
   toast(testo, 6000);
 }
-async function parseDifferenzeCassa(text, ds, turno) {
+// SOTTO LA CASELLA «Differenze Cassa»: chi e stato registrato nel Diario e chi no, sempre visibile
+// (gli avvisi a scomparsa si perdevano: mancava una persona e nessuno se ne accorgeva)
+function _cassaEsitoMostra(turno, registrati, fuori) {
+  const casella = document.getElementById(String(turno).toLowerCase() + '-differenze_cassa');
+  if (!casella || !casella.parentNode) return;
+  let el = casella.parentNode.querySelector('.cassa-esito');
+  if (!el) {
+    el = document.createElement('div');
+    el.className = 'cassa-esito';
+    el.setAttribute('role', 'status');
+    el.style.cssText = 'font-size:var(--fs-sm,.8125rem);line-height:1.45;margin-top:4px';
+    casella.parentNode.appendChild(el);
+  }
+  el.innerHTML =
+    (registrati.length
+      ? '<div style="color:var(--c-verde,#2c6e49)">Registrato nel Diario: ' +
+        registrati.map(escP).join(' · ') +
+        '</div>'
+      : '') +
+    (fuori.length
+      ? '<div style="color:var(--c-rosso,#c0392b);font-weight:600">NON registrato: ' +
+        fuori.map(escP).join(' · ') +
+        '</div>'
+      : '');
+}
+// senzaDomande: registra solo le voci sicure (i nomi uguali si chiedono dopo)
+async function parseDifferenzeCassa(text, ds, turno, senzaDomande) {
+  const voci = _cassaVociDaTesto(text);
+  // con un nome da chiarire si registrano SUBITO gli altri, poi si chiede: prima tutti
+  // aspettavano la risposta (due cassieri nella stessa giornata, 22/12/2026)
+  if (
+    !senzaDomande &&
+    voci.length > 1 &&
+    voci.some((v) => v.cognome && (scegliCollaboratore(v.cognome, []) || {}).ambigui)
+  )
+    await parseDifferenzeCassa(text, ds, turno, true);
   const _rappRef = 'da rapporto ' + turno + ' del ' + new Date(ds + 'T12:00:00').toLocaleDateString('it-IT');
   const _tipoErr = nomeCorrente('Errore');
   // le differenze gia registrate da QUESTO rapporto (del settore aperto)
@@ -2168,12 +2210,13 @@ async function parseDifferenzeCassa(text, ds, turno) {
   // tolte dal campo si staccano dal Rapporto (A8)
   const daChiarire = new Set();
   const risolte = []; // voci con persona e importo certi
+  const fuori = []; // voci non registrate, con il motivo (scritte sotto la casella)
   let incerte = false;
-  const voci = _cassaVociDaTesto(text);
-  if (!voci.length && !_gia.length) return;
+  if (!voci.length && !_gia.length) return _cassaEsitoMostra(turno, [], []);
   for (const v of voci) {
     if (v.nonCapita) {
       incerte = true;
+      fuori.push(v.part + ' (non capito)');
       _avvisoUnaVolta(
         'cassa-nc|' + _rappRef + '|' + v.part,
         'Differenze cassa: "' + v.part + '" non capito, controlla a mano',
@@ -2198,17 +2241,22 @@ async function parseDifferenzeCassa(text, ds, turno) {
             .includes(w),
         );
     if (_sc && _sc.ambigui) {
-      if (_sc.ambigui.every(_parolaIntera))
+      if (!senzaDomande && _sc.ambigui.every(_parolaIntera))
         nomeCompleto = await chiediOmonimo(
           cognome,
           _sc.ambigui,
           'nelle differenze di cassa',
           'cassa|' + _rappRef + '|' + cognome.toLowerCase(),
+          text,
         );
     }
     if (!nomeCompleto) {
       if (!_sc) incerte = true;
       if (_sc && _sc.ambigui) _sc.ambigui.forEach((n) => daChiarire.add(n.toLowerCase()));
+      fuori.push(
+        v.part + (_sc && _sc.ambigui ? ' (più persone con questo nome: scrivi anche il nome)' : ' (nome non trovato)'),
+      );
+      if (senzaDomande) continue;
       _avvisoUnaVolta(
         'cassa-nome|' + _rappRef + '|' + cognome.toLowerCase(),
         'Differenze cassa: "' +
@@ -2220,6 +2268,7 @@ async function parseDifferenzeCassa(text, ds, turno) {
     }
     if (v.ambiguo) {
       daChiarire.add(nomeCompleto.toLowerCase());
+      fuori.push(v.part + ' (importo da chiarire)');
       _avvisoUnaVolta(
         'cassa-imp|' + _rappRef + '|' + v.part,
         'Differenze cassa di ' +
@@ -2275,6 +2324,7 @@ async function parseDifferenzeCassa(text, ds, turno) {
           esiste.importo = amount;
           esiste.testo = newTesto;
         } catch (e) {
+          v.errore = true;
           toastErrore(
             'Differenza cassa di ' + nomeCompleto + ' NON aggiornata nel Diario: ' + ((e && e.message) || e),
             8000,
@@ -2304,6 +2354,7 @@ async function parseDifferenzeCassa(text, ds, turno) {
       usate.add(rec.id);
       logAzione('Auto-registrazione differenza cassa', nomeCompleto + ' ' + amount.toFixed(2) + ' CHF');
     } catch (e) {
+      v.errore = true;
       toastErrore(
         'Differenza cassa di ' +
           nomeCompleto +
@@ -2337,6 +2388,13 @@ async function parseDifferenzeCassa(text, ds, turno) {
         );
       }
     }
+  _cassaEsitoMostra(
+    turno,
+    risolte
+      .filter((v) => !v.errore)
+      .map((v) => v.nome + (/eccedenza/.test(v.testo) ? ' +' : ' -') + v.amount.toFixed(2)),
+    fuori.concat(risolte.filter((v) => v.errore).map((v) => v.nome + ' (non salvato)')),
+  );
   render();
   updateStats();
 }
