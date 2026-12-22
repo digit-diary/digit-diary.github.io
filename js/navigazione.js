@@ -27,6 +27,44 @@ function _navUguali(a, b) {
   return !!a && !!b && a.pagina === b.pagina && (a.pianoTab || null) === (b.pianoTab || null);
 }
 
+// POSIZIONE AL CAMBIO DI PAGINA (22/12/2026): pagina o scheda nuova = si parte dall alto (prima
+// si restava alla stessa altezza e data e pulsanti erano fuori vista). Con la freccia Indietro
+// si ritrova il punto dove si era. La stessa pagina che si ridisegna non si muove (posizione.js).
+const _navPosizioni = {}; // 'pagina|scheda' -> altezza lasciata
+try {
+  history.scrollRestoration = 'manual';
+} catch (e) {}
+function _navChiave(s) {
+  return s.pagina + '|' + (s.pianoTab || '');
+}
+function navLasciaPagina() {
+  const s = _navStatoCorrente();
+  if (s.pagina) _navPosizioni[_navChiave(s)] = window.scrollY;
+}
+let _navArrivoGen = 0;
+function navArrivoPagina() {
+  const gen = ++_navArrivoGen;
+  const chiave = _navChiave(_navStatoCorrente());
+  const y = _navDaStoria ? _navPosizioni[chiave] || 0 : 0;
+  window.scrollTo(0, 0);
+  if (typeof window._scrollRiparti === 'function') window._scrollRiparti();
+  if (!y) return;
+  // il contenuto (soprattutto nel Piano) arriva un attimo dopo: si riprova finche c e posto,
+  // e ci si ferma appena la persona scorre da sola
+  let fermo = false;
+  const ferma = () => (fermo = true);
+  ['wheel', 'touchstart', 'keydown', 'mousedown'].forEach((ev) =>
+    window.addEventListener(ev, ferma, { once: true, capture: true, passive: true }),
+  );
+  let n = 0;
+  const passo = () => {
+    if (fermo || gen !== _navArrivoGen || _navChiave(_navStatoCorrente()) !== chiave) return;
+    if (document.documentElement.scrollHeight - window.innerHeight >= y) window.scrollTo(0, y);
+    if (Math.abs(window.scrollY - y) > 2 && ++n < 30) setTimeout(passo, 100);
+  };
+  requestAnimationFrame(passo);
+}
+
 // chiamata da switchPage e dal cambio di scheda del Piano
 function navRegistra() {
   const s = _navStatoCorrente();
@@ -48,6 +86,7 @@ window.addEventListener('popstate', (e) => {
   _navDaStoria = true;
   try {
     const attuale = _navStatoCorrente();
+    navLasciaPagina();
     if (s.pagina === 'piano' && s.pianoTab && typeof _pianoTab !== 'undefined') {
       if (typeof _pianoFlushSalva === 'function') _pianoFlushSalva();
       _pianoTab = s.pianoTab;
@@ -56,7 +95,11 @@ window.addEventListener('popstate', (e) => {
       } catch (err) {}
     }
     if (attuale.pagina !== s.pagina) switchPage(s.pagina);
-    else if (s.pagina === 'piano' && typeof renderPiano === 'function') renderPiano();
+    else if (s.pagina === 'piano' && typeof renderPiano === 'function') {
+      if (typeof _pianoSchedaInArrivo === 'function') _pianoSchedaInArrivo(s.pianoTab);
+      renderPiano();
+      navArrivoPagina();
+    }
   } finally {
     _navDaStoria = false;
   }

@@ -171,7 +171,7 @@ async function _pianoConsentiSaldoMese(ym) {
   const MESI = typeof MESI_FULL !== 'undefined' ? MESI_FULL : [];
   const lbl = (MESI[parseInt(ym.split('-')[1]) - 1] || ym) + ' ' + ym.split('-')[0];
   if (!puoSbloccareGiorniChiusi()) {
-    toast('Il mese di ' + lbl + ' e chiuso: per correggerlo serve il permesso "Giorni chiusi"');
+    toast('Il mese di ' + lbl + ' è chiuso: per correggerlo serve il permesso "Giorni chiusi"');
     return false;
   }
   const motivo = await chiediTesto(
@@ -475,7 +475,7 @@ function _pianoTurniConsentitiTesto(c) {
       (v) =>
         v.sigla +
         (v.seServe ? ' solo se serve' : '') +
-        (v.senzaArea ? (v.seServe ? ',' : '') + ' anche senza la formazione dell area' : ''),
+        (v.senzaArea ? (v.seServe ? ',' : '') + ' anche senza la formazione dell’area' : ''),
     )
     .join('; ');
 }
@@ -1655,7 +1655,7 @@ async function sincronizzaMalattiaPiano(nome, testoVecchio, dataVecchia, testoNu
       } else if (cop0.ops.length) {
         togliCop = await chiediConferma(_pianoTestoTogliCopertura(info ? info.nome : nome, [], cop0), {
           titolo: (modoAss ? 'Assenza' : 'Malattia') + ' tolta: copertura',
-          ok: 'Sì, rimetti com era',
+          ok: 'Sì, rimetti com’era',
           annulla: 'No, resta la copertura',
         });
         // con Annulla: diventa un passo del Piano (malato e sostituti insieme)
@@ -2114,9 +2114,36 @@ function pianoCambiaTab(t) {
     toast('Questa scheda non e visibile per il tuo operatore');
     return;
   }
+  const cambia = _pianoTab !== t;
+  if (cambia && typeof navLasciaPagina === 'function') navLasciaPagina();
   _pianoTab = t;
   localStorage.setItem('piano_tab', t);
+  if (cambia) {
+    _pianoSchedaInArrivo(t);
+    if (typeof navArrivoPagina === 'function') navArrivoPagina();
+  }
   renderPiano();
+}
+// SCHEDA IN ARRIVO: si evidenzia subito quella scelta e al posto della vecchia compare
+// «Caricamento…» (prima restava la scheda di prima, sbiadita, anche nella barra)
+function _pianoSchedaInArrivo(t) {
+  const el = document.getElementById('piano-content');
+  const barra = el && el.querySelector('.piano-tabs');
+  if (!barra || window._pianoAutoInCorso) return;
+  barra.querySelectorAll('.piano-tab').forEach((b) => {
+    const att = b.dataset.tab === t;
+    b.classList.toggle('attiva', att);
+    b.setAttribute('aria-selected', att ? 'true' : 'false');
+    b.tabIndex = att ? 0 : -1;
+  });
+  el.classList.add('piano-attesa');
+  if (!el.querySelector('.piano-attesa-msg')) {
+    const p = document.createElement('p');
+    p.className = 'piano-attesa-msg';
+    p.setAttribute('role', 'status');
+    p.textContent = 'Caricamento\u2026';
+    barra.after(p);
+  }
 }
 // Le 13 tab raggruppate in 3 famiglie: si trova tutto a colpo d'occhio
 const PIANO_TAB_GRUPPI = [
@@ -2525,7 +2552,7 @@ function _pianoTestoYtd(nome, saldo, ytd, ore) {
       : '';
   const dentro = _pianoMeseDentroRiporto(nome, anno, _pianoMeseSel.split('-')[1]);
   return (
-    'Saldo ore dell anno (come la scheda Saldo)\n' +
+    'Saldo ore dell’anno (come la scheda Saldo)\n' +
     (rip ? 'Riporto' + dataRip + ': ' + f(rip) + '\n' : 'Nessun riporto registrato\n') +
     'Mesi precedenti' +
     (rip && dataRip ? ' dopo il riporto' : ' da gennaio') +
@@ -2969,7 +2996,7 @@ function _pianoErroreConflitto(conflitti) {
     (lista.length === 1 ? 'cella cambiata mentre lavoravi: ' : lista.length + ' celle cambiate mentre lavoravi: ') +
       lista.slice(0, 6).map(_pianoConflittoTesto).join('; ') +
       (lista.length > 6 ? '; ...' : '') +
-      '. Niente e stato scritto: ricarico il piano.',
+      '. Niente è stato scritto: ricarico il piano.',
   );
   e.conflitti = lista;
   e.pianoConflitto = true;
@@ -2980,7 +3007,7 @@ function _pianoErroreRete(e) {
   if (!e || e.pianoConflitto || e.rete) return e;
   if (!/Failed to fetch|NetworkError|Load failed/i.test(e.message || '')) return e;
   const err = new Error(
-    'connessione assente: la modifica del piano non e stata salvata (controlla la rete e ricarica il piano prima di riprovare)',
+    'connessione assente: la modifica del piano non è stata salvata (controlla la rete e ricarica il piano prima di riprovare)',
   );
   err.rete = true;
   return err;
@@ -3007,10 +3034,10 @@ function _pianoAvvisoErroreGrande(titolo, cosa, e) {
     ' NON riuscito.\n\n' +
     (e && e.rete
       ? msg
-      : 'Niente e stato scritto: il piano e rimasto com era prima.\n\nMotivo: ' +
+      : 'Niente è stato scritto: il piano è rimasto com’era prima.\n\nMotivo: ' +
         msg +
         (tempo
-          ? '\n\nIl server ha un limite di tempo per ogni scrittura e questa non e finita in tempo. Riprova fra un momento; se succede ancora avvisa l IT (aggiornamento del database: scritture grandi del piano).'
+          ? '\n\nIl server ha un limite di tempo per ogni scrittura e questa non è finita in tempo. Riprova fra un momento; se succede ancora avvisa l’IT (aggiornamento del database: scritture grandi del piano).'
           : ''));
   return mostraAvviso(t, { titolo: titolo });
 }
@@ -3116,8 +3143,8 @@ function _pianoFunzioneMancante(k) {
   if (typeof toastErrore === 'function')
     toastErrore(
       k === 'scrivi'
-        ? 'Database non aggiornato (manca la scrittura sicura del piano, migrazione 20260912): le modifiche del piano non controllano quelle dei colleghi su altri PC. Avvisa l IT.'
-        : 'Database non aggiornato (manca l ora del database, migrazione 20260912): Annulla del piano usa la fotografia del mese. Avvisa l IT.',
+        ? 'Database non aggiornato (manca la scrittura sicura del piano, migrazione 20260912): le modifiche del piano non controllano quelle dei colleghi su altri PC. Avvisa l’IT.'
+        : 'Database non aggiornato (manca l’ora del database, migrazione 20260912): Annulla del piano usa la fotografia del mese. Avvisa l’IT.',
       15000,
     );
 }
@@ -3397,8 +3424,18 @@ function renderPiano() {
     return _pianoRenderCoda;
   }
   if (typeof _ricordaSettore === 'function') _ricordaSettore(); // settore e mese restano dopo un aggiornamento
+  // attesa lunga (mese o settore cambiato): lo si dice, non basta sbiadire la pagina
+  const pagina = document.getElementById('page-piano');
+  const lenta = setTimeout(() => pagina && pagina.classList.add('piano-carica'), 400);
   _pianoRenderInCorso = _renderPianoCore().finally(() => {
     _pianoRenderInCorso = null;
+    clearTimeout(lenta);
+    if (pagina) pagina.classList.remove('piano-carica');
+    const cont = document.getElementById('piano-content');
+    if (cont && cont.classList.contains('piano-attesa')) {
+      if (_pianoRenderCoda) _pianoSchedaInArrivo(_pianoTab);
+      else cont.classList.remove('piano-attesa');
+    }
     // moduli di non disponibilita: si creano o aggiornano se gli ND del mese cambiano
     if (typeof ndProgramma === 'function') ndProgramma();
     // confine fra due mesi: regole rotte nei primi giorni del mese dopo gia pianificato
@@ -3423,6 +3460,7 @@ async function _renderPianoCore() {
   // in cima a ogni cambio giorno/mese): il contenuto vecchio resta visibile
   // sbiadito finché il nuovo non è pronto, poi lo scroll viene ripristinato
   const scrollPrec = window.scrollY;
+  const schedaPrec = _pianoTab;
   if (!el.firstChild) el.innerHTML = '<p style="color:var(--muted);padding:20px">Caricamento piano...</p>';
   else el.style.opacity = '0.55';
   try {
@@ -3576,7 +3614,7 @@ async function _renderPianoCore() {
           sis += voce(
             'Prepara più mesi',
             "pianoLunga('Prepara più mesi',pianoPreparaMesi)",
-            'Prepara 3, 6 o fino a 12 mesi uno dopo l altro: copia il fabbisogno se manca, fa la bozza e la migliora, poi passa al mese dopo',
+            'Prepara 3, 6 o fino a 12 mesi uno dopo l’altro: copia il fabbisogno se manca, fa la bozza e la migliora, poi passa al mese dopo',
           );
         if (puoAuto)
           sis += voce(
@@ -3921,7 +3959,7 @@ async function _renderPianoCore() {
                   );
             if (_pianoDomenicaValida(codice, rs && rs.codice, sab, rs, !!malattie[nome + '|' + sab])) {
               cls += ' piano-dom-valida';
-              titolo += (titolo ? ' · ' : '') + 'Domenica libera valida: conta per le domeniche libere dell anno';
+              titolo += (titolo ? ' · ' : '') + 'Domenica libera valida: conta per le domeniche libere dell’anno';
             }
           }
           // dopo la fine del rapporto: cella grigia con la spiegazione
@@ -4482,12 +4520,20 @@ async function _renderPianoCore() {
     _pianoTabBarDopo(fuocoSuScheda);
     _pianoSettoreDoppio();
     _pianoAvvisiMeseAvvia();
-    if (scrollPrec) requestAnimationFrame(() => window.scrollTo(0, scrollPrec));
+    // solo se intanto non si e passati a un altra scheda o pagina (quelle partono dall alto)
+    if (scrollPrec && schedaPrec === _pianoTab)
+      requestAnimationFrame(() => {
+        const pg = document.getElementById('page-piano');
+        if (schedaPrec === _pianoTab && pg && pg.classList.contains('active')) window.scrollTo(0, scrollPrec);
+      });
     // numero degli avvisi sulla scheda Avvisi e sulla voce Piano del menu
     if (_pianoTab !== 'avvisi' && typeof _pianoAvvisiAggiornaBadge === 'function')
       setTimeout(_pianoAvvisiAggiornaBadge, 0);
     if (typeof initCardRichiudibili === 'function' && document.getElementById('piano-config'))
-      initCardRichiudibili('piano-config', []);
+      initCardRichiudibili(
+        'piano-config',
+        ['timbrature', 'festivi', 'benessere', 'statistiche', 'turni'].includes(_pianoTab) ? 'prima' : [],
+      );
     if (_pianoTab === 'calendario') {
       _pianoCaricaInattivi().then(() => {
         if (!window._collabInattiviReso && (window._collabInattivi || []).length) {
@@ -4596,7 +4642,7 @@ async function _rimuoviPianoCellaEsegui(giaChiuso) {
       cop.ops.length &&
       (await chiediConferma(
         _pianoTestoTogliCopertura(sel.nome, sotto ? [{ data: sel.data, codice: sotto }] : [], cop),
-        { titolo: 'Malattia tolta: copertura', ok: 'Sì, rimetti com era', annulla: 'No, resta la copertura' },
+        { titolo: 'Malattia tolta: copertura', ok: 'Sì, rimetti com’era', annulla: 'No, resta la copertura' },
       ))
     ) {
       if (sotto)
@@ -4632,7 +4678,7 @@ async function _rimuoviPianoCellaEsegui(giaChiuso) {
     await _pianoFestiviPersiDopo(sel.nome, [{ data: sel.data, codice: r.codice }]);
     renderPiano();
   } catch (e) {
-    toastErrore('Cella rimossa, ma il seguito non e riuscito: ' + ((e && e.message) || e));
+    toastErrore('Cella rimossa, ma il seguito non è riuscito: ' + ((e && e.message) || e));
   }
 }
 
@@ -4765,7 +4811,7 @@ function _pianoPrepPannello() {
       (window._pianoBozzaFase || s.fase || 'Preparo la bozza…') +
       ' · ' +
       (sec < 60 ? sec + ' s' : Math.floor(sec / 60) + ' min ' + (sec % 60) + ' s') +
-      (s.ferma ? '\nMi fermo: il mese torna com era.' : '') +
+      (s.ferma ? '\nMi fermo: il mese torna com’era.' : '') +
       (typeof pianoNascostoNota === 'function' && pianoNascostoNota() ? '\n' + pianoNascostoNota() : '');
   const f = document.getElementById('pp-ferma');
   if (f) {

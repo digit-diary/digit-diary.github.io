@@ -84,7 +84,7 @@ function _renderPianoTimbratureCard() {
       : '') +
     '<span style="font-size:var(--fs-sm,.8125rem);color:var(--muted)">CSV o Excel con colonne nome / data / entrata / uscita (riconosciute in automatico)</span></div>';
   h +=
-    '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-bottom:10px">Collegamento automatico alla timbratrice: nel pacchetto IT c\'è lo script <b>sync_timbratrice.py</b> che legge gli export della timbratrice e carica le timbrature qui da solo (in automatico ogni pochi minuti, lo configura l\'IT).</p>';
+    '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-bottom:10px">Collegamento automatico alla timbratrice: se il reparto informatico lo attiva, le timbrature arrivano qui da sole ogni pochi minuti. Altrimenti si importa il file con il pulsante qui sopra.</p>';
   // inserimento manuale
   h +=
     '<div class="add-tipo-row"><div class="field"><label>Collaboratore</label><select id="timb-collab" style="padding:8px">' +
@@ -273,7 +273,7 @@ async function caricaConfrontoTimbrature() {
   if (!_pianoTimbrature.length) {
     el.innerHTML =
       '<p style="color:var(--muted);font-size:var(--fs-sm,.8125rem);padding:6px 0">Nessuna timbratura per ' +
-      _pianoMeseSel +
+      meseInParole(_pianoMeseSel, true) +
       '.</p>';
     return;
   }
@@ -365,7 +365,7 @@ async function caricaConfrontoTimbrature() {
   h += '</tbody></table></div>';
   h +=
     '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-top:6px">Differenza = timbrate − pianificate del mese (' +
-    _pianoMeseSel +
+    meseInParole(_pianoMeseSel, true) +
     ', ' +
     escP(repartoLabel(_pianoReparto())) +
     ')</p>';
@@ -764,7 +764,7 @@ async function caricaStatisticheAnnoPiano(forza) {
   h +=
     '<div style="overflow-x:auto"><table id="piano-statanno-table" class="piano-table" style="min-width:760px;font-size:var(--fs-md,.875rem)"><thead><tr><th style="text-align:left">Collaboratore</th><th>Ore ' +
     (meseFiltro ? escP(MESI[parseInt(meseFiltro.substring(5, 7)) - 1] || meseFiltro) : 'anno') +
-    '</th><th title="Sui mesi con un piano">Ore dovute</th><th>Giorni lavorati</th><th>Diurni</th><th>Notturni</th><th>Weekend</th><th>Domeniche</th><th>Vacanze</th><th>Malattie</th><th title="Festivi con diritto lavorati, non in malattia, fino alla fine del mese aperto nel Piano (solo personale fisso)">CGF maturati</th><th title="Giorni CGF effettivamente goduti (quelli caduti in malattia non contano)">CGF goduti</th><th title="Riporto dall anno prima + maturati - goduti: quanti recuperi restano da dare">Saldo CGF</th><th title="Festivi parificati alle domeniche lavorati dagli ausiliari (jolly): danno diritto al supplemento del 50% sul salario orario lordo (RAP Allegato 1). Sono nove giorni fissi e valgono anche di domenica">Suppl. 50%</th><th title="Ore lavorate nella fascia notturna (23:00-06:00). Il supplemento del 10% e già compreso nella durata dei turni: questa colonna serve da controllo, non e un credito da dare a parte">Ore notte</th><th title="Solo ausiliari (jolly): ore effettivamente lavorate nell anno e indennita calcolate su quel totale secondo il RAP Allegato 1 (vacanze 8.33% con 4 settimane o 10.65% con 5, tredicesima 8.33%). I jolly non hanno una percentuale contrattuale: tutto si calcola sulle ore fatte">Ore lavorate · indennita</th></tr></thead><tbody>';
+    '</th><th title="Sui mesi con un piano">Ore dovute</th><th>Giorni lavorati</th><th>Diurni</th><th>Notturni</th><th>Weekend</th><th>Domeniche</th><th>Vacanze</th><th>Malattie</th><th title="Festivi con diritto lavorati, non in malattia, fino alla fine del mese aperto nel Piano (solo personale fisso)">CGF maturati</th><th title="Giorni CGF effettivamente goduti (quelli caduti in malattia non contano)">CGF goduti</th><th title="Riporto dall’anno prima + maturati - goduti: quanti recuperi restano da dare">Saldo CGF</th><th title="Festivi parificati alle domeniche lavorati dagli ausiliari (jolly): danno diritto al supplemento del 50% sul salario orario lordo (RAP Allegato 1). Sono nove giorni fissi e valgono anche di domenica">Suppl. 50%</th><th title="Ore lavorate nella fascia notturna (23:00-06:00). Il supplemento del 10% è già compreso nella durata dei turni: questa colonna serve da controllo, non è un credito da dare a parte">Ore notte</th><th title="Solo ausiliari (jolly): ore effettivamente lavorate nell’anno e indennità calcolate su quel totale secondo il RAP Allegato 1 (vacanze 8.33% con 4 settimane o 10.65% con 5, tredicesima 8.33%). I jolly non hanno una percentuale contrattuale: tutto si calcola sulle ore fatte">Ore lavorate · indennita</th></tr></thead><tbody>';
   ordineCollabPiano(Object.keys(st), _pianoReparto()).forEach((n) => {
     const o = st[n];
     const info = _pianoCollabInfo(n) || {};
@@ -818,7 +818,7 @@ async function caricaStatisticheAnnoPiano(forza) {
       '</td><td style="font-weight:700;color:' +
       (o.cgfSaldo > 0 ? 'var(--c-verde,#2c6e49)' : o.cgfSaldo < 0 ? 'var(--c-rosso,#c0392b)' : 'var(--muted)') +
       '"' +
-      (o.cgfRip ? ' title="Riporto dall anno prima: ' + o.cgfRip + '"' : '') +
+      (o.cgfRip ? ' title="Riporto dall’anno prima: ' + o.cgfRip + '"' : '') +
       '>' +
       (o.cgfMat || o.cgfGod || o.cgfRip ? o.cgfSaldo : '') +
       '</td><td style="font-weight:700;color:' +
@@ -934,7 +934,7 @@ async function _pianoVacDirittoCard(anno) {
     cfg.base1 +
     ' giorni, poi ' +
     cfg.base2 +
-    '; nell anno del passaggio si matura mese per mese. Giorni in più per anzianità UNA VOLTA SOLA, nell anno dell anniversario (l anno dopo si torna a ' +
+    '; nell’anno del passaggio si matura mese per mese. Giorni in più per anzianità UNA VOLTA SOLA, nell’anno dell’anniversario (l’anno dopo si torna a ' +
     cfg.base2 +
     '): 10 anni +' +
     cfg.bonus[0].giorni +
@@ -946,14 +946,14 @@ async function _pianoVacDirittoCard(anno) {
     cfg.bonus[3].giorni +
     ', 30 anni +' +
     cfg.bonus[4].giorni +
-    '. Gli ausiliari non compaiono: hanno l indennita in percentuale sulle ore.</p>';
+    '. Gli ausiliari non compaiono: hanno l’indennità in percentuale sulle ore.</p>';
   if (!righe.length) {
     h +=
       '<p style="font-size:var(--fs-md,.875rem)">Nessun calcolo possibile: manca la data di inizio contratto nelle schede.</p></div></div>';
     return h;
   }
   h +=
-    '<div style="overflow-x:auto"><table class="piano-table" style="min-width:640px;font-size:var(--fs-md,.875rem)"><thead><tr><th style="text-align:left">Collaboratore</th><th>In servizio dal</th><th>Anni</th><th>Spettanti</th><th title="Giorni delle settimane registrate qui sotto per l anno">Pianificati</th><th title="Giorni V davvero scritti nel calendario dell anno: se sono meno delle settimane registrate, manca Applica al piano per qualche mese">V nel calendario</th><th title="Giorni di vacanza coperti da una malattia registrata nel Diario: la V e diventata M e il giorno torna disponibile">Restituite per malattia</th><th>Restano</th></tr></thead><tbody>';
+    '<div style="overflow-x:auto"><table class="piano-table" style="min-width:640px;font-size:var(--fs-md,.875rem)"><thead><tr><th style="text-align:left">Collaboratore</th><th>In servizio dal</th><th>Anni</th><th>Spettanti</th><th title="Giorni delle settimane registrate qui sotto per l’anno">Pianificati</th><th title="Giorni V davvero scritti nel calendario dell’anno: se sono meno delle settimane registrate, manca Applica al piano per qualche mese">V nel calendario</th><th title="Giorni di vacanza coperti da una malattia registrata nel Diario: la V è diventata M e il giorno torna disponibile">Restituite per malattia</th><th>Restano</th></tr></thead><tbody>';
   righe.forEach((x) => {
     const dal = String(x.c.data_assunzione).substring(0, 10);
     const anni = Math.floor((new Date(anno, 11, 31) - new Date(dal + 'T12:00:00')) / (365.25 * 86400000));
@@ -1037,7 +1037,7 @@ async function _pianoVacDirittoCard(anno) {
         (anno + 1) +
         '</b><p style="font-size:var(--fs-md,.875rem);margin:4px 0 0">Nel pianificare le vacanze del prossimo anno, ' +
         cambi.length +
-        (cambi.length === 1 ? ' collaboratore avra' : ' collaboratori avranno') +
+        (cambi.length === 1 ? ' collaboratore avrà' : ' collaboratori avranno') +
         ' più giorni:</p><ul style="margin:6px 0 0 18px;font-size:var(--fs-md,.875rem)">' +
         cambi
           .map(
@@ -1257,7 +1257,7 @@ async function pianoSaldoIniziale(nome) {
       nome +
       ' per il ' +
       anno +
-      '.\n\nE il saldo con cui entra nell anno, prima dei mesi di questo piano.\nSi somma ai saldi mensili. Vuoto = nessun riporto.',
+      '.\n\nE il saldo con cui entra nell’anno, prima dei mesi di questo piano.\nSi somma ai saldi mensili. Vuoto = nessun riporto.',
     att ? String(att.ore) : '',
   );
   if (val === null) return;
@@ -1431,8 +1431,8 @@ function _renderPianoSaldoAnnoCard() {
   h += '</div><div style="padding:10px 14px" id="piano-saldoanno">';
   if (!_pianoSaldoAnnoPronto(anno)) {
     h +=
-      '<p style="font-size:var(--fs-md,.875rem);color:var(--muted);margin-bottom:8px">Riporto di inizio anno più il saldo di ogni mese, come il foglio Saldo Ore del piano. I mesi già pianificati contano anche se sono nel futuro, così si vede in anticipo chi andra fuori dalla banda e chi deve recuperare.</p>' +
-      '<button class="btn-export" style="font-size:var(--fs-md,.875rem);padding:6px 14px" onclick="pianoCaricaSaldoAnno()">Calcola l anno ' +
+      '<p style="font-size:var(--fs-md,.875rem);color:var(--muted);margin-bottom:8px">Riporto di inizio anno più il saldo di ogni mese, come il foglio Saldo Ore del piano. I mesi già pianificati contano anche se sono nel futuro, così si vede in anticipo chi andrà fuori dalla banda e chi deve recuperare.</p>' +
+      '<button class="btn-export" style="font-size:var(--fs-md,.875rem);padding:6px 14px" onclick="pianoCaricaSaldoAnno()">Calcola l’anno ' +
       anno +
       '</button></div></div>';
     return h;
@@ -1443,13 +1443,13 @@ function _renderPianoSaldoAnnoCard() {
     _pianoReparto(),
   );
   h +=
-    '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-bottom:8px">Saldo del mese = ore fatte meno ore dovute, con dentro gli scostamenti del Recupero ore. Il totale e il riporto più i mesi. E in ordine (verde) se resta fra ' +
+    '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-bottom:8px">Saldo del mese = ore fatte meno ore dovute, con dentro gli scostamenti del Recupero ore. Il totale è il riporto più i mesi. E in ordine (verde) se resta fra ' +
     banda.min +
     ' e +' +
     banda.max +
     ' ore: la banda si cambia nella scheda Regole. Clic sul riporto per scriverlo: se gli dai una data, i mesi già compresi restano grigi con un punto e non vengono contati due volte.</p>';
   h +=
-    '<div style="overflow:auto;max-height:72vh"><table id="piano-saldoanno-table" class="piano-table piano-fisse3" style="min-width:1100px;font-size:var(--fs-sm,.8125rem)"><thead><tr><th style="text-align:left">Collaboratore</th><th>Fun</th><th>%</th><th title="Saldo con cui entra nell anno. Clic per scriverlo">Riporto</th>';
+    '<div style="overflow:auto;max-height:72vh"><table id="piano-saldoanno-table" class="piano-table piano-fisse3" style="min-width:1100px;font-size:var(--fs-sm,.8125rem)"><thead><tr><th style="text-align:left">Collaboratore</th><th>Fun</th><th>%</th><th title="Saldo con cui entra nell’anno. Clic per scriverlo">Riporto</th>';
   for (let m = 1; m <= 12; m++) h += '<th>' + (MESI[m - 1] || m) + '</th>';
   h += '<th>Totale mesi</th><th>Saldo ' + anno + '</th><th></th></tr></thead><tbody>';
   let righeScritte = 0;
@@ -1696,6 +1696,41 @@ function puoRipristinareVersioni() {
     (isAdmin() || (typeof puoModificare === 'function' && puoModificare('piano_ripristino_versioni')))
   );
 }
+// LE VERSIONI ARRIVANO DOPO: la funzione del database impiega 2 secondi e piu e teneva ferma
+// tutta la scheda. Lo Storico compare subito; il riquadro delle versioni si riempie da solo
+// (ridisegnando la stessa scheda resta quello di prima finche arriva il nuovo).
+let _pianoVersioniUltime = { chiave: '', html: '' };
+let _pianoVersioniGen = 0;
+function _pianoVersioniRiquadro() {
+  const chiave = _pianoReparto() + '|' + _pianoMeseSel;
+  const gen = ++_pianoVersioniGen;
+  const pronte = _pianoVersioniUltime.chiave === chiave ? _pianoVersioniUltime.html : '';
+  setTimeout(async () => {
+    const html = await _pianoVersioniHtml().catch(
+      () =>
+        '<div class="main-card" style="margin-bottom:16px"><div class="card-header">Versioni del mese</div><div style="padding:12px 14px;color:var(--muted)">Versioni non caricate: riapri la scheda per riprovare.</div></div>',
+    );
+    // intanto il mese, il settore o la scheda possono essere cambiati
+    if (gen !== _pianoVersioniGen) return;
+    const el = document.getElementById('piano-versioni');
+    if (!el || el.dataset.chiave !== chiave) return;
+    // chi sta scegliendo giorno e ora non perde quello che ha scritto
+    const q = (document.getElementById('storico-quando') || {}).value;
+    _pianoVersioniUltime = { chiave: chiave, html: html };
+    el.innerHTML = html;
+    el.removeAttribute('aria-busy');
+    const q2 = document.getElementById('storico-quando');
+    if (q && q2) q2.value = q;
+  }, 0);
+  return (
+    '<div id="piano-versioni" aria-busy="true" data-chiave="' +
+    escP(chiave) +
+    '">' +
+    (pronte ||
+      '<div class="main-card" style="margin-bottom:16px"><div class="card-header">Versioni del mese</div><div style="padding:12px 14px;color:var(--muted)" role="status">Caricamento delle versioni\u2026</div></div>') +
+    '</div>'
+  );
+}
 async function _pianoVersioniHtml() {
   const ym = _pianoMeseSel;
   const rep = _pianoReparto();
@@ -1703,7 +1738,7 @@ async function _pianoVersioniHtml() {
   try {
     momenti = (await _rpcSicura('piano_storico_momenti', { p_token: getOpToken(), p_reparto: rep, p_ym: ym })) || [];
   } catch (e) {
-    return '<div class="main-card" style="margin-bottom:16px"><div class="card-header">Versioni del mese</div><div style="padding:12px 14px;color:var(--muted)">Lo storico delle celle non è ancora attivo su questo server: serve un aggiornamento del database (avvisa l IT).</div></div>';
+    return '<div class="main-card" style="margin-bottom:16px"><div class="card-header">Versioni del mese</div><div style="padding:12px 14px;color:var(--muted)">Lo storico delle celle non è ancora attivo su questo server: serve un aggiornamento del database (avvisa l’IT).</div></div>';
   }
   const puo = puoRipristinareVersioni();
   const nota =
@@ -1715,16 +1750,16 @@ async function _pianoVersioniHtml() {
     ' · ' +
     escP(repartoLabel(rep)) +
     '</div><div style="padding:10px 14px">' +
-    '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-bottom:8px">Ogni cambio di cella e registrato dal database con chi e quando (a mano, bozza, import, vacanze, Annulla), da qualsiasi PC. ' +
+    '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-bottom:8px">Ogni cambio di cella è registrato dal database con chi e quando (a mano, bozza, import, vacanze, Annulla), da qualsiasi PC. ' +
     (puo
-      ? 'Con <b>Riporta a prima</b> il mese torna esattamente com era subito prima di quel momento (sigle, orari, protette, bozza, lucchetti): vedi le differenze e confermi. I giorni passati si rimettono solo con il permesso "Giorni chiusi" e un motivo; tutto si annulla con Annulla.'
-      : 'Con <b>Vedi le differenze</b> vedi com era il mese in quel momento. ' +
+      ? 'Con <b>Riporta a prima</b> il mese torna esattamente com’era subito prima di quel momento (sigle, orari, protette, bozza, lucchetti): vedi le differenze e confermi. I giorni passati si rimettono solo con il permesso "Giorni chiusi" e un motivo; tutto si annulla con Annulla.'
+      : 'Con <b>Vedi le differenze</b> vedi com’era il mese in quel momento. ' +
         escP(PIANO_PERMESSO_VERSIONI) +
         ' per riportarlo indietro.') +
     '</p>';
   h +=
     '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><label for="storico-quando" style="font-size:var(--fs-sm,.8125rem)">' +
-    (puo ? 'Riporta il mese a com era il' : 'Com era il mese il') +
+    (puo ? 'Riporta il mese a com’era il' : 'Com’era il mese il') +
     '</label><input type="datetime-local" id="storico-quando" style="padding:4px 6px"><button class="btn-act" onclick="pianoStoricoRiportaA()">' +
     (puo ? 'Vedi e riporta' : 'Vedi le differenze') +
     '</button>' +
@@ -1732,7 +1767,7 @@ async function _pianoVersioniHtml() {
     '</div>';
   if (!momenti.length) {
     h +=
-      '<p style="color:var(--muted)">Nessuna modifica registrata per questo mese (lo storico parte dall installazione).</p></div></div>';
+      '<p style="color:var(--muted)">Nessuna modifica registrata per questo mese (lo storico parte dall’installazione).</p></div></div>';
     return h;
   }
   h +=
@@ -1760,10 +1795,10 @@ async function _pianoVersioniHtml() {
       (m.celle > (m.esempi || []).length ? ' …' : '') +
       '</td>' +
       (puo
-        ? '<td><button class="btn-act" title="Riporta il mese a com era subito prima di questo momento" onclick="pianoStoricoRiporta(\'' +
+        ? '<td><button class="btn-act" title="Riporta il mese a com’era subito prima di questo momento" onclick="pianoStoricoRiporta(\'' +
           _jsArg(m.primo) +
           '\')">Riporta a prima</button></td>'
-        : '<td style="white-space:nowrap"><button class="btn-act" title="Com era il mese subito prima di questo momento (solo da vedere)" onclick="pianoStoricoRiporta(\'' +
+        : '<td style="white-space:nowrap"><button class="btn-act" title="Com’era il mese subito prima di questo momento (solo da vedere)" onclick="pianoStoricoRiporta(\'' +
           _jsArg(m.primo) +
           '\')">Vedi le differenze</button> ' +
           nota +
@@ -1983,7 +2018,7 @@ async function _pianoStoricoRiportaEsegui(quando, esatto) {
   const quandoIt = new Date(istante).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'medium' });
   const nTenute = calc.malattia.length + calc.nd.length + calc.altroSettore.length;
   if (!calc.rimetti.length && !nTenute) {
-    toast('Il mese e già com era il ' + quandoIt);
+    toast('Il mese è già com’era il ' + quandoIt);
     return;
   }
   const gg = (d) => d.split('-').reverse().join('.');
@@ -1993,7 +2028,7 @@ async function _pianoStoricoRiportaEsegui(quando, esatto) {
     let b = _pianoVersioneCella(prima.get(x));
     if (a === b) {
       a += ' (orario, nota o colore)';
-      b = 'com era';
+      b = 'com’era';
     }
     return '• ' + n + ' ' + gg(d) + ': oggi ' + a + ' → allora ' + b;
   };
@@ -2012,7 +2047,7 @@ async function _pianoStoricoRiportaEsegui(quando, esatto) {
     _pianoConfineMeseLabel(ym) +
     ' (' +
     repartoLabel(rep) +
-    (puoRip ? ') a com era il ' : '): differenze fra oggi e com era il ') +
+    (puoRip ? ') a com’era il ' : '): differenze fra oggi e com’era il ') +
     quandoIt +
     (puoRip ? '.\n\nRimetto ' : '.\n\nSi rimetterebbero ') +
     calc.rimetti.length +
@@ -2036,7 +2071,7 @@ async function _pianoStoricoRiportaEsegui(quando, esatto) {
           ? '\n\nI giorni passati sono un documento: si rimettono solo se lo confermi, con un motivo che resta nel registro.'
           : '\n\nQUESTE ' +
             nP +
-            ' NON POSSO RIMETTERLE: i giorni passati sono chiusi e per riaprirli serve il permesso "Giorni chiusi" (o l admin). Restano come sono oggi: chiedi a chi ha il permesso di riportare il mese.');
+            ' NON POSSO RIMETTERLE: i giorni passati sono chiusi e per riaprirli serve il permesso "Giorni chiusi" (o l’admin). Restano come sono oggi: chiedi a chi ha il permesso di riportare il mese.');
   if (calc.ndSvuota.length)
     testo +=
       '\n\nRimetto anche ' +
@@ -2078,7 +2113,7 @@ async function _pianoStoricoRiportaEsegui(quando, esatto) {
   // QUALI CELLE: tutte, solo da oggi in poi, o niente
   let scelta;
   if (!calc.rimetti.length || (!nF && !puoPassato)) {
-    await mostraAvviso(testo + '\n\nNon c e niente che io possa rimettere.', { titolo: 'Versioni del mese' });
+    await mostraAvviso(testo + '\n\nNon c’è niente che io possa rimettere.', { titolo: 'Versioni del mese' });
     return;
   } else if (nP && puoPassato)
     scelta = await chiediScelta(
@@ -2102,7 +2137,7 @@ async function _pianoStoricoRiportaEsegui(quando, esatto) {
     passato &&
     !(await _pianoSbloccaGiorni(
       calc.giorniPassati,
-      'Riporto ' + nP + ' celle dei giorni passati a com erano il ' + quandoIt + ' (Versioni del mese).',
+      'Riporto ' + nP + ' celle dei giorni passati a com’erano il ' + quandoIt + ' (Versioni del mese).',
     ))
   )
     return;
@@ -2126,7 +2161,7 @@ async function _pianoStoricoRiportaEsegui(quando, esatto) {
   window._pianoRedo = [];
   // si vede che il programma sta lavorando (una scrittura grande sul cloud richiede qualche
   // secondo): resta finche arriva l esito
-  toast('Rimetto ' + solo.size + (solo.size === 1 ? ' cella' : ' celle') + ' com erano il ' + quandoIt + '...', 120000);
+  toast('Rimetto ' + solo.size + (solo.size === 1 ? ' cella' : ' celle') + ' com’erano il ' + quandoIt + '...', 120000);
   try {
     // UNA scrittura, tutto o niente, solo se le celle sono ancora come nell anteprima
     const esito = await _pianoRipristinaStato(
@@ -2185,7 +2220,7 @@ async function _renderPianoStoricoTab() {
         (b.created_at || '').localeCompare(a.created_at || ''),
     );
   const azioni = [...new Set(logs.map((l) => l.azione))].sort();
-  let h = await _pianoVersioniHtml();
+  let h = _pianoVersioniRiquadro();
   h +=
     '<div class="main-card"><div class="card-header" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">Storico modifiche piano (' +
     visibili.length +
@@ -3900,7 +3935,7 @@ async function _applicaVacanzePianoEsegui() {
     );
   if (r && r.cNonMesse && r.cNonMesse.length)
     await mostraAvviso(
-      'C prima delle vacanze NON messe nel mese precedente (c e un turno protetto o scritto a mano): da sistemare a mano.\n\n' +
+      'C prima delle vacanze NON messe nel mese precedente (c’è un turno protetto o scritto a mano): da sistemare a mano.\n\n' +
         r.cNonMesse
           .map((x) => '\u2022 ' + x.nome + ' ' + x.data.split('-').reverse().join('.') + ': oggi ' + x.attuale)
           .join('\n'),
@@ -3910,7 +3945,7 @@ async function _applicaVacanzePianoEsegui() {
     await mostraAvviso(
       'V scritte nel piano senza vacanza nel file (' +
         r.vSenzaFile.length +
-        ' giorni): lasciate come sono. Se la vacanza non c e più, toglile a mano; se c e, aggiungila nella scheda Vacanze.\n\n' +
+        ' giorni): lasciate come sono. Se la vacanza non c’è più, toglile a mano; se c’è, aggiungila nella scheda Vacanze.\n\n' +
         _vacElencoGiorni(r.vSenzaFile),
       { titolo: 'Vacanze da controllare' },
     );
@@ -4331,8 +4366,8 @@ async function importaVacanzePiano(input) {
       righeMsg.push('  ' + t.nome + ': ' + parti.join(' · '));
     });
     let msg =
-      'File ' + (isPdf ? 'PDF' : 'Excel') + ' letto per l anno ' + anno + ': ' + trovati.length + ' collaboratori.';
-    if (!piano.length) msg += '\n\nIl file coincide con l archivio: nessuna modifica da fare.';
+      'File ' + (isPdf ? 'PDF' : 'Excel') + ' letto per l’anno ' + anno + ': ' + trovati.length + ' collaboratori.';
+    if (!piano.length) msg += '\n\nIl file coincide con l’archivio: nessuna modifica da fare.';
     else {
       msg +=
         '\n\nCambiamenti (+ settimane nuove, - settimane tolte; accanto la sigla se non e vacanza):\n' +

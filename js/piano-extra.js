@@ -324,7 +324,7 @@ async function _pianoAnnullaFinestra(st, opz) {
     const per = new Map(altri.map((c) => [chiave(c), c]));
     const forza = await chiediConferma(
       altri.length +
-        (altri.length === 1 ? ' cella e stata cambiata' : ' celle sono state cambiate') +
+        (altri.length === 1 ? ' cella è stata cambiata' : ' celle sono state cambiate') +
         ' da un altro operatore dopo la tua operazione:\n\n' +
         altri
           .slice(0, 12)
@@ -413,14 +413,14 @@ async function _pianoRiapriChiusi(chiusi, etichetta) {
       '": ' +
       chiusi.length +
       (chiusi.length === 1 ? ' cella di un giorno passato torna' : ' celle di giorni passati tornano') +
-      ' com era prima (ripristino di uno stato precedente).',
+      ' com’era prima (ripristino di uno stato precedente).',
   );
 }
 async function _pianoAvvisoGiorniChiusi(chiusi) {
   const permesso = puoSbloccareGiorniChiusi();
   await mostraAvviso(
     chiusi.length +
-      (chiusi.length === 1 ? ' cella di un giorno chiuso non e stata' : ' celle di giorni chiusi non sono state') +
+      (chiusi.length === 1 ? ' cella di un giorno chiuso non è stata' : ' celle di giorni chiusi non sono state') +
       ' riportate indietro:\n\n' +
       chiusi
         .slice(0, 15)
@@ -429,8 +429,8 @@ async function _pianoAvvisoGiorniChiusi(chiusi) {
       (chiusi.length > 15 ? '\n... e altre ' + (chiusi.length - 15) : '') +
       (permesso
         ? '\n\nSenza motivo i giorni passati restano chiusi.'
-        : '\n\nI giorni passati sono chiusi e per riaprirli serve il permesso "Giorni chiusi" (o l amministratore).') +
-      ' Si rimettono com erano da Piano \u203a Storico \u203a Versioni del mese: "Riporta a prima" del momento della modifica, poi "Rimetti tutto" con il motivo' +
+        : '\n\nI giorni passati sono chiusi e per riaprirli serve il permesso "Giorni chiusi" (o l’amministratore).') +
+      ' Si rimettono com’erano da Piano \u203a Storico \u203a Versioni del mese: "Riporta a prima" del momento della modifica, poi "Rimetti tutto" con il motivo' +
       (permesso ? '.' : ' (lo fa chi ha il permesso).'),
     { titolo: 'Giorni chiusi' },
   );
@@ -490,7 +490,7 @@ async function _pianoRipristinaStato(st, opz) {
     (st.passato || opz.riapri) &&
     (await _pianoSbloccaGiorni(
       [...new Set(chiusi.map((k) => k.split('|')[1]))].sort(),
-      'Il passo "' + (st.label || 'ripristino') + '" aveva cambiato anche i giorni passati: li riporto com erano.',
+      'Il passo "' + (st.label || 'ripristino') + '" aveva cambiato anche i giorni passati: li riporto com’erano.',
     ))
   )
     chiusi = [];
@@ -507,7 +507,7 @@ async function _pianoRipristinaStato(st, opz) {
       };
       const tieni = await chiediConferma(
         altri.length +
-          (altri.length === 1 ? ' cella e stata cambiata' : ' celle sono state cambiate') +
+          (altri.length === 1 ? ' cella è stata cambiata' : ' celle sono state cambiate') +
           ' da un altro operatore dopo la tua operazione:\n\n' +
           altri
             .slice(0, 12)
@@ -539,9 +539,9 @@ async function _pianoRipristinaStato(st, opz) {
     const es = await _pianoScriviCelle(ops);
     if (!es.ok)
       throw new Error(
-        'il mese e cambiato mentre ripristinavo (' +
+        'il mese è cambiato mentre ripristinavo (' +
           es.conflitti.slice(0, 3).map(_pianoConflittoTesto).join('; ') +
-          '): niente e stato scritto, riprova',
+          '): niente è stato scritto, riprova',
       );
   }
   if (chiusi.length) await _pianoAvvisoGiorniChiusi(chiusi);
@@ -596,7 +596,7 @@ function _pianoMappaRighe(rows, rep) {
 // questo PC). Il passo resta sulla pila.
 function _pianoPassoVersioneConsentito(st) {
   if (!st || !st.versione || typeof puoRipristinareVersioni !== 'function' || puoRipristinareVersioni()) return true;
-  toast(PIANO_PERMESSO_VERSIONI + ': il passo "' + (st.label || 'ripristino') + '" resta com e');
+  toast(PIANO_PERMESSO_VERSIONI + ': il passo "' + (st.label || 'ripristino') + '" resta com’è');
   return false;
 }
 // LE PILE CAMBIANO SOLO A SCRITTURA CONFERMATA (15/10/2026): il passo resta in cima alla
@@ -1067,7 +1067,7 @@ async function _pianoCancellaSelezioneEsegui() {
     for (const nomeF of Object.keys(perNomeF)) await _pianoFestiviPersiDopo(nomeF, perNomeF[nomeF]);
     renderPiano();
   } catch (e) {
-    toastErrore('Celle cancellate, ma il seguito non e riuscito: ' + ((e && e.message) || e));
+    toastErrore('Celle cancellate, ma il seguito non è riuscito: ' + ((e && e.message) || e));
   }
 }
 // SCRIVERE UNA SIGLA SU PIU CELLE (richiesta del titolare 08/10/2026, come Excel): si
@@ -1105,7 +1105,7 @@ async function _pianoScriviSuSelezioneEsegui(codice, celle) {
     lista.push({ nome: tr.dataset.nome, dstr: dstr, r: r });
   });
   if (!lista.length) {
-    toast('Nelle celle selezionate c e già ' + codice);
+    toast('Nelle celle selezionate c’è già ' + codice);
     return;
   }
   const persone = [...new Set(lista.map((x) => x.nome))];
@@ -2709,7 +2709,7 @@ async function pianoSparseColora() {
         ' celle di ' +
         s.nomi.length +
         ' collaboratori (mese ' +
-        _pianoMeseSel +
+        meseInParole(_pianoMeseSel, true) +
         ')?',
     ))
   )
@@ -3105,7 +3105,7 @@ async function _pianoIncollaDaClipboardEsegui(target, testoDato) {
         (scartate ? '\n• ' + scartate + ' sigle sconosciute scartate' : '') +
         (fuori ? '\n• ' + fuori + ' celle oltre i bordi del mese/lista (ignorate)' : '') +
         (fuoriContratto
-          ? '\n• ' + fuoriContratto + ' celle fuori dal contratto (dopo la fine o prima dell assunzione: ignorate)'
+          ? '\n• ' + fuoriContratto + ' celle fuori dal contratto (dopo la fine o prima dell’assunzione: ignorate)'
           : '') +
         (riservate.length
           ? '\n• ' +
@@ -3273,7 +3273,7 @@ async function _pianoIncollaDaClipboardEsegui(target, testoDato) {
   } catch (e) {
     // le celle sono scritte: qui si ferma solo il seguito (Diario, CGF, regole)
     console.error(e);
-    toastErrore('Celle incollate, ma il seguito non e riuscito: ' + ((e && e.message) || e));
+    toastErrore('Celle incollate, ma il seguito non è riuscito: ' + ((e && e.message) || e));
   }
 }
 // menu contestuale sul FABBISOGNO: copia blocco / incolla numeri
@@ -3692,7 +3692,7 @@ async function _miglioraOrePianoEsegui() {
   // giorni chiusi: stessa regola dell inserimento di una cella
   for (const dN of [...giorniNuovi].sort())
     if (!(await _pianoConsentiScrittura(dN))) {
-      toastErrore('Sistema le ore non fatto: il ' + dN.split('-').reverse().join('.') + ' e un giorno chiuso');
+      toastErrore('Sistema le ore non fatto: il ' + dN.split('-').reverse().join('.') + ' è un giorno chiuso');
       return;
     }
   const avvisoRete = !!window._sessioneScadutaAvvisata;
@@ -3743,7 +3743,7 @@ async function _miglioraOrePianoEsegui() {
     renderPiano();
   } catch (e) {
     console.error(e);
-    toastErrore('Sistema le ore: celle scritte, ma il seguito non e riuscito: ' + ((e && e.message) || e));
+    toastErrore('Sistema le ore: celle scritte, ma il seguito non è riuscito: ' + ((e && e.message) || e));
     renderPiano();
   }
 }
@@ -3869,7 +3869,7 @@ async function _pianoProponiCertificazioniBulk(coppie, opz) {
   if (!proposte.length) {
     if (opz.avvisaVuoto)
       toast(
-        'Nessun livello da proporre: chi ha fatto turni dei gruppi collegati alla Formazione ha gia le competenze di quei gruppi',
+        'Nessun livello da proporre: chi ha fatto turni dei gruppi collegati alla Formazione ha già le competenze di quei gruppi',
       );
     return;
   }
@@ -3912,7 +3912,7 @@ async function _pianoProponiCertificazioniBulk(coppie, opz) {
           )
           .join('\n') +
         '\n\nLi certifico in Formazione (con le competenze dei livelli sotto)' +
-        (incentivi ? ' e assegno l incentivo del livello raggiunto' : '') +
+        (incentivi ? ' e assegno l’incentivo del livello raggiunto' : '') +
         '?',
     ))
   )
@@ -4239,7 +4239,7 @@ function _crInfoVacanzeResta(v) {
   return (
     'Spettanti ' +
     v.spett +
-    (v.spiega && v.spiega.bonus ? ' (di cui ' + v.spiega.bonus + ' per anzianità, solo quest anno)' : '') +
+    (v.spiega && v.spiega.bonus ? ' (di cui ' + v.spiega.bonus + ' per anzianità, solo quest’anno)' : '') +
     '\n- pianificate ' +
     v.pian +
     (v.rest ? '\n+ restituite per malattia ' + v.rest : '') +
@@ -4286,15 +4286,15 @@ async function _renderPianoCreditiTab() {
     '<button class="btn-export" style="font-size:var(--fs-sm,.8125rem);padding:4px 12px" onclick="pianoCreditiStampa()">Stampa</button>' +
     '</div><div style="padding:10px 14px">';
   h +=
-    '<p style="font-size:var(--fs-md,.875rem);color:var(--muted);line-height:1.55;margin-bottom:10px">Per ogni collaboratore quello che gli resta o che deve recuperare. <b>Vacanze</b>: giorni spettanti nell anno meno le settimane registrate, più i giorni restituiti per malattia (scheda Vacanze). <b>CGF</b>: recuperi festivi maturati e goduti fino alla fine di ' +
+    '<p style="font-size:var(--fs-md,.875rem);color:var(--muted);line-height:1.55;margin-bottom:10px">Per ogni collaboratore quello che gli resta o che deve recuperare. <b>Vacanze</b>: giorni spettanti nell’anno meno le settimane registrate, più i giorni restituiti per malattia (scheda Vacanze). <b>CGF</b>: recuperi festivi maturati e goduti fino alla fine di ' +
     escP(meseLbl) +
-    ', mai i mesi futuri (scheda Festivi). <b>Saldo ore</b>: riporto più i mesi dell anno, positivo = ore in più fatte, negativo = ore da fare (scheda Saldo; va calcolato con il pulsante). <b>Recupero</b>: scostamenti del mese aperto (scheda Recupero ore). <b>Congedo NP</b>: giorni di congedo non pagato nell anno. Clic sulla riga per il dettaglio.</p>';
+    ', mai i mesi futuri (scheda Festivi). <b>Saldo ore</b>: riporto più i mesi dell’anno, positivo = ore in più fatte, negativo = ore da fare (scheda Saldo; va calcolato con il pulsante). <b>Recupero</b>: scostamenti del mese aperto (scheda Recupero ore). <b>Congedo NP</b>: giorni di congedo non pagato nell’anno. Clic sulla riga per il dettaglio.</p>';
   h +=
     '<div style="overflow:auto;max-height:72vh"><table id="piano-crediti-table" class="piano-table" style="min-width:1100px;font-size:var(--fs-sm,.8125rem)"><thead><tr>' +
     '<th style="text-align:left">Collaboratore</th><th>Funzione</th><th>%</th>' +
-    '<th title="Giorni di vacanza dell anno secondo anzianità">Vacanze spettanti</th><th title="Giorni delle settimane registrate">Pianificate</th><th title="Giorni V coperti da malattia, tornati disponibili">Restituite</th><th>Vacanze restano</th>' +
-    '<th title="Riporto dall anno prima">CGF riporto</th><th>CGF maturati</th><th>CGF goduti</th><th>CGF restano</th>' +
-    '<th title="Riporto più i mesi dell anno">Saldo ore ' +
+    '<th title="Giorni di vacanza dell’anno secondo anzianità">Vacanze spettanti</th><th title="Giorni delle settimane registrate">Pianificate</th><th title="Giorni V coperti da malattia, tornati disponibili">Restituite</th><th>Vacanze restano</th>' +
+    '<th title="Riporto dall’anno prima">CGF riporto</th><th>CGF maturati</th><th>CGF goduti</th><th>CGF restano</th>' +
+    '<th title="Riporto più i mesi dell’anno">Saldo ore ' +
     anno +
     '</th><th title="Scostamenti del mese aperto">Recupero mese</th><th>Congedo NP</th></tr></thead><tbody>';
   dati.forEach((d, i) => {
@@ -4318,7 +4318,7 @@ async function _renderPianoCreditiTab() {
         '',
         false,
         d.vac && d.vac.spiega && d.vac.spiega.bonus
-          ? d.vac.spiega.base + ' di base + ' + d.vac.spiega.bonus + ' per anzianità (solo quest anno)'
+          ? d.vac.spiega.base + ' di base + ' + d.vac.spiega.bonus + ' per anzianità (solo quest’anno)'
           : '',
       ) +
       _pianoCreditiNum(d.vac ? d.vac.pian : null, '', false, _crInfoVacanzePian(d.vac)) +
@@ -4397,7 +4397,7 @@ async function pianoCreditiDettaglio(i) {
     righe.push('Recupero ore di ' + u.meseLbl + ': ' + d.recMese + ' h di scostamenti (scheda Recupero ore).');
   if (d.cnp)
     righe.push(
-      'Congedo non pagato nell anno: ' + d.cnp + ' giorni (scheda Impostazioni del Piano, Congedi non pagati).',
+      'Congedo non pagato nell’anno: ' + d.cnp + ' giorni (scheda Impostazioni del Piano, Congedi non pagati).',
     );
   await mostraAvviso(d.nome + '\n\n' + righe.join('\n\n'));
 }
@@ -4852,6 +4852,7 @@ async function _pianoAvvisiAggiornaBadge() {
 }
 function pianoAvvisiSub(k) {
   _pianoAvvSub = k;
+  window._pianoAvvSubScelta = _pianoReparto() + '|' + _pianoMeseSel;
   try {
     localStorage.setItem('piano_avvisi_sub', k);
   } catch (e) {}
@@ -5115,7 +5116,7 @@ async function _pianoVacanzeMettiVEsegui(i) {
         (salta.size ? ' (' + salta.size + ' celle protette lasciate)' : ''),
     );
   } catch (e) {
-    toastErrore('V messe, ma il seguito non e riuscito: ' + ((e && e.message) || e));
+    toastErrore('V messe, ma il seguito non è riuscito: ' + ((e && e.message) || e));
   }
   _pianoAvvCache = null;
   renderPiano();
@@ -5127,7 +5128,7 @@ async function pianoVacanzePianoGiusto(i) {
     x.nome +
       ', settimana ' +
       x.settimana +
-      ': il piano resta com e (la vacanza non e stata fatta in quei giorni).\n\nNota facoltativa (es. "spostata alla settimana 40"):',
+      ': il piano resta com’è (la vacanza non è stata fatta in quei giorni).\n\nNota facoltativa (es. "spostata alla settimana 40"):',
     '',
   );
   if (nota === null) return;
@@ -5255,7 +5256,7 @@ async function _renderPianoAvvisiTab() {
           ));
   // riposo settimanale attorno alla domenica
   sez.riposo =
-    '<p class="avv-intro">Ore consecutive dalla fine dell ultimo turno all inizio del successivo. <b>Domenica libera</b>: almeno ' +
+    '<p class="avv-intro">Ore consecutive dalla fine dell’ultimo turno all’inizio del successivo. <b>Domenica libera</b>: almeno ' +
     (parseFloat(_pianoRegolaVal('riposo_domenica_libera_ore')) || '-') +
     ' ore comprese le 23 del sabato e le 23 della domenica. <b>Domenica lavorata</b> (anche con il sabato oltre le 23): almeno ' +
     (parseFloat(_pianoRegolaVal('riposo_domenica_lavorata_ore')) || '-') +
@@ -5327,7 +5328,7 @@ async function _renderPianoAvvisiTab() {
     (!l.anno.length
       ? vuoto('Tutti in pari con i mesi pianificati.')
       : tabella(
-          ['Collaboratore', 'Da tenere d occhio'],
+          ['Collaboratore', 'Da tenere d’occhio'],
           l.anno.map(
             (x) =>
               '<tr' +
@@ -5456,7 +5457,7 @@ async function _renderPianoAvvisiTab() {
   // vacanze del file che nel piano non ci sono
   window._avvVacanze = l.vacanze || [];
   sez.vacanze =
-    '<p class="avv-intro">Settimane di vacanza <b>confermate nel file vacanze</b> i cui giorni nel piano non hanno la V (le malattie non contano: restituiscono la vacanza). Per ogni riga scegli: <b>Metti le V</b> se vale il file (i giorni chiusi chiedono lo sblocco con il motivo), <b>Il piano e giusto</b> se la vacanza non e stata fatta (la scelta resta registrata). I giorni futuri li sistema anche Applica vacanze.</p>' +
+    '<p class="avv-intro">Settimane di vacanza <b>confermate nel file vacanze</b> i cui giorni nel piano non hanno la V (le malattie non contano: restituiscono la vacanza). Per ogni riga scegli: <b>Metti le V</b> se vale il file (i giorni chiusi chiedono lo sblocco con il motivo), <b>Il piano è giusto</b> se la vacanza non è stata fatta (la scelta resta registrata). I giorni futuri li sistema anche Applica vacanze.</p>' +
     (!(l.vacanze || []).length
       ? vuoto('Il piano corrisponde al file vacanze.')
       : tabella(
@@ -5485,17 +5486,24 @@ async function _renderPianoAvvisiTab() {
                   i +
                   ')">Metti le V</button> <button class="btn-act" onclick="pianoVacanzePianoGiusto(' +
                   i +
-                  ')">Il piano e giusto</button>'
+                  ')">Il piano è giusto</button>'
                 : '') +
               '</td></tr>',
           ),
         ));
   const _avvSez = _pianoAvvSezioniVisibili();
+  // si apre la prima sezione con problemi (prima quelli da risolvere), non «Ore settimanali 0»
+  // con decine di problemi altrove. Scelta una sezione a mano, resta quella fino al cambio di mese
+  const _avvChiave = _pianoReparto() + '|' + _pianoMeseSel;
+  if (window._pianoAvvSubScelta !== _avvChiave) {
+    const conProblemi = (c) => _avvSez.find(([k]) => (pm.per[k] || {})[c] > 0);
+    _pianoAvvSub = (conProblemi('r') || conProblemi('c') || _avvSez[0] || ['sett'])[0];
+  }
   if (!_avvSez.some(([k]) => k === _pianoAvvSub)) _pianoAvvSub = 'sett';
   let h =
     '<div class="main-card avv-card" style="margin-top:16px"><div class="card-header" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><span>Avvisi del piano · ' +
     escP(mese) +
-    '</span><span class="avv-strumenti"><input id="avv-cerca" type="search" placeholder="Cerca per nome o testo" oninput="pianoAvvisiCerca()" autocomplete="off"><span id="avv-cerca-n" class="avv-piccolo"></span><button class="btn-secondario" onclick="pianoAvvisiAggiorna()" title="Ricalcola chiusura d anno, scoperti e malattie">Aggiorna</button><button class="btn-secondario" onclick="esportaTabellaExcel(document.querySelector(\'.avv-sub:not([hidden]) table\'),\'avvisi_\' + _pianoAvvSub + \'_\' + _pianoMeseSel)" title="La sotto-scheda aperta, come si vede">Excel</button></span></div>' +
+    '</span><span class="avv-strumenti"><input id="avv-cerca" type="search" placeholder="Cerca per nome o testo" oninput="pianoAvvisiCerca()" autocomplete="off"><span id="avv-cerca-n" class="avv-piccolo"></span><button class="btn-secondario" onclick="pianoAvvisiAggiorna()" title="Ricalcola chiusura d’anno, scoperti e malattie">Aggiorna</button><button class="btn-secondario" onclick="esportaTabellaExcel(document.querySelector(\'.avv-sub:not([hidden]) table\'),\'avvisi_\' + _pianoAvvSub + \'_\' + _pianoMeseSel)" title="La sotto-scheda aperta, come si vede">Excel</button></span></div>' +
     _pianoAvvisiRiepilogo(pm) +
     '<div class="settings-tabs avv-tabs">' +
     _avvSez
@@ -5641,7 +5649,7 @@ async function _pianoAnalisiScoperti(ym) {
     if (/lavorate nella settimana/.test(m)) return { testo: 'troppe ore nella settimana' };
     if (/consecutivi/.test(m)) return { testo: 'troppi giorni di fila' };
     if (/riposo singolo/.test(m)) return { testo: 'riposo singolo dopo 4 giorni (4+1+1)' };
-    if (/domenica libera|non conteggiabile/.test(m)) return { testo: 'domeniche libere nell anno' };
+    if (/domenica libera|non conteggiabile/.test(m)) return { testo: 'domeniche libere nell’anno' };
     if (/a settimana/.test(m)) return { testo: 'giorni a settimana (Preferenze)', config: true };
     if (/preferenza/.test(m)) return { testo: m.replace(/#/g, '').trim(), config: true };
     return {
@@ -5807,7 +5815,7 @@ async function pianoPercheScoperti() {
     });
     window._pwdLargoObs.observe(modale, { attributes: true, attributeFilter: ['class'] });
   }
-  b.innerHTML = '<h3>Perché manca qualcuno · ' + escP(ym) + '</h3><p>Analisi in corso...</p>';
+  b.innerHTML = '<h3>Perché manca qualcuno · ' + escP(meseInParole(ym)) + '</h3><p>Analisi in corso...</p>';
   document.getElementById('pwd-modal').classList.remove('hidden');
   let r;
   try {
@@ -5830,7 +5838,7 @@ async function pianoPercheScoperti() {
     '<h3>Perché manca qualcuno · ' +
     escP(settore) +
     ' · ' +
-    escP(ym) +
+    escP(meseInParole(ym)) +
     '</h3><p style="font-size:var(--fs-md,.875rem)">Fabbisogno coperto al <b>' +
     perc +
     '%</b>: ' +
@@ -5902,7 +5910,7 @@ async function pianoPercheScoperti() {
       '<b>Configurazione da controllare</b>: in ' +
         conConfig.length +
         (conConfig.length === 1 ? ' posto' : ' posti') +
-        ' c era qualcuno libero fermato dalle sue impostazioni. Se non e voluto, correggi in Piano, Impostazioni, Preferenze collaboratori: ' +
+        ' c’era qualcuno libero fermato dalle sue impostazioni. Se non è voluto, correggi in Piano, Impostazioni, Preferenze collaboratori: ' +
         Object.entries(perPersona)
           .sort((a, c) => c[1] - a[1])
           .slice(0, 8)
@@ -5934,7 +5942,7 @@ async function pianoPercheScoperti() {
           ' ha escluso ' +
           v.persone.size +
           (v.persone.size === 1 ? ' persona libera.' : ' persone libere.') +
-          ' Se la regola e giusta, quel giorno mancano persone delle funzioni previste; altrimenti si cambia in Regole di gruppo.',
+          ' Se la regola è giusta, quel giorno mancano persone delle funzioni previste; altrimenti si cambia in Regole di gruppo.',
       ),
     );
   }
@@ -5943,7 +5951,7 @@ async function pianoPercheScoperti() {
       '<b>Possibile con eccezione</b>: ' +
         conEccezione.length +
         (conEccezione.length === 1 ? ' posto' : ' posti') +
-        ' si coprirebbero accettando un riposo più corto. Ordine delle regole: prima le domeniche libere (12 all anno, mai eccezioni), poi le 11 ore, poi le 36 ore; per questo sono proposte prima le eccezioni sulle 36 ore. Solo se si e al limite: nella tabella, <b>Assegna comunque</b> (conferma, nota "Eccezione" sulla cella, Valida la segnala; poi si può far finire prima).',
+        ' si coprirebbero accettando un riposo più corto. Ordine delle regole: prima le domeniche libere (12 all’anno, mai eccezioni), poi le 11 ore, poi le 36 ore; per questo sono proposte prima le eccezioni sulle 36 ore. Solo se si è al limite: nella tabella, <b>Assegna comunque</b> (conferma, nota "Eccezione" sulla cella, Valida la segnala; poi si può far finire prima).',
     );
   if (conRegole.length) {
     const tutte = [];
@@ -5952,7 +5960,7 @@ async function pianoPercheScoperti() {
       '<b>Regole</b>: in ' +
         conRegole.length +
         (conRegole.length === 1 ? ' posto' : ' posti') +
-        ' c era qualcuno libero e formato, ma una regola lo fermava: ' +
+        ' c’era qualcuno libero e formato, ma una regola lo fermava: ' +
         conta(tutte)
           .slice(0, 4)
           .map(([q, k]) => escP(q) + ' (' + k + ')')
@@ -6072,7 +6080,7 @@ async function _pianoAssegnaEccezioneEsegui(nome, dstr, codice, regola) {
         _pianoDataBreve(dstr) +
         ' copre un posto scoperto, ma non rispetta: ' +
         regola +
-        '.\n\nDa usare solo se si e al limite. La cella avra la nota "Eccezione" e Valida continuera a segnalarla (si può far finire prima per rientrare nel riposo). Assegno?',
+        '.\n\nDa usare solo se si è al limite. La cella avrà la nota "Eccezione" e Valida continuera a segnalarla (si può far finire prima per rientrare nel riposo). Assegno?',
       { titolo: 'Eccezione alla regola', ok: 'Assegna comunque', annulla: 'No' },
     ))
   )
@@ -6093,7 +6101,7 @@ async function _pianoAssegnaEccezioneEsegui(nome, dstr, codice, regola) {
       });
   } catch (e) {
     toastErrore(
-      'Turno scritto, ma la nota "Eccezione" NON e stata salvata: scrivila nel commento della cella (' +
+      'Turno scritto, ma la nota "Eccezione" NON è stata salvata: scrivila nel commento della cella (' +
         ((e && e.message) || e) +
         ')',
       10000,

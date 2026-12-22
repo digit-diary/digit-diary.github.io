@@ -58,6 +58,22 @@ function _eseguiRicercaGlobale(q) {
     });
     tot += collabRes.length;
   }
+  // Funzioni e impostazioni permesse a chi cerca
+  const funzRes = _rgFunzioniTrovate(q);
+  if (funzRes.length) {
+    html += '<div class="rg-section">Funzioni e impostazioni (' + funzRes.length + ')</div>';
+    funzRes.forEach((x) => {
+      html +=
+        '<div class="rg-item" onclick="_rgVai(this)" data-tipo="funzione" data-id="' +
+        x.i +
+        '"><span class="rg-badge" style="background:var(--pieno-azzurro)">vai</span><span class="rg-text"><strong>' +
+        escP(x.f[0]) +
+        '</strong> · ' +
+        escP(_rgFunzioneDove(x.f[2])) +
+        '</span></div>';
+    });
+    tot += funzRes.length;
+  }
   // Diario
   const diarioRes = getDatiReparto()
     .filter(
@@ -318,6 +334,180 @@ function _eseguiRicercaGlobale(q) {
   dd.innerHTML = html;
   dd.classList.add('show');
 }
+// FUNZIONI E IMPOSTAZIONI (22/12/2026): le impostazioni stanno in tre posti (generali, Piano ›
+// Impostazioni, Piano › Regole) e molte funzioni dentro le schede: cercando «giubileo»,
+// «password» o «fabbisogno» non si trovava niente. Ogni voce dice dove sta e il clic ci porta.
+//   [nome, altre parole con cui la si cerca, destinazione]
+// destinazione: pag = pagina; sez = titolo della sezione di Impostazioni; tab = scheda del Piano;
+// card = inizio del titolo del riquadro; el = elemento della pagina; se = permesso in piu;
+// fai = cosa aprire dopo. Compaiono solo quelle che la persona puo usare.
+const RG_FUNZIONI = [
+  ['Nuova registrazione', 'diario scrivi errore ammonimento malattia assenza', { pag: 'diario', el: 'inp-nome' }],
+  ['Rapporto giornaliero', 'presto notte differenze cassa', { pag: 'rapporto' }],
+  ['Scrivi consegna', 'turno passaggio messaggio', { pag: 'consegna', el: 'cons-messaggio' }],
+  ['Promemoria', 'scadenza ricorda da fare', { pag: 'promemoria' }],
+  ['Note colleghi', 'chat messaggi scrivere', { pag: 'note-collega' }],
+  ['Moduli disciplinari', 'allineamento apprezzamento rdi rapporto disciplinare lettera', { pag: 'moduli' }],
+  ['Formazione e competenze', 'livelli matrice chi sa fare cosa punti premi corsi', { pag: 'formazione' }],
+  ['Costi Maison', 'ristorante buoni clienti spesa', { pag: 'maison' }],
+  ['Spese extra Maison', 'hotel viaggio fornitore', { pag: 'maison', el: 'se-beneficiario' }],
+  ['Regali Maison', 'omaggio cliente', { pag: 'maison', el: 'regalo-nome' }],
+  ['Inventario', 'buoni sigarette giacenza scorta carico', { pag: 'inventario' }],
+  ['Statistiche', 'grafici report direzione pdf', { pag: 'statistiche' }],
+  ['Registro attività', 'storico chi ha fatto log modifiche', { pag: 'registro', se: () => isAdmin() }],
+  ['Assistente', 'ai riscrivi testo intelligenza artificiale', { pag: 'assistente' }],
+  ['Guida', 'aiuto istruzioni come si fa manuale', { pag: 'guida' }],
+  // impostazioni generali
+  ['Gestione collaboratori', 'anagrafica persone aggiungi contratto percentuale', { sez: 'Gestione collaboratori' }],
+  ['Premio giubileo', 'anniversario anni di servizio', { sez: 'Premio giubileo' }],
+  ['Cambia password', 'sicurezza impronta face id accesso', { sez: 'Sicurezza' }],
+  ['Operatori e accessi', 'utenti password reimposta profilo', { sez: 'Operatori' }],
+  ['Visibilità e permessi', 'autorizzazioni chi vede chi modifica', { sez: 'Visibilità e permessi' }],
+  ['Tipi di evento', 'categorie registrazione colori', { sez: 'Tipi di evento' }],
+  ['Campi del rapporto giornaliero', 'caselle rapporto', { sez: 'Campi del rapporto giornaliero' }],
+  ['Settori', 'reparti pagine attive slots tavoli valet cleaning', { sez: 'Settori' }],
+  ['Responsabile di settore nei moduli', 'firma moduli', { sez: 'Responsabile di settore nei moduli' }],
+  ['Modelli dei documenti', 'testi moduli formulari pdf', { sez: 'Modelli dei documenti' }],
+  ['Identità del programma', 'logo nome azienda colori', { sez: 'Identità del programma' }],
+  ['Intelligenza artificiale', 'ai fornitore chiave', { sez: 'Intelligenza artificiale' }],
+  ['Avvisi cassa e percorso disciplinare', 'soglie allineamento rdi', { sez: 'Avvisi cassa e percorso disciplinare' }],
+  ['Tipi e valori dei buoni', 'buono unico lounge welcome', { sez: 'Tipi e valori dei buoni' }],
+  ['Conservazione dati Maison', 'privacy cancellazione nomi clienti', { sez: 'Conservazione dati Maison' }],
+  ['Conservazione dei dati', 'privacy anni archivio', { sez: 'Conservazione dei dati' }],
+  ['Backup dei dati', 'copia di sicurezza esporta', { sez: 'Backup dei dati' }],
+  ['Stato del sistema', 'database spazio', { sez: 'Stato del sistema' }],
+  ['Cestino', 'ripristina eliminati cancellati recupera', { sez: 'Cestino' }],
+  // piano
+  ['Calendario dei turni', 'piano mese griglia turni', { tab: 'calendario' }],
+  ['Fabbisogno', 'persone necessarie per turno pianificazione posti', { tab: 'calendario', card: 'Pianificazione' }],
+  ['Prepara il mese', 'genera bozza automatico', { tab: 'calendario', se: () => _rgPuo('piano_auto_genera') }],
+  [
+    'Sostituisci chi è in malattia',
+    'copertura sostituto malato assente',
+    { tab: 'calendario', se: () => _rgPuo('gestione_piano'), fai: () => apriCoperturaMalattia() },
+  ],
+  ['Cambi turno', 'cerca cambio scambio foglio', { tab: 'cambi' }],
+  ['Briefing e pause', 'foglio del giorno pause postazioni', { tab: 'briefing' }],
+  ['Avvisi del piano', 'problemi regole posti scoperti', { tab: 'avvisi' }],
+  ['Vacanze', 'ferie importa applica', { tab: 'vacanze' }],
+  ['Congedi non pagati', 'congedo assenza lunga', { tab: 'congedi' }],
+  ['Festivi e recuperi (CGF)', 'festivita calendario', { tab: 'festivi' }],
+  ['Orari di chiusura', 'festivita vigilia notte lunga', { tab: 'festivi', card: 'Festività' }],
+  ['Saldo ore', 'ore in piu in meno riporto ytd', { tab: 'saldo' }],
+  ['Crediti', 'vacanze cgf saldo recupero', { tab: 'crediti' }],
+  ['Recupero ore', 'scostamenti ore in piu', { tab: 'recupero' }],
+  ['Timbrature', 'timbratrice entrata uscita', { tab: 'timbrature' }],
+  ['Affiancamenti', 'formazione pianificare allievo formatore', { tab: 'formazioni' }],
+  ['Benessere', 'notti weekend equilibrio salute', { tab: 'benessere' }],
+  ['Domeniche libere', 'dodici domeniche anno', { tab: 'benessere', card: 'Domeniche libere' }],
+  ['Organico', 'quante persone servono personale', { tab: 'organico' }],
+  ['Versioni del mese', 'storico piano ripristina torna indietro', { tab: 'storico', card: 'Versioni' }],
+  ['Statistiche del piano', 'notti ore per persona', { tab: 'statistiche' }],
+  ['Formulari', '1187 827 non disponibilita moduli vuoti', { tab: 'formulari' }],
+  ['Turni e orari', 'sigle durata codici ore', { tab: 'turni' }],
+  ['Codici speciali', 'v m c cgf nd sigle', { tab: 'turni', card: 'Codici speciali' }],
+  ['Regole del piano', 'riposo undici ore giorni di fila legge', { tab: 'regole', card: 'Regole del piano' }],
+  ['Regole di gruppo', 'coordinatori minimo massimo funzione', { tab: 'regole', card: 'Regole di gruppo' }],
+  ['Chi può fare cosa', 'idoneita abilitazioni turni persona', { tab: 'regole' }],
+  [
+    'Preferenze collaboratori',
+    'giorni di lavoro turni preferiti bloccati',
+    { tab: 'impostazioni', card: 'Preferenze' },
+  ],
+  ['Turni per funzione', 'mappature supervisor host', { tab: 'impostazioni', card: 'Turni per funzione' }],
+  ['Funzioni del settore', 'ruoli supervisor back office', { tab: 'impostazioni', card: 'Funzioni del settore' }],
+  ['Importa ed esporta il piano', 'excel file import export', { tab: 'impostazioni', card: 'Import' }],
+];
+const _rgPuo = (k) => isAdmin() || (typeof puoModificare === 'function' && puoModificare(k));
+const _rgSemplice = (t) =>
+  String(t || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+// sezioni di Impostazioni che vede anche chi non e amministratore (come in settings.js)
+const _RG_SEZ_OPERATORI = ['Gestione collaboratori', 'Sicurezza', 'Cestino'];
+function _rgFunzioneVisibile(d) {
+  if (d.se && !d.se()) return false;
+  if (d.sez) return isAdmin() || _RG_SEZ_OPERATORI.includes(d.sez);
+  if (d.tab)
+    return (
+      isVis('piano') &&
+      (typeof pianoTabVisibile !== 'function' || pianoTabVisibile(d.tab)) &&
+      (d.tab !== 'organico' || typeof organicoAttivo !== 'function' || organicoAttivo())
+    );
+  return ['diario', 'guida'].includes(d.pag) || isVis(d.pag.replace(/-/g, '_'));
+}
+// ogni parola cercata deve cominciare una parola del nome o dei sinonimi; prima chi ce l ha nel nome
+function _rgFunzioniTrovate(q) {
+  const parole = _rgSemplice(q).split(/\s+/).filter(Boolean);
+  if (!parole.length) return [];
+  const in_ = (testo) => {
+    const t = _rgSemplice(testo).split(/[^a-z0-9]+/);
+    return parole.every((p) => t.some((x) => x.startsWith(p)));
+  };
+  return RG_FUNZIONI.map((f, i) => ({ f, i, v: in_(f[0]) ? 2 : in_(f[0] + ' ' + f[1]) ? 1 : 0 }))
+    .filter((x) => x.v && _rgFunzioneVisibile(x.f[2]))
+    .sort((a, b) => b.v - a.v || a.i - b.i)
+    .slice(0, 7);
+}
+function _rgFunzioneDove(d) {
+  if (d.sez) return 'Impostazioni';
+  if (d.tab) return 'Piano › ' + ((_PIANO_TABS.find((x) => x[0] === d.tab) || [])[1] || d.tab);
+  return 'Pagina';
+}
+function _rgFunzioneVai(i) {
+  const d = (RG_FUNZIONI[i] || [])[2];
+  if (!d || !_rgFunzioneVisibile(d)) return;
+  if (d.sez) {
+    switchPage('impostazioni');
+    // le sezioni si completano subito dopo il cambio pagina
+    setTimeout(() => {
+      const gruppi = _settingsGruppiVisibili();
+      const voce = Object.values(gruppi)
+        .flat()
+        .find((v) => v.titolo.toLowerCase().startsWith(d.sez.toLowerCase()));
+      if (!voce) return;
+      voce.el.classList.remove('sec-collapsed');
+      _settingsVai(voce.id);
+    }, 120);
+    return;
+  }
+  if (d.tab) {
+    const giaQui = (document.querySelector('.page.active') || {}).id === 'page-piano' && _pianoTab === d.tab;
+    if (!giaQui) {
+      // la scheda si sceglie prima di aprire la pagina: un disegno solo
+      if ((document.querySelector('.page.active') || {}).id === 'page-piano') pianoCambiaTab(d.tab);
+      else {
+        _pianoTab = d.tab;
+        localStorage.setItem('piano_tab', d.tab);
+        switchPage('piano');
+      }
+    }
+    // il Piano puo impiegare un attimo: si aspetta che sia disegnato
+    (_pianoRenderInCorso || Promise.resolve()).then(() =>
+      setTimeout(() => {
+        if (_pianoTab !== d.tab) return;
+        if (d.fai) d.fai();
+        if (!d.card) return;
+        navEvidenzia(() =>
+          [...document.querySelectorAll('#piano-content .card-header')]
+            .filter((h) => _rgSemplice(h.textContent).trim().startsWith(_rgSemplice(d.card)))
+            .map((h) => h.closest('.main-card'))
+            .slice(0, 1),
+        );
+        const gen = _navEvidGen;
+        setTimeout(() => gen === _navEvidGen && navTogliEvidenza(), 4000);
+      }, 50),
+    );
+    return;
+  }
+  switchPage(d.pag);
+  if (d.el)
+    _rgEvidenzia(() => {
+      const x = document.getElementById(d.el);
+      return x && (x.closest('.main-card') || x);
+    });
+}
 // Clic su un risultato: si apre la pagina, si applica il filtro e si porta in vista
 // l elemento trovato, evidenziato per un momento. Prima la pagina si apriva in cima
 // e il risultato restava fuori dallo schermo: sembrava sparito.
@@ -347,7 +537,9 @@ function _rgVai(it) {
   const q = it.dataset.q || '';
   const x = it.dataset.x || '';
   chiudiRicercaGlobale();
-  if (tipo === 'collaboratore') {
+  if (tipo === 'funzione') {
+    _rgFunzioneVai(Number(id));
+  } else if (tipo === 'collaboratore') {
     apriSchedaCollaboratoreSicuro(x);
   } else if (tipo === 'piano') {
     pianoApriCella(x, oggiLocale());
@@ -845,7 +1037,7 @@ async function _eseguiRiepilogoMensile() {
           theme: 'grid',
           startY: y,
           margin: { left: mx, right: mx },
-          head: [['Articolo', 'Tipo', 'Quantita', 'Data', 'Note']],
+          head: [['Articolo', 'Tipo', 'Quantità', 'Data', 'Note']],
           body: invBody,
           headStyles: { fillColor: [52, 73, 94], textColor: [255, 255, 255] },
           styles: { lineColor: [220, 215, 205], lineWidth: 0.15, fontSize: 8.5, cellPadding: 3 },
