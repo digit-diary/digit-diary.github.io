@@ -473,8 +473,8 @@ PROVE.p4b = async (A) => {
     const proposta = await A.evaluate(async (n) => {
       apriCoperturaMalattia();
       document.getElementById('mal-collab').value = n;
-      document.getElementById('mal-da').value = 9;
-      document.getElementById('mal-al').value = 10;
+      document.getElementById('mal-da').value = '2026-12-09';
+      document.getElementById('mal-al').value = '2026-12-10';
       await cercaSostitutiMalattia();
       return (_malattiaPiano.giorni || []).map((d) => d.g + ':' + d.codice + '>' + (d.sostituto || '-'));
     }, N);
@@ -505,8 +505,8 @@ PROVE.p4b = async (A) => {
       await A.evaluate(async (n) => {
         apriCoperturaMalattia();
         document.getElementById('mal-collab').value = n;
-        document.getElementById('mal-da').value = 9;
-        document.getElementById('mal-al').value = 10;
+        document.getElementById('mal-da').value = '2026-12-09';
+        document.getElementById('mal-al').value = '2026-12-10';
         await cercaSostitutiMalattia();
         _risposte = [true, false, false]; // domenica si, punti no, Diario no
         await confermaCoperturaMalattia();
