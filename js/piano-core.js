@@ -3383,6 +3383,74 @@ async function _pianoCaricaMeseSettore(da, a, rep) {
   });
   return righe;
 }
+// QUANTE PERSONE LAVORANO OGNI GIORNO (richiesta del titolare 22/12/2026): una riga in fondo al
+// calendario. Contano le persone con un turno di questo settore (come il fabbisogno: chi copre da
+// un altro settore si, l allievo in formazione no). In rosso «21/22» quando manca qualcuno: i posti
+// scoperti si contano turno per turno, quindi anche se un altro turno ha una persona in piu.
+const PIANO_SEGNO_TOTALI = '<!--al-lavoro-->';
+function _pianoGiornoAlLavoro(righe, fabb, nGiorni) {
+  const out = [];
+  for (let g = 1; g <= nGiorni; g++)
+    out[g] = { persone: new Set(), giorno: 0, notte: 0, ass: {}, vuole: {}, servono: 0, mancano: [] };
+  (righe || []).forEach((r) => {
+    const o = out[parseInt(String(r.data).substring(8, 10))];
+    const t = o && r.codice && _pianoCopreFabbisogno(r) ? _pianoTurnoInfo(r.codice) : null;
+    if (!t || o.persone.has(r.collaboratore)) return;
+    o.persone.add(r.collaboratore);
+    o.ass[r.codice] = (o.ass[r.codice] || 0) + 1;
+    if (String(t.tipo || '').toUpperCase() === 'NOTTURNO') o.notte++;
+    else o.giorno++;
+  });
+  (fabb || []).forEach((f) => {
+    const o = out[parseInt(String(f.data).substring(8, 10))];
+    const q = parseInt(f.quantita) || 0;
+    if (o && q) o.vuole[f.turno_codice] = (o.vuole[f.turno_codice] || 0) + q;
+  });
+  out.forEach((o) => {
+    Object.keys(o.vuole).forEach((c) => {
+      o.servono += o.vuole[c];
+      const m = o.vuole[c] - (o.ass[c] || 0);
+      if (m > 0) o.mancano.push((m > 1 ? m + ' ' : '') + c);
+    });
+  });
+  return out;
+}
+function _pianoRigaAlLavoro(giorni, ym) {
+  let h =
+    '<tfoot><tr class="piano-al-lavoro"><td class="piano-nome" colspan="2" title="Persone con un turno di questo settore quel giorno">Al lavoro</td>';
+  for (let g = 1; g < giorni.length; g++) {
+    const o = giorni[g];
+    const n = o.persone.size;
+    const dstr = ym + '-' + String(g).padStart(2, '0');
+    const manca = o.mancano.length > 0;
+    const testo = !n && !o.servono ? '' : manca ? n + '/' + o.servono : String(n);
+    h +=
+      '<td class="' +
+      (g === 1 ? 'piano-sep-left ' : '') +
+      (dstr === oggiLocale() ? 'piano-oggi ' : '') +
+      (manca ? 'piano-manca' : '') +
+      '"' +
+      (testo
+        ? ' title="' +
+          escP(
+            n +
+              (n === 1 ? ' persona' : ' persone') +
+              ' al lavoro: ' +
+              o.giorno +
+              ' di giorno, ' +
+              o.notte +
+              ' di notte' +
+              (o.servono ? ' · fabbisogno ' + o.servono : '') +
+              (manca ? ' · mancano: ' + o.mancano.join(', ') : ''),
+          ) +
+          '"'
+        : '') +
+      '>' +
+      testo +
+      '</td>';
+  }
+  return h + '<td class="piano-tot piano-sep-left" colspan="7"></td></tr></tfoot>';
+}
 // RIDISEGNI IN FILA: se ne arriva uno mentre un altro e in corso, si accoda e
 // alla fine se ne fa UNO solo con lo stato piu recente. Prima due ridisegni
 // sovrapposti potevano finire nell ordine sbagliato: il piu vecchio riscriveva
@@ -4140,7 +4208,8 @@ async function _renderPianoCore() {
               : '') +
           '</td></tr>';
       });
-      h += '</tbody></table></div>';
+      // riga «Al lavoro» (totale del giorno): si completa sotto, quando c e il fabbisogno
+      h += '</tbody>' + PIANO_SEGNO_TOTALI + '</table></div>';
 
       // legenda
       h +=
@@ -4154,7 +4223,7 @@ async function _renderPianoCore() {
         PIANO_COLORI_SPECIALI.ASS +
         ';color:#222">ASS</span> = assenza in attesa di certificato (0 ore, turno da coprire)</span>';
       h +=
-        '<span><span class="piano-leg piano-dom-valida" style="background:var(--paper2)">C</span> rossa = domenica libera valida (conta per le 12)</span>';
+        '<span><span class="piano-leg piano-dom-valida" style="background:var(--paper2)">C</span> rossa = domenica libera valida (conta per quelle dell’anno)</span>';
       h +=
         '<span><span class="piano-leg piano-malattia-auto" style="background:var(--paper2)">M</span> = malattia dal Diario (automatica)</span>';
       h += '<span>icona rossa = stampa piano del collaboratore · tasto destro su una cella = menu opzioni</span>';
@@ -4166,6 +4235,7 @@ async function _renderPianoCore() {
           'piano_fabbisogni?data=gte.' + da + '&data=lte.' + a + '&reparto_dip=eq.' + _pianoReparto() + '&limit=3000',
         )) || [];
       _pianoFabbCache = fabb;
+      h = h.replace(PIANO_SEGNO_TOTALI, () => _pianoRigaAlLavoro(_pianoGiornoAlLavoro(_pianoRighe, fabb, nGiorni), ym));
       const turniRep = _pianoTurniReparto();
       if (turniRep.length) {
         const fabbMap = {}; // codice -> {giorno: quantita}

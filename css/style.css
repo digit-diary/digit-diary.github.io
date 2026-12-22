@@ -10881,3 +10881,23 @@ body.piano-lunga [onclick*='pianoStoricoRiporta'] {
     opacity: 0.5;
   }
 }
+
+/* riga «Al lavoro» in fondo al calendario del Piano: persone al lavoro ogni giorno */
+.piano-table tfoot .piano-al-lavoro td {
+  border-top: 2px solid var(--ink);
+  background: var(--paper2);
+  color: var(--ink);
+  font-weight: 700;
+  font-size: var(--fs-sm, 0.8125rem);
+  text-align: center;
+  padding: 5px 0;
+  white-space: nowrap;
+}
+.piano-table tfoot .piano-al-lavoro td.piano-nome {
+  text-align: left;
+  padding-left: 10px;
+}
+.piano-table tfoot .piano-al-lavoro td.piano-manca {
+  color: var(--c-rosso, #c0392b);
+  font-size: 0.72rem;
+}
