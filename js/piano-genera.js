@@ -55,9 +55,17 @@ function _pianoOreSettimanaMax() {
   return v > 0 ? v : 0;
 }
 function _pianoLunediDi(dstr) {
-  const d = new Date(String(dstr).substring(0, 10) + 'T12:00:00');
-  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
-  return d.toISOString().substring(0, 10);
+  const k = String(dstr).substring(0, 10);
+  // lo stesso giorno ha sempre lo stesso lunedi: si calcola una volta (Migliora lo chiede milioni di volte)
+  const memo = _pianoLunediDi.memo || (_pianoLunediDi.memo = new Map());
+  let v = memo.get(k);
+  if (v === undefined) {
+    const d = new Date(k + 'T12:00:00');
+    d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+    v = d.toISOString().substring(0, 10);
+    memo.set(k, v);
+  }
+  return v;
 }
 // GIORNI A SETTIMANA (preferenza collaboratore, es. 3 fra giovedi e domenica): quanti
 // giorni di lavoro al massimo nella settimana lunedi-domenica; 0 = nessun limite.

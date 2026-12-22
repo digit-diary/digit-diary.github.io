@@ -1063,12 +1063,22 @@ function _pianoSettoreTurno(r, repAperto) {
   const qui = repAperto || _pianoReparto();
   const repRiga = (r && r.reparto_dip) || 'slots';
   const cod = r && r.codice;
-  const conSigla = (pianoTurniCache || []).filter((t) => t.codice === cod);
-  if (conSigla.some((t) => _repartoDi(t) === repRiga)) return repRiga; // anche disattivato
-  const settori = new Set(conSigla.filter((t) => t.attivo !== false).map((t) => _repartoDi(t)));
-  if (!settori.size) return repRiga;
-  if (settori.has(qui)) return qui;
-  return settori.size === 1 ? [...settori][0] : repRiga;
+  // un giro solo, senza elenchi di passaggio: Migliora la chiama milioni di volte
+  let trovato = null; // l unico settore con la sigla attiva
+  let piuDiUno = false;
+  let quiAttivo = false;
+  for (const t of pianoTurniCache || []) {
+    if (t.codice !== cod) continue;
+    const s = _repartoDi(t);
+    if (s === repRiga) return repRiga; // anche disattivato
+    if (t.attivo === false) continue;
+    if (s === qui) quiAttivo = true;
+    if (trovato === null) trovato = s;
+    else if (trovato !== s) piuDiUno = true;
+  }
+  if (trovato === null) return repRiga;
+  if (quiAttivo) return qui;
+  return piuDiUno ? repRiga : trovato;
 }
 // la cella copre un posto del settore aperto?
 function _pianoCopreQui(r, repAperto) {
@@ -1127,12 +1137,20 @@ function _pianoTurnoInfoRiga(r) {
 function _pianoTurnoInfo(codice) {
   // il turno attivo del settore aperto; poi lo stesso turno disattivato (le celle gia scritte
   // con una sigla disattivata restano del settore, D5); poi un turno attivo di un altro settore
-  return (
-    _pianoTurniReparto().find((t) => t.codice === codice) ||
-    pianoTurniCache.find((t) => t.codice === codice && _repartoDi(t) === _pianoReparto()) ||
-    pianoTurniCache.find((t) => t.codice === codice && t.attivo !== false) ||
-    pianoTurniCache.find((t) => t.codice === codice)
-  );
+  const qui = _pianoReparto();
+  let delSettore; // disattivato, del settore aperto
+  let attivo; // attivo, di un altro settore
+  let altro; // disattivato, di un altro settore
+  for (const t of pianoTurniCache) {
+    if (t.codice !== codice) continue;
+    if (_repartoDi(t) === qui) {
+      if (t.attivo !== false) return t;
+      if (!delSettore) delSettore = t;
+    } else if (t.attivo !== false) {
+      if (!attivo) attivo = t;
+    } else if (!altro) altro = t;
+  }
+  return delSettore || attivo || altro;
 }
 function _pianoCodiceInfo(codice) {
   return pianoCodiciCache.find((c) => c.codice === codice);

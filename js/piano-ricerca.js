@@ -374,9 +374,47 @@
     // costo e conti per tipo di una funzione delle regole (numero oppure { costo, conti })
     const leggi = (x) =>
       x && typeof x === 'object' ? { costo: +x.costo || 0, conti: x.conti || null } : { costo: +x || 0, conti: null };
-    const valP = (n) => leggi(P.costoPersona(n, stato[n]));
+    // MEMORIA DEI CONTI (22/12/2026): lo stesso mese di una persona (o lo stesso giorno) si
+    // rivaluta molte volte: mosse provate e rimesse com erano, scambi ripetuti nelle rifiniture.
+    // Il costo dipende solo dalle celle, quindi si tiene il conto gia fatto: stesso piano, cella per
+    // cella, in meno tempo. Si svuota quando cambiano i pesi (pesiDellaRifinitura).
+    const memoP = {};
+    const memoG = {};
+    const svuotaMemoria = () => {
+      persone.forEach((n) => (memoP[n] = new Map()));
+      giorni.forEach((d) => (memoG[d] = new Map()));
+    };
+    svuotaMemoria();
+    const conMemoria = (m, k, max, calcola) => {
+      let v = m.get(k);
+      if (v === undefined) {
+        v = calcola();
+        if (m.size >= max) m.clear();
+        m.set(k, v);
+      }
+      return v;
+    };
+    const chiaveP = (n) => {
+      const s = stato[n];
+      let k = '';
+      for (let i = 0; i < giorni.length; i++) k += (s[giorni[i]] || '') + ',';
+      return k;
+    };
+    const valP = (n) => conMemoria(memoP[n], chiaveP(n), 2000, () => leggi(P.costoPersona(n, stato[n])));
+    // giorni da cui dipende il costo fra persone di un giorno: lui e quelli collegati (weekend)
+    const dipendeDa = {};
+    giorni.forEach((d) => (dipendeDa[d] = [d]));
+    if (P.giorniCollegati)
+      giorni.forEach((d) => (P.giorniCollegati(d) || []).forEach((x) => dipendeDa[x] && dipendeDa[x].push(d)));
+    const chiaveG = (d) => {
+      let k = '';
+      for (const x of dipendeDa[d]) for (let i = 0; i < persone.length; i++) k += (stato[persone[i]][x] || '') + ',';
+      return k;
+    };
     const valG = (d) =>
-      P.costoGiorno ? leggi(P.costoGiorno(d, perNomeGiorno(d), perNomeGiorno)) : { costo: 0, conti: null };
+      P.costoGiorno
+        ? conMemoria(memoG[d], chiaveG(d), 1000, () => leggi(P.costoGiorno(d, perNomeGiorno(d), perNomeGiorno)))
+        : { costo: 0, conti: null };
     // giorni il cui costo fra persone dipende anche da altri giorni (weekend liberi)
     const giorniSet = new Set(giorni);
     const conCollegati = (gg) => {
@@ -916,7 +954,10 @@
     // prima rifinitura che parte (posti scoperti o scambi di giorni)
     let pesiRifinitura = false;
     function pesiDellaRifinitura() {
-      if (!pesiRifinitura && typeof P.primaDellaRifinitura === 'function') P.primaDellaRifinitura();
+      if (!pesiRifinitura && typeof P.primaDellaRifinitura === 'function') {
+        P.primaDellaRifinitura();
+        svuotaMemoria();
+      }
       pesiRifinitura = true;
     }
     function* rifinisciScambi() {

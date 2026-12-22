@@ -664,10 +664,14 @@ async function _ricercaPrepara(opz) {
       ),
   );
   const toccaMese = (n) => funzioniMese.has(String((_pianoCollabInfo(n) || {}).funzione || '').toUpperCase());
+  const nomiMese = nomi.filter(toccaMese);
+  const estraneiMese = estranei.filter((r) => toccaMese(r.collaboratore));
   const valutaMese = conGruppiMese
     ? (statoTutto) => {
-        const righe = estranei.slice();
-        nomi.forEach((n) => righePersona(n, statoTutto[n]).forEach((r) => righe.push(r)));
+        // le regole sul mese contano solo i turni delle persone delle loro funzioni: bastano le
+        // loro righe (prima tutte quelle del settore a ogni mossa: 38% del tempo di Migliora)
+        const righe = estraneiMese.slice();
+        nomiMese.forEach((n) => righePersona(n, statoTutto[n]).forEach((r) => righe.push(r)));
         const viol = _pianoViolazioniGruppi(righe, ctx).filter((v) => v.giorno === 0);
         return { costo: _ricercaPesoGruppi(viol), conti: _ricercaContiDi(viol) };
       }
