@@ -1176,22 +1176,59 @@ async function _confermaScambioTurnoEsegui() {
       if (av2.length) nota2 = 'Avviso: ' + av2.join(' · ') + ' · ';
     }
   }
+  // RESTITUZIONE: le celle del giorno di restituzione si leggono dal database
+  // (puo' essere nel mese dopo, che non e' in memoria). Prima si cercavano
+  // solo nel mese aperto: la restituzione veniva registrata ma mai scritta. Si leggono
+  // PRIMA dei controlli (22/12/2026): con la restituzione nel mese dopo le regole si
+  // controllavano su celle vuote e un riposo troppo corto non si vedeva.
+  let ra = null;
+  let rb = null;
+  if (dataRest) {
+    const trova = async (nomeC) =>
+      ((await secGet('piano?collaboratore=eq.' + encodeURIComponent(nomeC) + '&data=eq.' + dataRest + '&limit=2')) ||
+        [])[0] || null;
+    ra = await trova(sel.nome);
+    rb = await trova(collega);
+    const altroSettore = [ra, rb].find((x) => x && (x.reparto_dip || 'slots') !== _pianoReparto());
+    if (altroSettore) {
+      toastErrore(
+        'Il ' +
+          new Date(dataRest + 'T12:00:00').toLocaleDateString('it-IT') +
+          ' ' +
+          altroSettore.collaboratore +
+          ' ha una cella nel piano ' +
+          repartoLabel(altroSettore.reparto_dip) +
+          ': scegli un altro giorno di restituzione.',
+      );
+      return;
+    }
+    const bloccata = [ra, rb].find((x) => x && x.motivo_blocco);
+    if (bloccata) {
+      toastErrore('Cella del ' + dataRest + ' bloccata (' + bloccata.motivo_blocco + '): scegli un altro giorno.');
+      return;
+    }
+  }
   // Restituzione: valido lo scambio inverso del giorno di restituzione PRIMA di
   // applicare qualsiasi cosa, cosi' se l'operatore annulla non e' stato toccato
   // nulla. Le note vanno poi nei commenti delle celle di restituzione.
   let notaRa = '';
   let notaRb = '';
   if (dataRest && typeof _pianoAvvisaViolazioniCella === 'function') {
-    const raPre = _pianoRighe.find((x) => x.collaboratore === sel.nome && x.data === dataRest);
-    const rbPre = _pianoRighe.find((x) => x.collaboratore === collega && x.data === dataRest);
-    const caPre = raPre ? raPre.codice : '';
-    const cbPre = rbPre ? rbPre.codice : '';
+    const caPre = ra ? ra.codice : '';
+    const cbPre = rb ? rb.codice : '';
+    // chi lavora quel giorno, se e fuori dal mese aperto (per chi richiede accompagnamento)
+    const righeRest = dataRest.startsWith(_pianoMeseSel + '-')
+      ? _pianoRighe
+      : (await secGet('piano?data=eq.' + dataRest + '&reparto_dip=eq.' + _pianoReparto())) || [];
     const avA = _pianoTurnoInfo(cbPre) ? await _pianoAvvisaViolazioniCella(sel.nome, dataRest, cbPre) : [];
     const avB = _pianoTurnoInfo(caPre) ? await _pianoAvvisaViolazioniCella(collega, dataRest, caPre) : [];
-    _pianoAccompagnamentoAvviso([
-      { nome: sel.nome, data: dataRest, codice: cbPre },
-      { nome: collega, data: dataRest, codice: caPre },
-    ]).forEach((a) => (a.nome === collega ? avB : avA).push(a.testo));
+    _pianoAccompagnamentoAvviso(
+      [
+        { nome: sel.nome, data: dataRest, codice: cbPre },
+        { nome: collega, data: dataRest, codice: caPre },
+      ],
+      righeRest,
+    ).forEach((a) => (a.nome === collega ? avB : avA).push(a.testo));
     // LO SCAMBIO E LA RESTITUZIONE INSIEME: ogni giorno sopra e controllato da solo, sul
     // piano di prima; se i due giorni sono vicini (es. uno dopo l altro) il riposo fra il
     // turno scambiato e quello restituito non si vedeva
@@ -1224,36 +1261,6 @@ async function _confermaScambioTurnoEsegui() {
         return;
       if (avA.length) notaRa = 'Avviso: ' + avA.join(' · ') + ' · ';
       if (avB.length) notaRb = 'Avviso: ' + avB.join(' · ') + ' · ';
-    }
-  }
-  // RESTITUZIONE: le celle del giorno di restituzione si leggono dal database
-  // (puo' essere nel mese dopo, che non e' in memoria). Prima si cercavano
-  // solo nel mese aperto: la restituzione veniva registrata ma mai scritta.
-  let ra = null;
-  let rb = null;
-  if (dataRest) {
-    const trova = async (nomeC) =>
-      ((await secGet('piano?collaboratore=eq.' + encodeURIComponent(nomeC) + '&data=eq.' + dataRest + '&limit=2')) ||
-        [])[0] || null;
-    ra = await trova(sel.nome);
-    rb = await trova(collega);
-    const altroSettore = [ra, rb].find((x) => x && (x.reparto_dip || 'slots') !== _pianoReparto());
-    if (altroSettore) {
-      toastErrore(
-        'Il ' +
-          new Date(dataRest + 'T12:00:00').toLocaleDateString('it-IT') +
-          ' ' +
-          altroSettore.collaboratore +
-          ' ha una cella nel piano ' +
-          repartoLabel(altroSettore.reparto_dip) +
-          ': scegli un altro giorno di restituzione.',
-      );
-      return;
-    }
-    const bloccata = [ra, rb].find((x) => x && x.motivo_blocco);
-    if (bloccata) {
-      toastErrore('Cella del ' + dataRest + ' bloccata (' + bloccata.motivo_blocco + '): scegli un altro giorno.');
-      return;
     }
   }
   const passo = _pianoUndoSnap('scambio turno ' + sel.data);
@@ -1514,9 +1521,45 @@ function _pianoNotaCopre(exCod, malato, nd, op) {
     op
   ).substring(0, 400);
 }
+// sigla che copre un posto: un turno (anche di un settore non aperto), non un riposo, un assenza
+// o un codice speciale (C, V, CGF, ND, JG...)
+function _pianoSiglaCopre(codice) {
+  const c = String(codice || '').toUpperCase();
+  if (!c || ['C', 'V', 'CGF', 'WD', 'ND', 'M', 'M1', 'ASS'].includes(c)) return false;
+  return !!_pianoTurnoInfo(c) || !_pianoCodiceInfo(c);
+}
+// copre davvero solo chi quel giorno lavora ancora (controllo 22/12/2026): il sostituto messo
+// poi a riposo teneva la nota «copre Rossi» e il posto spariva dagli Avvisi e da «Turni da
+// coprire». r.codice assente = riga letta senza sigla, vale la nota
 function _pianoCopreMalattiaDi(r, malato) {
   const c = String((r && r.commento) || '');
+  if (r && r.codice !== undefined && !_pianoSiglaCopre(r.codice)) return false;
   return c.includes(' - copre ' + malato + ' (');
+}
+// chi copriva (nota «... - copre Rossi (malattia) - operatore») riceve una sigla che non e un
+// turno: la nota nuova, { commento }, o {} se non c e niente da cambiare
+function _pianoNotaCopreFinita(r, codice, op) {
+  const m = String((r && r.commento) || '').match(/ - copre (.+? \((?:assenza|non disponibile|malattia)\))/);
+  if (!m || _pianoSiglaCopre(codice)) return {};
+  return { commento: ('Era ' + r.codice + ': non copre più ' + m[1] + ' - ' + op).substring(0, 400) };
+}
+// ... e sulla cella del malato sparisce «coperto da Bianchi»: [op] per la stessa scrittura
+function _pianoOpsCopertoFinito(r, codice) {
+  if (!r || !/ - copre .+ \(/.test(String(r.commento || '')) || _pianoSiglaCopre(codice)) return [];
+  const coda = ' - coperto da ' + r.collaboratore + ' - ';
+  return (_pianoRighe || [])
+    .filter(
+      (x) =>
+        String(x.data).substring(0, 10) === String(r.data).substring(0, 10) &&
+        String(x.commento || '').includes(coda) &&
+        _pianoCopreMalattiaDi(r, x.collaboratore),
+    )
+    .map((x) => ({
+      collaboratore: x.collaboratore,
+      data: String(x.data).substring(0, 10),
+      atteso: _pianoAttesoDi(x),
+      dati: { commento: x.commento.replace(coda, ' - '), updated_at: new Date().toISOString() },
+    }));
 }
 // TURNI LASCIATI SCOPERTI DA UNA MALATTIA nel periodo: celle M con la nota "Ex <sigla>"
 // che nessun collega copre ancora. Per i percorsi che scrivono la M senza cercare chi
@@ -1538,7 +1581,7 @@ async function _pianoStatoTurniMalattia(nome, dal, al) {
   const giorni = [...new Set(conM.map((r) => String(r.data).substring(0, 10)))];
   const giorno = giorni.length
     ? (await secGet(
-        'piano?data=in.(' + giorni.join(',') + ')&commento=like.*copre*&select=collaboratore,data,commento',
+        'piano?data=in.(' + giorni.join(',') + ')&commento=like.*copre*&select=collaboratore,data,codice,commento',
       )) || []
     : [];
   return _pianoStatoTurniDaRighe(nome, conM, giorno);

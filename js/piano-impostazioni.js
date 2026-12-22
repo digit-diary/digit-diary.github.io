@@ -1297,8 +1297,8 @@ async function esportaPianoDati(tipo) {
         (await secGet('piano_vacanze?anno=eq.' + anno + '&order=collaboratore.asc,settimana.asc&limit=2000')) || [];
       const righe = [['Collaboratore', 'Settimana', 'Anno', 'Dal', 'Al', 'Confermata']];
       vac.forEach((v) => {
-        const gg = _pianoGiorniSettimana(v.anno, v.settimana);
-        righe.push([v.collaboratore, v.settimana, v.anno, gg[0], gg[6], v.confermata ? 'SI' : 'NO']);
+        const gg = _vacGiorni(v, anno); // con le date dal / al
+        righe.push([v.collaboratore, v.settimana, v.anno, gg[0], gg[gg.length - 1], v.confermata ? 'SI' : 'NO']);
       });
       _scaricaFile('vacanze_' + anno + '.csv', _csv(righe));
     } else if (tipo === 'piano') {

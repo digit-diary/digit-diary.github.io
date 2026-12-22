@@ -3905,7 +3905,8 @@ async function _peChiediOrariJG(righe) {
     const oi = r.oi.replace('.', ':');
     const of = r.of.replace('.', ':');
     try {
-      await secPatch('piano', 'id=eq.' + x.id, {
+      // solo se la cella e ancora quella vista (un collega puo averla cambiata intanto)
+      await _pianoAggiornaCella(x, {
         ora_inizio: oi,
         ora_fine: of,
         operatore: getOperatore(),

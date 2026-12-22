@@ -3040,8 +3040,22 @@ async function _pianoScriviCelle(ops) {
       Object.keys(_pianoDomAnnoCache).forEach((k) => delete _pianoDomAnnoCache[k]);
   }
 }
+// CAMBIA LA SIGLA, L ORARIO DI PRIMA NON VALE PIU (controllo 22/12/2026): un turno incollato (o
+// scambiato) sopra un JG teneva l orario del JG (10-14) e contava 4 ore, con i riposi
+// sbagliati. Regola unica per tutte le scritture che cambiano sigla senza dire l orario.
+// Malattia, ND e assenza no: sotto resta il turno di prima, che torna con il suo orario.
+function _pianoOpsSenzaOrario(ops) {
+  const assente = (c) => ['M', 'M1', 'ND', 'ASS'].includes(String(c || '').toUpperCase());
+  return ops.map((o) => {
+    const d = o.dati;
+    if (!d || !d.codice || !o.atteso || !o.atteso.codice || 'ora_inizio' in d) return o;
+    if (String(d.codice).toUpperCase() === String(o.atteso.codice).toUpperCase() || assente(d.codice)) return o;
+    if (assente(o.atteso.codice) && 'prima_malattia' in d) return o; // la malattia si toglie: torna com era
+    return Object.assign({}, o, { dati: Object.assign({}, d, { ora_inizio: null, ora_fine: null, fasce: null }) });
+  });
+}
 async function _pianoScriviCelleEsegui(ops) {
-  ops = _pianoOpsUnisci(ops || []);
+  ops = _pianoOpsSenzaOrario(_pianoOpsUnisci(ops || []));
   if (!ops.length) return { ok: true, righe: [] };
   const tk = getOpToken();
   if (tk && !_pianoFunzioneAssente('scrivi')) {

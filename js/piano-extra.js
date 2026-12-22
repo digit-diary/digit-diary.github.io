@@ -1061,6 +1061,13 @@ async function _pianoCancellaSelezioneEsegui() {
         (perNomeM[r.collaboratore] = perNomeM[r.collaboratore] || []).push(r.data);
     });
     for (const nomeM of Object.keys(perNomeM)) await _pianoMalattiaViaDiario(nomeM, perNomeM[nomeM]);
+    // lo stesso per le assenze in attesa di certificato (ASS), come per la cella singola
+    const perNomeA = {};
+    daCanc.forEach((r) => {
+      if (r.codice === 'ASS') (perNomeA[r.collaboratore] = perNomeA[r.collaboratore] || []).push(r.data);
+    });
+    for (const nomeA of Object.keys(perNomeA))
+      await _pianoMalattiaViaDiario(nomeA, perNomeA[nomeA], { codice: 'ASS' });
     // turni tolti su festivi con diritto al recupero: si ricontrolla il conto CGF
     const perNomeF = {};
     daCanc.forEach((r) => (perNomeF[r.collaboratore] = (perNomeF[r.collaboratore] || []).concat([r])));
@@ -3153,7 +3160,7 @@ async function _pianoIncollaDaClipboardEsegui(target, testoDato) {
         // M incollata sopra una sigla: stessa nota della M scritta a mano
         (p.codice === 'M' || p.codice === 'M1') && p.prima
           ? { commento: ('Ex ' + p.prima + ' - ' + getOperatore()).substring(0, 400) }
-          : {},
+          : _pianoNotaCopreFinita(p.riga, p.codice, getOperatore()),
       ),
     }))
     .concat(
@@ -4620,7 +4627,9 @@ async function _pianoAvvisiLenti(forza) {
       const oggiV = _pianoOggiStr();
       vac.forEach((v) => {
         if (!delSettore.has(v.collaboratore) || _vacCodice(v) !== 'V') return;
-        const giorni = _pianoGiorniSettimana(parseInt(v.anno), v.settimana).filter(
+        // solo i giorni veri della vacanza (dal / al): prima una vacanza da mercoledi segnalava
+        // anche lunedi e martedi, e il pulsante metteva le V anche li (controllo 22/12/2026)
+        const giorni = _vacGiorni(v, anno).filter(
           (d) =>
             d.startsWith(anno + '-') &&
             mesiPersona[v.collaboratore + '|' + d.substring(5, 7)] &&
