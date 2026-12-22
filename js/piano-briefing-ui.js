@@ -607,6 +607,7 @@ async function _renderPianoBriefingTab() {
   if (typeof _peImpostaInizio === 'function') _peImpostaInizio(righe);
   _briefState = {
     id: rigaBrief ? rigaBrief.id : null,
+    aggiornato: rigaBrief ? rigaBrief.updated_at : null, // com era nel database (due PC)
     righe: righe,
     pause: rigaPause || null,
     pianoRighe: pianoRighe || [],
@@ -1062,12 +1063,14 @@ async function briefRipristina() {
 function briefCambiaData(delta) {
   const d = new Date(_briefData + 'T12:00:00');
   d.setDate(d.getDate() + delta);
+  _pianoFlushSalva(); // la modifica appena scritta si salva sul giorno dove e stata fatta
   _briefData =
     d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   renderPiano();
 }
 function briefSetData(v) {
   if (!v) return;
+  _pianoFlushSalva();
   _briefData = v;
   renderPiano();
 }
@@ -1268,25 +1271,55 @@ async function briefNomeRiconosci(i) {
   clearTimeout(_briefSaveTimer);
   await briefSalvaBriefing();
 }
-async function briefSalvaBriefing() {
-  if (!_briefState || _briefSaving) {
-    if (_briefSaving) _briefSaveTimer = setTimeout(briefSalvaBriefing, 500);
+// briefing da salvare appena finisce il salvataggio in corso (anche di un altro giorno)
+const _briefCoda = new Set();
+async function briefSalvaBriefing(stato) {
+  // il timer e servito (controllo 22/12/2026): restava segnato per sempre e ogni volta che si
+  // cambiava finestra il briefing si riscriveva da solo, cancellando le righe messe intanto da un
+  // altro PC
+  clearTimeout(_briefSaveTimer);
+  _briefSaveTimer = null;
+  const daSalvare = stato && stato.righe ? stato : _briefState;
+  if (!daSalvare) return;
+  if (_briefSaving) {
+    _briefCoda.add(daSalvare);
     return;
   }
   _briefSaving = true;
   // lo stato si fissa QUI: se nel frattempo l'operatore cambia giorno, il
   // salvataggio resta agganciato al giorno e al settore di queste righe
   // (prima usava la data corrente e le righe finivano sul giorno sbagliato)
-  const st = _briefState;
+  const st = daSalvare;
   const [dataSt, repSt] = String(st.chiave || '').split('|');
   try {
     const contenuto = { righe: st.righe, cdManuale: !!st.cdManuale };
+    const adesso = new Date().toISOString();
     if (st.id) {
+      // DUE PC SULLO STESSO BRIEFING: se intanto un collega l ha cambiato si chiede, non si
+      // sovrascrive in silenzio
+      const inDb = ((await secGet('piano_briefing?id=eq.' + st.id + '&limit=1')) || [])[0];
+      if (
+        inDb &&
+        st.aggiornato &&
+        new Date(inDb.updated_at).getTime() !== new Date(st.aggiornato).getTime() &&
+        JSON.stringify(inDb.contenuto) !== JSON.stringify(contenuto) &&
+        !(await chiediConferma(
+          (inDb.operatore || 'Un collega') +
+            ' ha cambiato questo briefing mentre lo stavi modificando.\n\nTengo la tua versione (la sua si perde) o carico la sua (la tua ultima modifica si perde)?',
+          { titolo: 'Briefing cambiato da un collega', ok: 'Tieni la mia', annulla: 'Carica la sua' },
+        ))
+      ) {
+        _briefSaving = false;
+        _briefCoda.delete(st);
+        if (_briefState === st) renderPiano();
+        return;
+      }
       await secPatch('piano_briefing', 'id=eq.' + st.id, {
         contenuto: contenuto,
         operatore: getOperatore(),
-        updated_at: new Date().toISOString(),
+        updated_at: adesso,
       });
+      st.aggiornato = adesso;
     } else {
       const nuovo = await secPost('piano_briefing', {
         data: dataSt || _briefData,
@@ -1296,6 +1329,7 @@ async function briefSalvaBriefing() {
         operatore: getOperatore(),
       });
       st.id = nuovo && nuovo[0] ? nuovo[0].id : null;
+      st.aggiornato = (nuovo && nuovo[0] && nuovo[0].updated_at) || null;
     }
     const el = document.getElementById('brief-stato');
     if (el) el.textContent = 'Salvato';
@@ -1304,6 +1338,11 @@ async function briefSalvaBriefing() {
     if (el) el.textContent = 'ERRORE salvataggio';
   }
   _briefSaving = false;
+  const altro = _briefCoda.values().next().value;
+  if (altro) {
+    _briefCoda.delete(altro);
+    await briefSalvaBriefing(altro);
+  }
 }
 async function briefAggiungiRiga() {
   if (!_briefState) return;

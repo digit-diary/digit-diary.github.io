@@ -204,6 +204,22 @@ function _pianoTestoOreSettimana(s) {
 //  - domenica lavorata (anche con il sabato oltre le 23): nella settimana prima
 //    (lunedi-sabato) OPPURE in quella dopo (lunedi-sabato) ci deve essere un riposo di
 //    almeno 47 ore consecutive (36 settimanali + 11 giornaliere).
+// istante (in ore) dell ora h del giorno dstr, con l ora VERA dell orologio: h oltre 24 = giorno
+// dopo. ORA LEGALE (controllo 22/12/2026): prima mezzanotte + h ore, quindi nella notte del cambio
+// un turno 21-05 finiva alle 06 (marzo, riposo di 11 ore segnato 10) o alle 04 (ottobre, riposo
+// di 10 ore segnato 11). Tenuto in memoria: bozza e Migliora lo chiedono milioni di volte
+function _pianoIstante(dstr, h) {
+  const memo = _pianoIstante.memo || (_pianoIstante.memo = new Map());
+  const k = dstr + '|' + h;
+  let v = memo.get(k);
+  if (v === undefined) {
+    const p = String(dstr).split('-').map(Number);
+    const ore = Math.floor(h);
+    v = new Date(p[0], p[1] - 1, p[2], ore, 0, Math.round((h - ore) * 3600)).getTime() / 3600000;
+    memo.set(k, v);
+  }
+  return v;
+}
 function _pianoIntervalloLavoro(r) {
   if (!r || !r.codice) return null;
   const d = String(r.data).substring(0, 10);
@@ -222,8 +238,7 @@ function _pianoIntervalloLavoro(r) {
   let f = _pianoOra(String(fin || '').substring(0, 5));
   if (i == null || f == null) return null;
   if (f <= i) f += 24;
-  const base = new Date(d + 'T00:00:00').getTime() / 3600000; // ore
-  return { ini: base + i, fin: base + f, data: d };
+  return { ini: _pianoIstante(d, i), fin: _pianoIstante(d, f), data: d };
 }
 // FASCE ORARIE delle regole (v430): "14:00-18:00" o "14-18". Una fascia che inizia prima
 // delle 08 e dopo la mezzanotte della stessa serata: 02-05 = 26-29 ore dal giorno del turno
@@ -401,7 +416,7 @@ function _pianoRiposiSettimanali(righe) {
     if (iv) (per[r.collaboratore] = per[r.collaboratore] || []).push(iv);
   });
   const out = [];
-  const oraDi = (dstr, h) => new Date(dstr + 'T00:00:00').getTime() / 3600000 + h;
+  const oraDi = _pianoIstante;
   const r1 = (x) => Math.round(x * 10) / 10;
   const esenti = _pianoFunzioniEsentiRiposi();
   Object.keys(per).forEach((nome) => {
@@ -4085,13 +4100,16 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
         if (x.collaboratore === n) righeN.push(x);
       });
       const vicina = (v) => Math.abs(new Date(v.domenica + 'T12:00:00') - new Date(dstr + 'T12:00:00')) <= 8 * 86400000;
-      const prima = _pianoRiposiSettimanali(righeN).filter(vicina);
       const dopo = _pianoRiposiSettimanali(
         righeN
           .filter((x) => String(x.data).substring(0, 10) !== dstr)
           .concat([{ collaboratore: n, data: dstr, codice: t.codice }]),
       ).filter(vicina);
-      if (dopo.some((x) => !prima.some((y) => y.domenica === x.domenica && y.tipo === x.tipo))) return false;
+      // quelli di prima servono solo se dopo ce n e uno
+      if (dopo.length) {
+        const prima = _pianoRiposiSettimanali(righeN).filter(vicina);
+        if (dopo.some((x) => !prima.some((y) => y.domenica === x.domenica && y.tipo === x.tipo))) return false;
+      }
     }
     const fz = infoC && infoC.funzione;
     // regola HARD no_4w1c1w: niente rientro dopo UN solo giorno di riposo
@@ -5079,11 +5097,16 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
   let blocchiChiusi = 0;
   const parBl = _pianoBlocchiParam();
   if (parBl.attivo) {
+    const memoTipo = new Map(); // sigla -> tipo di giorno
+    const tipoDi = (c) => {
+      if (!memoTipo.has(c)) memoTipo.set(c, _pianoTipoGiornoBlocchi(c));
+      return memoTipo.get(c);
+    };
     const tipiDi = (n) => {
       const out = [];
       for (let k = -13; k <= nGiorni + 14; k++) {
         const c = codDi(n, k);
-        out.push(k >= 1 && k <= nGiorni ? _pianoTipoGiornoBlocchi(c) : c ? _pianoTipoGiornoBlocchi(c) : 'X');
+        out.push(k >= 1 && k <= nGiorni ? tipoDi(c) : c ? tipoDi(c) : 'X');
       }
       return out;
     };
@@ -5144,6 +5167,16 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
     // prova una mossa: togli [n,g], metti [n,g,cod]; resta se i buchi scendono
     const prova = (togli, metti, chi) => {
       const prima = chi.reduce((t, n) => t + pesoBuchi(buchiDi(n)), 0);
+      // PRIMA LA DOMANDA VELOCE (22/12/2026): i buchi scenderebbero? Quasi mai: inutile controllare
+      // tutte le regole (candidatoOk era il 62% della bozza). Stesse condizioni, altro ordine:
+      // stesso risultato
+      const eraT = togli.map(([n, g]) => cella[n + '|' + g]);
+      togli.forEach(([n, g]) => (cella[n + '|' + g] = ''));
+      metti.forEach(([n, g, cod]) => (cella[n + '|' + g] = cod));
+      const scendono = chi.reduce((t, n) => t + pesoBuchi(buchiDi(n)), 0) < prima - 1e-9;
+      metti.forEach(([n, g]) => delete cella[n + '|' + g]);
+      togli.forEach(([n, g], i) => (cella[n + '|' + g] = eraT[i]));
+      if (!scendono) return false;
       const oreP = scartoOre(chi);
       const tolti = togli.map(([n, g]) => [n, g, togliB(n, g)]);
       const messi = [];
@@ -5156,8 +5189,7 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
         mettiB(n, g, cod);
         messi.push([n, g]);
       }
-      if (ok && chi.reduce((t, n) => t + pesoBuchi(buchiDi(n)), 0) < prima - 1e-9 && scartoOre(chi) <= oreP + 1.01)
-        return true;
+      if (ok && scartoOre(chi) <= oreP + 1.01) return true;
       messi.forEach(([n, g]) => togliB(n, g));
       tolti.forEach(([n, g, cod]) => mettiB(n, g, cod));
       return false;

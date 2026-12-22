@@ -75,6 +75,7 @@ vm.runInContext(
       '_pianoScriviCelleManca',
       '_pianoErroreRete',
       '_pianoScriviCelle',
+      '_pianoScriviCelleEsegui',
       '_pianoOperazioniInCorso',
       '_pianoOperazione',
       '_pianoFuoriDalPasso',

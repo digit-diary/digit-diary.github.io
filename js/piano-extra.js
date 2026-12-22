@@ -4122,8 +4122,7 @@ async function _pianoCreditiDati(anno, soloNomi) {
   // recupero ore del mese aperto (solo del settore aperto)
   if (!soloNomi) await _pianoCaricaRecupero(_pianoMeseSel);
   // saldo ore dell anno: se e gia stato calcolato nella scheda Saldo
-  const saldo =
-    window._pianoSaldoAnnoDati && window._pianoSaldoAnnoDati.anno === anno ? window._pianoSaldoAnnoDati : null;
+  const saldo = _pianoSaldoAnnoPronto(anno) ? window._pianoSaldoAnnoDati : null;
   return nomi.map((n) => {
     const info = _pianoCollabInfo(n) || {};
     const jolly = !!(info.is_jolly || info.impiego === 'jolly');
@@ -4254,7 +4253,7 @@ async function _renderPianoCreditiTab() {
   const meseLbl = (MESI_L[parseInt(_pianoMeseSel.split('-')[1]) - 1] || '') + ' ' + anno;
   // il saldo ore dell anno si calcola da solo (D31: prima «da calcolare» finche non si premeva il
   // pulsante, mentre la scheda Saldo aveva gia il numero; il calcolo dura un decimo di secondo)
-  if (!(window._pianoSaldoAnnoDati && window._pianoSaldoAnnoDati.anno === anno)) {
+  if (!_pianoSaldoAnnoPronto(anno)) {
     try {
       await _pianoCaricaSaldoIniziale(anno);
       window._pianoSaldoAnnoDati = await _pianoSaldoAnnoCalcola(anno);
@@ -4263,7 +4262,7 @@ async function _renderPianoCreditiTab() {
     }
   }
   const dati = await _pianoCreditiDati(anno);
-  const saldoPronto = !!(window._pianoSaldoAnnoDati && window._pianoSaldoAnnoDati.anno === anno);
+  const saldoPronto = _pianoSaldoAnnoPronto(anno);
   let h =
     '<div class="main-card"><div class="card-header" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">Crediti ' +
     anno +

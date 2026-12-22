@@ -1318,6 +1318,11 @@ async function pianoSaldoIniziale(nome) {
 // Calcola il saldo di OGNI mese dell'anno per ogni collaboratore del settore,
 // con gli stessi criteri della scheda Saldo. Si carica una volta sola e resta
 // in memoria finche' non si cambia anno o non si tocca qualcosa.
+// i dati in memoria sono di quest anno E di questo settore?
+function _pianoSaldoAnnoPronto(anno) {
+  const d = window._pianoSaldoAnnoDati;
+  return !!(d && d.anno === anno && d.reparto === _pianoReparto());
+}
 async function _pianoSaldoAnnoCalcola(anno) {
   await _pianoCaricaMalattieAnno(parseInt(anno));
   // le ore di una persona contano tutte, anche quelle fatte in un altro settore
@@ -1378,7 +1383,14 @@ async function _pianoSaldoAnnoCalcola(anno) {
   // un mese non ancora pianificato risulterebbe come un buco di 175 ore
   const mesiConPiano = {};
   righe.forEach((r) => (mesiConPiano[String(r.data).substring(5, 7)] = true));
-  return { perMese: perMese, timbMese: timbMese, rettMese: rettMese, mesiConPiano: mesiConPiano, anno: anno };
+  return {
+    perMese: perMese,
+    timbMese: timbMese,
+    rettMese: rettMese,
+    mesiConPiano: mesiConPiano,
+    anno: anno,
+    reparto: rep,
+  };
 }
 // Saldo di un mese: le stesse precedenze della scheda Saldo (ore reali scritte
 // a mano, poi timbrature, poi piano) meno le ore dovute.
@@ -1412,12 +1424,12 @@ function _renderPianoSaldoAnnoCard() {
     '<div class="main-card" style="margin-bottom:14px"><div class="card-header" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">Saldo ore ' +
     anno +
     ' · anno intero';
-  if (dati && dati.anno === anno)
+  if (_pianoSaldoAnnoPronto(anno))
     h +=
       '<input type="text" class="piano-cerca campo-cerca" placeholder="Cerca collaboratore..." oninput="pianoTabellaFiltra(this.value,\'piano-saldoanno-table\')">' +
       '<button class="btn-export" style="font-size:var(--fs-sm,.8125rem);padding:4px 12px" onclick="pianoCaricaSaldoAnno()">Ricalcola</button>';
   h += '</div><div style="padding:10px 14px" id="piano-saldoanno">';
-  if (!dati || dati.anno !== anno) {
+  if (!_pianoSaldoAnnoPronto(anno)) {
     h +=
       '<p style="font-size:var(--fs-md,.875rem);color:var(--muted);margin-bottom:8px">Riporto di inizio anno più il saldo di ogni mese, come il foglio Saldo Ore del piano. I mesi già pianificati contano anche se sono nel futuro, così si vede in anticipo chi andra fuori dalla banda e chi deve recuperare.</p>' +
       '<button class="btn-export" style="font-size:var(--fs-md,.875rem);padding:6px 14px" onclick="pianoCaricaSaldoAnno()">Calcola l anno ' +

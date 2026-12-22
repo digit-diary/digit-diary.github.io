@@ -2478,7 +2478,13 @@ async function _pianoCaricaOreMese(ym) {
   if (_pianoOreMeseKey === ym) return;
   _pianoOreMeseKey = ym;
   _pianoOreMese = {};
-  const r = (await secGet('piano_ore_mese?anno_mese=eq.' + ym + '&limit=3000')) || [];
+  let r;
+  try {
+    r = (await secGet('piano_ore_mese?anno_mese=eq.' + ym + '&limit=3000')) || [];
+  } catch (e) {
+    _pianoOreMeseKey = ''; // non letto: si riprova (prima restavano assenti fino al cambio di mese)
+    throw e;
+  }
   r.forEach((x) => (_pianoOreMese[x.collaboratore + '|' + x.anno_mese] = x));
 }
 // Rettifica del mese per un collaboratore (null se non c'e')
@@ -2534,6 +2540,14 @@ function _pianoTestoYtd(nome, saldo, ytd, ore) {
   );
 }
 async function _pianoAggiornaYtd(nomi) {
+  try {
+    await _pianoAggiornaYtdEsegui(nomi);
+  } catch (e) {
+    _pianoYtdKey = ''; // lettura non riuscita: si riprova, altrimenti i saldi restavano sbagliati
+    throw e;
+  }
+}
+async function _pianoAggiornaYtdEsegui(nomi) {
   const ym = _pianoMeseSel;
   // servono per sapere quali giorni chiudono tardi (turni con orario prolungato)
   await _pianoCaricaFestivita(parseInt(ym.split('-')[0]));
@@ -3018,6 +3032,15 @@ function _pianoMemoriaDopo(ops, righe) {
 // Ritorna { ok: true, righe } oppure { ok: false, conflitti } (niente scritto). Lancia
 // solo per errori veri (permessi, rete: _pianoErroreRete).
 async function _pianoScriviCelle(ops) {
+  try {
+    return await _pianoScriviCelleEsegui(ops);
+  } finally {
+    // il piano e cambiato: le domeniche dei mesi prima si rileggono (restavano 5 minuti in memoria)
+    if (typeof _pianoDomAnnoCache !== 'undefined')
+      Object.keys(_pianoDomAnnoCache).forEach((k) => delete _pianoDomAnnoCache[k]);
+  }
+}
+async function _pianoScriviCelleEsegui(ops) {
   ops = _pianoOpsUnisci(ops || []);
   if (!ops.length) return { ok: true, righe: [] };
   const tk = getOpToken();

@@ -1923,6 +1923,11 @@ function setReparto(rep) {
       if (!_ok) return;
     }
   }
+  // Rapporto scritto e non ancora salvato: prima si salva nel settore dove si e scritto
+  if (rep !== currentReparto && typeof rapportoDaSalvare === 'function' && rapportoDaSalvare()) {
+    rapportoSalvaPrima().then(() => setReparto(rep));
+    return;
+  }
   currentReparto = rep;
   _ricordaSettore();
   _aggiornaBottoniReparto();

@@ -2183,7 +2183,10 @@ function _pianoFestiviAnno(anno) {
 let _pianoRecupero = {}; // 'nome|YYYY-MM-DD' -> record
 let _pianoRecuperoMese = null;
 async function _pianoCaricaRecupero(ym) {
-  if (_pianoRecuperoMese === ym) return;
+  // mese E settore (controllo 22/12/2026): con il solo mese, passando da Slots a Tavoli i recuperi
+  // dei Tavoli risultavano 0
+  const chiave = ym + '|' + _pianoReparto();
+  if (_pianoRecuperoMese === chiave) return;
   const da = ym + '-01';
   // ultimo giorno VERO del mese: scrivere sempre 31 fa rifiutare la richiesta
   // dal database nei mesi che non ce l'hanno (30 settembre, 28 febbraio...)
@@ -2194,7 +2197,7 @@ async function _pianoCaricaRecupero(ym) {
     )) || [];
   _pianoRecupero = {};
   r.forEach((x) => (_pianoRecupero[x.collaboratore + '|' + String(x.data).substring(0, 10)] = x));
-  _pianoRecuperoMese = ym;
+  _pianoRecuperoMese = chiave;
 }
 // totale del mese per un collaboratore (0 se non ha scostamenti)
 function _pianoRecuperoTotale(nome, ym) {
@@ -3673,7 +3676,15 @@ function _pianoFestiviCgfSet() {
 let _pianoCgfRiporto = {}; // 'nome|anno' -> record
 async function _pianoCaricaCgfRiporto(anno) {
   const r =
-    (await secGet('piano_cgf_riporto?anno=eq.' + anno + '&reparto_dip=eq.' + _pianoReparto() + '&limit=500')) || [];
+    (await secGet(
+      'piano_cgf_riporto?anno=in.(' +
+        (Number(anno) - 1) +
+        ',' +
+        Number(anno) +
+        ')&reparto_dip=eq.' +
+        _pianoReparto() +
+        '&limit=1000',
+    )) || [];
   _pianoCgfRiporto = {};
   r.forEach((x) => (_pianoCgfRiporto[x.collaboratore + '|' + x.anno] = x));
 }
@@ -3708,11 +3719,14 @@ function _pianoContabilitaCgf(righe, nomi, anno, finoA) {
   const s = {};
   nomi.forEach((n) => {
     const rip = _pianoCgfRiporto[n + '|' + anno];
+    // senza riporto di quest anno si conta anche l anno prima: con il SUO riporto, che a gennaio
+    // andava perso (controllo 22/12/2026)
+    const ripPrec = rip ? null : _pianoCgfRiporto[n + '|' + (Number(anno) - 1)];
     s[n] = {
       maturati: 0,
       goduti: 0,
       persi: 0,
-      riporto: rip ? parseInt(rip.riporto) || 0 : 0,
+      riporto: rip || ripPrec ? parseInt((rip || ripPrec).riporto) || 0 : 0,
       conRiporto: !!rip,
       festivi: [],
       festiviMese: {},

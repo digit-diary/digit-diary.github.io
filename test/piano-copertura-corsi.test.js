@@ -132,7 +132,7 @@ ctx.secGet = async (url) => {
 vm.createContext(ctx);
 vm.runInContext(
   [
-    estrai('piano-genera.js', ['_pianoOra', '_pianoIntervalloLavoro', '_pianoRiposoOreTra']),
+    estrai('piano-genera.js', ['_pianoOra', '_pianoIstante', '_pianoIntervalloLavoro', '_pianoRiposoOreTra']),
     estrai('piano-core.js', ['_pianoViolazioniMosse', '_pianoSiglaSottoMalattia', '_pianoCodiceAssenteTurno']),
     estrai('piano-briefing-ui.js', ['_corsoOrarioUnito']),
     estrai('piano-cambi.js', [
