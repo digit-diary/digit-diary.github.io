@@ -4798,7 +4798,41 @@ function pianoPreparaFerma() {
 function pianoPreparaMese() {
   return pianoLunga('Prepara il mese', _pianoPreparaMeseEsegui);
 }
+// DOMANDA PRIMA DI TOCCARE IL MESE (22/12/2026): mese, settore e cosa cambia. Prima il clic
+// toglieva subito le C di riempimento e riapplicava le vacanze, la conferma arrivava solo a
+// calcolo finito. Vale solo per il pulsante: generazione automatica, Prepara più mesi e prove
+// chiamano generaBozzaPiano, che non chiede niente di nuovo
+function _pianoPreparaDomanda() {
+  const ym = _pianoMeseSel;
+  const righe = (_pianoRighe || []).filter((r) => String(r.data).startsWith(ym) && _repartoDi(r) === _pianoReparto());
+  const riemp = righe.filter(_vacCRiempimento).length;
+  const altre = righe.length - riemp;
+  const chiusi = [];
+  for (let g = 1; g <= _pianoUltimoGiorno(ym); g++) {
+    const d = ym + '-' + String(g).padStart(2, '0');
+    if (_pianoGiornoBloccato(d) && !_pianoGiornoSbloccato(d)) chiusi.push(d);
+  }
+  return (
+    'Preparo ' +
+    (MESI_FULL[parseInt(ym.split('-')[1]) - 1] || ym) +
+    ' ' +
+    ym.split('-')[0] +
+    ' · ' +
+    repartoLabel(_pianoReparto()) +
+    '.\n\nCosa cambia:\n• le vacanze definitive si riapplicano (V, C e WD attorno)' +
+    (riemp ? '\n• ' + riemp + ' C di riempimento della bozza di prima si tolgono e si ricalcolano' : '') +
+    '\n• i posti del fabbisogno ancora liberi ricevono un turno' +
+    '\n\nCosa resta com’è:' +
+    (altre
+      ? '\n• ' + altre + ' celle già scritte (turni, assenze, celle protette)'
+      : '\n• niente: non c’è ancora nessun turno scritto') +
+    (chiusi.length ? '\n• ' + chiusi.length + ' giorni chiusi' : '') +
+    '\n\nAlla fine vedi il risultato e confermi prima che i turni siano scritti; con Ferma il mese torna com’era. Non chiudere il programma mentre lavora.'
+  );
+}
 async function _pianoPreparaMeseEsegui() {
+  if (!_pianoAzioneAutoConsentita('genera') || !puoGestirePiano()) return;
+  if (!(await chiediConferma(_pianoPreparaDomanda(), { titolo: 'Prepara il mese', ok: 'Prepara il mese' }))) return;
   window._pianoUltimaBozza = null;
   window._pianoPreparaInCorso = true;
   window._pianoBozzaFerma = false;

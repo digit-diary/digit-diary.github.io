@@ -87,7 +87,7 @@ function _renderPianoTimbratureCard() {
     '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-bottom:10px">Collegamento automatico alla timbratrice: nel pacchetto IT c\'è lo script <b>sync_timbratrice.py</b> che legge gli export della timbratrice e carica le timbrature qui da solo (in automatico ogni pochi minuti, lo configura l\'IT).</p>';
   // inserimento manuale
   h +=
-    '<div class="add-tipo-row"><div class="field"><label>Collaboratore</label><select id="timb-collab" style="padding:8px">' +
+    '<div class="add-tipo-row"><div class="field"><label>Collaboratore</label><select id="timb-collab" style="padding:8px"><option value="">Scegli…</option>' +
     collaboratoriCache
       .filter((c) => c.attivo !== false && _pianoAppartieneAlReparto(c))
       .map((c) => '<option>' + escP(c.nome) + '</option>')
@@ -107,8 +107,12 @@ async function aggiungiTimbratura() {
   const data = (document.getElementById('timb-data') || {}).value;
   const entrata = (document.getElementById('timb-entrata') || {}).value;
   const uscita = (document.getElementById('timb-uscita') || {}).value;
-  if (!nome || !data || !entrata || !uscita) {
-    toast('Compila tutti i campi');
+  if (!nome) {
+    toastErrore('Scegli il collaboratore');
+    return;
+  }
+  if (!data || !entrata || !uscita) {
+    toastErrore('Scrivi la data, l’ora di entrata e quella di uscita');
     return;
   }
   try {
@@ -2440,9 +2444,9 @@ function apriScambioSettimane() {
   b.innerHTML =
     '<h3>Scambia settimane di vacanza · ' +
     window._pianoVacAnno +
-    '</h3><div class="field" style="text-align:left"><label>Collaboratore A (richiedente)</label><select id="ss-a" style="width:100%;padding:8px">' +
+    '</h3><div class="field" style="text-align:left"><label>Collaboratore A (richiedente)</label><select id="ss-a" style="width:100%;padding:8px"><option value="">Scegli…</option>' +
     opzioni +
-    '</select></div><div class="field" style="text-align:left;margin-top:8px"><label>Collaboratore B (accetta lo scambio)</label><select id="ss-b" style="width:100%;padding:8px">' +
+    '</select></div><div class="field" style="text-align:left;margin-top:8px"><label>Collaboratore B (accetta lo scambio)</label><select id="ss-b" style="width:100%;padding:8px"><option value="">Scegli…</option>' +
     opzioni +
     '</select></div>' +
     '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-top:8px">Le due settimane vengono scambiate; nei mesi già pianificati le V e i congedi vengono sistemati di conseguenza. Alla fine si genera il modulo PDF precompilato per le firme.</p>' +
@@ -2512,6 +2516,10 @@ function _vacScambioTesto(giorni) {
 async function confermaScambioSettimane() {
   const idA = parseInt((document.getElementById('ss-a') || {}).value);
   const idB = parseInt((document.getElementById('ss-b') || {}).value);
+  if (isNaN(idA) || isNaN(idB)) {
+    toastErrore('Scegli tutte e due le vacanze da scambiare');
+    return;
+  }
   document.getElementById('pwd-modal').classList.add('hidden');
   const vA = _pianoVacCache.find((x) => x.id === idA);
   const vB = _pianoVacCache.find((x) => x.id === idB);
@@ -2699,7 +2707,7 @@ function apriNuovaVacanza() {
   b.innerHTML =
     '<h3>Nuova vacanza · ' +
     window._pianoVacAnno +
-    '</h3><div class="field" style="text-align:left"><label>Collaboratore</label><select id="nv-collab" style="width:100%;padding:8px">' +
+    '</h3><div class="field" style="text-align:left"><label>Collaboratore</label><select id="nv-collab" style="width:100%;padding:8px"><option value="">Scegli…</option>' +
     nomiRep.map((n) => '<option value="' + escP(n) + '">' + escP(n) + '</option>').join('') +
     '</select></div><div class="field" style="text-align:left;margin-top:8px"><label>Settimana (1-53)</label><input type="number" id="nv-sett" min="1" max="53" style="width:110px;padding:8px"></div><div class="field" style="text-align:left;margin-top:8px"><label>Tipo</label><select id="nv-tipo" style="width:100%;padding:8px"><option value="V">V · Vacanza (conta nei giorni di vacanza)</option>' +
     (typeof pianoCodiciCache !== 'undefined' ? pianoCodiciCache : [])
@@ -2731,8 +2739,12 @@ async function salvaNuovaVacanza() {
   const tipo = String((document.getElementById('nv-tipo') || {}).value || 'V').toUpperCase();
   const annoNv = window._pianoVacAnno || parseInt(_pianoMeseSel.split('-')[0]);
   const maxNv = _vacSettimaneAnno(annoNv);
-  if (!nome || isNaN(sett) || sett < 1 || sett > maxNv) {
-    toast('Collaboratore e settimana (1-' + maxNv + ' nel ' + annoNv + ') obbligatori');
+  if (!nome) {
+    toastErrore('Scegli il collaboratore');
+    return;
+  }
+  if (isNaN(sett) || sett < 1 || sett > maxNv) {
+    toastErrore('Scrivi la settimana (da 1 a ' + maxNv + ' nel ' + annoNv + ')');
     return;
   }
   document.getElementById('pwd-modal').classList.add('hidden');
@@ -3680,14 +3692,31 @@ async function _applicaVacanzeMese(interattivo, opz) {
   // questo mese (1 e 2.11). Prima si perdevano: il mese della vacanza saltava i giorni
   // oltre la fine e questo mese non sapeva della vacanza. Chi ha la vacanza (V, o
   // un altra assenza del file) l ultimo giorno del mese prima entra nei blocchi.
+  // CHI HA PIU DI UNA C DOPO LE VACANZE (80%, 60%, 40%; controllo 22/12/2026): la vacanza puo
+  // essere finita qualche giorno prima della fine del mese (al 30.05: C il 31.05 e l 1.06). Si
+  // guardano quindi gli ultimi giorni, tanti quante le C e i WD del rientro.
+  // codaPrec[nome] = giorni fra l ultima V e la fine del mese prima (0 = finita l ultimo giorno)
   const codaPrec = {};
   if (cAttorno) {
-    const ultPrec = dataLocaleISO(new Date(anno, mese - 1, 0, 12));
-    ((await secGet('piano?data=eq.' + ultPrec + '&reparto_dip=eq.' + _pianoReparto() + '&limit=2000')) || []).forEach(
-      (r) => {
-        if (r.codice === 'V' || daVacanze(r)) codaPrec[r.collaboratore] = true;
-      },
-    );
+    const nCoda = Math.max(1, ...Object.values(cDopo), cDopoJolly) + nWdDopo;
+    const giornoPrec = (k) => dataLocaleISO(new Date(anno, mese - 1, -k, 12)); // k = 0: ultimo del mese prima
+    (
+      (await secGet(
+        'piano?data=gte.' +
+          giornoPrec(nCoda - 1) +
+          '&data=lte.' +
+          giornoPrec(0) +
+          '&reparto_dip=eq.' +
+          _pianoReparto() +
+          '&limit=5000',
+      )) || []
+    ).forEach((r) => {
+      if (r.codice !== 'V' && !daVacanze(r)) return;
+      const k = Math.round(
+        (new Date(giornoPrec(0) + 'T12:00:00') - new Date(String(r.data).substring(0, 10) + 'T12:00:00')) / 86400000,
+      );
+      if (codaPrec[r.collaboratore] === undefined || k < codaPrec[r.collaboratore]) codaPrec[r.collaboratore] = k;
+    });
   }
   const nomiBlocchi = [...new Set(Object.keys(vacGiorni).concat(Object.keys(altreGiorni), Object.keys(codaPrec)))];
   if (!nomiBlocchi.length) {
@@ -3836,8 +3865,13 @@ async function _applicaVacanzeMese(interattivo, opz) {
     // blocchi contigui; una vacanza che arriva dal mese prima e continua il giorno 1
     // inizia "prima" del mese (giorno 0): niente C prima, le C dopo si mettono qui
     const blocchi = [];
+    const coda = codaPrec[nome];
+    const continua = coda === 0 && giorni[0] === 1;
+    // vacanza finita nel mese prima: restano da mettere le C del rientro (anche se in questo mese
+    // c e un altra vacanza piu avanti)
+    if (coda !== undefined && !continua) blocchi.push([-coda, -coda]);
     if (giorni.length) {
-      let bIni = giorni[0] === 1 && codaPrec[nome] ? 0 : giorni[0];
+      let bIni = continua ? 0 : giorni[0];
       let bFine = giorni[0];
       for (const g of giorni.slice(1)) {
         if (g === bFine + 1) bFine = g;
@@ -3848,7 +3882,7 @@ async function _applicaVacanzeMese(interattivo, opz) {
         }
       }
       blocchi.push([bIni, bFine]);
-    } else if (codaPrec[nome]) blocchi.push([0, 0]); // vacanza finita l ultimo giorno del mese prima
+    }
     const pct = info.percentuale != null ? info.percentuale : 1.0;
     const nCPrima = info.is_jolly ? cPrimaJolly : cPrimaFissi;
     const nCDopo = info.is_jolly

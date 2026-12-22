@@ -1507,7 +1507,7 @@ function _diarioBadgePunti(e) {
     : '';
 }
 // «Copri i turni»: Sostituisci chi è in malattia già compilata (persona, mese, giorni,
-// Registra come: ASS per l Assenza, M per la Malattia). Un mese alla volta.
+// Registra come: ASS per l Assenza, M per la Malattia). A cavallo del mese: una parte dopo l altra.
 async function diarioCopriTurni(id) {
   const e = datiCache.find((x) => String(x.id) === String(id));
   if (!e) return;
@@ -1531,19 +1531,8 @@ async function diarioCopriTurni(id) {
     return;
   }
   document.getElementById('pwd-modal').classList.add('hidden');
-  const ym = da[0].data.substring(0, 7);
-  const g = da.filter((x) => x.data.startsWith(ym)).map((x) => parseInt(x.data.substring(8, 10)));
-  const altri = [...new Set(da.filter((x) => !x.data.startsWith(ym)).map((x) => x.data.substring(0, 7)))];
-  await _pianoApriCopertura(
-    e.nome,
-    ym,
-    Math.min(...g),
-    Math.max(...g),
-    null,
-    e.tipo === nomeCorrente('Assenza') ? 'ASS' : 'M',
-  );
-  if (altri.length)
-    toast('Dopo questo mese restano turni da coprire in ' + altri.join(', ') + ': di nuovo «Copri i turni»', 8000);
+  const d = da.map((x) => x.data).sort();
+  await _pianoApriCopertura(e.nome, d[0], d[d.length - 1], null, e.tipo === nomeCorrente('Assenza') ? 'ASS' : 'M');
 }
 // «Certificato ricevuto» / «Certificato non ricevuto» dalla registrazione Assenza
 function diarioCertificato(id, non) {
@@ -1584,8 +1573,8 @@ async function _diarioNdNelPiano(nome, giorni) {
       { ok: 'Cerca chi copre', annulla: 'Lascia i posti scoperti', titolo: 'Turni da coprire' },
     );
     if (cerca) {
-      const g = turni.map((t) => parseInt(t.data.substring(8, 10)));
-      await apriCoperturaAssenza(nome, turni[0].data.substring(0, 7), Math.min(...g), Math.max(...g));
+      const d = turni.map((t) => t.data).sort();
+      await apriCoperturaAssenza(nome, d[0], d[d.length - 1]);
       // FINESTRA CHIUSA SENZA CONFERMARE (Annulla, clic fuori): vale «Lascia i posti scoperti»,
       // i turni diventano ND. Prima restava il turno: né ND né sostituto (A12).
       const marca = window._coperturaAssenza;

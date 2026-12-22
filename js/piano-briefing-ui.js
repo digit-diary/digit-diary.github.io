@@ -17,8 +17,11 @@ let _briefState = null;
 let _briefSaveTimer = null;
 let _briefSaving = false;
 
+// domani della GIORNATA DI CASINO, che va dalle 6 alle 6 (22/12/2026): all una di notte del 22
+// si lavora ancora sul 21, quindi il foglio da preparare e quello del 22. Prima si apriva il 23
 function _briefDomani() {
   const d = new Date();
+  if (d.getHours() < 6) d.setDate(d.getDate() - 1);
   d.setDate(d.getDate() + 1);
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
@@ -559,6 +562,8 @@ async function _briefAssegnaCd(righe, dstr) {
 }
 async function _renderPianoBriefingTab() {
   if (!_briefData) _briefData = _briefDomani();
+  // pause toccate da poco: prima si salvano, poi si rilegge il foglio
+  if (typeof _briefSalvaPauseOra === 'function') await _briefSalvaPauseOra();
   const dstr = _briefData;
   const rep = _pianoReparto();
   const [salvati, pianoRighe, pauseCfg, colonneCfg] = await Promise.all([
@@ -1008,16 +1013,18 @@ async function _briefApplicaFoto(json) {
   clearTimeout(_briefSaveTimer);
   await briefSalvaBriefing();
   // pause: si riportano come erano (anche generate o eliminate)
-  if (typeof _briefPauseSaveTimer !== 'undefined') clearTimeout(_briefPauseSaveTimer);
+  if (typeof _briefPauseNienteInSospeso === 'function') _briefPauseNienteInSospeso();
   const p = _briefState.pause;
   try {
     if (f.pause && p && p.id) {
+      const adesso = new Date().toISOString();
       p.contenuto = f.pause;
       await secPatch('piano_briefing', 'id=eq.' + p.id, {
         contenuto: f.pause,
         operatore: getOperatore(),
-        updated_at: new Date().toISOString(),
+        updated_at: adesso,
       });
+      p.updated_at = adesso;
     } else if (f.pause) {
       const [dataSt, repSt] = String(_briefState.chiave || '').split('|');
       const nuovo = await secPost('piano_briefing', {
@@ -1117,6 +1124,7 @@ function _pianoFlushSalva() {
       _briefSaveTimer = null;
       if (_briefState) briefSalvaBriefing();
     }
+    if (typeof _briefPauseDaFinire === 'function' && _briefPauseDaFinire()) _briefSalvaPauseOra();
   } catch (e) {}
 }
 if (!window._pianoUnloadBound) {
@@ -1128,7 +1136,7 @@ if (!window._pianoUnloadBound) {
   // unico caso in cui si avvisa prima di uscire: un salvataggio e' ancora
   // in corso in questo istante (meno di un secondo)
   window.addEventListener('beforeunload', (e) => {
-    if (_briefSaveTimer || _briefSaving) {
+    if (_briefSaveTimer || _briefSaving || (typeof _briefPauseDaFinire === 'function' && _briefPauseDaFinire())) {
       _pianoFlushSalva();
       e.preventDefault();
       e.returnValue = '';

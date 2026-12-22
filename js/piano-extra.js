@@ -1066,8 +1066,7 @@ async function _pianoCancellaSelezioneEsegui() {
     daCanc.forEach((r) => {
       if (r.codice === 'ASS') (perNomeA[r.collaboratore] = perNomeA[r.collaboratore] || []).push(r.data);
     });
-    for (const nomeA of Object.keys(perNomeA))
-      await _pianoMalattiaViaDiario(nomeA, perNomeA[nomeA], { codice: 'ASS' });
+    for (const nomeA of Object.keys(perNomeA)) await _pianoMalattiaViaDiario(nomeA, perNomeA[nomeA], { codice: 'ASS' });
     // turni tolti su festivi con diritto al recupero: si ricontrolla il conto CGF
     const perNomeF = {};
     daCanc.forEach((r) => (perNomeF[r.collaboratore] = (perNomeF[r.collaboratore] || []).concat([r])));
@@ -5185,8 +5184,8 @@ function _pianoAvvisiNumeriSub(x) {
 function pianoAvvisiCopriMalattia(i) {
   const x = (window._avvMalcop || [])[i];
   if (!x) return;
-  const g = parseInt(x.data.substring(8, 10));
-  _pianoApriCopertura(x.nome, x.data.substring(0, 7), g, g, null);
+  const d = String(x.data).substring(0, 10);
+  _pianoApriCopertura(x.nome, d, d, null);
 }
 async function _renderPianoAvvisiTab() {
   const v = _pianoAvvisiVeloci();

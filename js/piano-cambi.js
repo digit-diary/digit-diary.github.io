@@ -1898,9 +1898,8 @@ async function pianoAvvisoCopriOra(nome) {
   if (!a || !a.scoperti || !a.scoperti.length) return;
   delete window._copAvvisi[nome];
   _pianoAvvisoCoperturaRender();
-  const ym = a.scoperti[0].data.substring(0, 7);
-  const g = a.scoperti.filter((x) => x.data.startsWith(ym)).map((x) => parseInt(x.data.substring(8, 10)));
-  await _pianoApriCopertura(nome, ym, Math.min(...g), Math.max(...g), null, a.ass ? 'ASS' : 'M');
+  const d = a.scoperti.map((x) => x.data).sort();
+  await _pianoApriCopertura(nome, d[0], d[d.length - 1], null, a.ass ? 'ASS' : 'M');
 }
 function pianoAvvisoPunti(nome) {
   const a = window._copAvvisi[nome];
@@ -1931,11 +1930,13 @@ function _pianoMalattieDaCoprire() {
 // apre Sostituisci chi e in malattia gia compilata (settore e mese del collaboratore) e
 // cerca subito i sostituti. ass: null = malattia, { codice: 'ND', nota } = non disponibilita
 // codice: 'ASS' o 'M' preimpostato in «Registra come» (dal Diario: il tipo della registrazione)
-async function _pianoApriCopertura(nome, ym, gDa, gAl, ass, codice) {
+// dal, al: date vere; un periodo a cavallo di due mesi si copre un mese dopo l altro
+// (_malattiaPiano.resto: confermato il primo si apre da solo il secondo)
+async function _pianoApriCopertura(nome, dal, al, ass, codice) {
   const info = _pianoCollabInfo(nome) || {};
   switchPage('piano');
   if (info.reparto_dip && typeof pianoCambiaReparto === 'function') pianoCambiaReparto(info.reparto_dip);
-  _pianoMeseSel = ym;
+  _pianoMeseSel = dal.substring(0, 7);
   _pianoTab = 'calendario';
   await renderPiano();
   apriCoperturaMalattia();
@@ -1947,36 +1948,30 @@ async function _pianoApriCopertura(nome, ym, gDa, gAl, ass, codice) {
   if (selCod && !ass && (codice === 'ASS' || codice === 'M')) selCod.value = codice;
   const sel = document.getElementById('mal-collab');
   if (sel) sel.value = nome;
-  document.getElementById('mal-da').value = gDa;
-  document.getElementById('mal-al').value = gAl;
+  document.getElementById('mal-da').value = dal;
+  document.getElementById('mal-al').value = al;
   await cercaSostitutiMalattia();
 }
 // COPERTURA DI UNA NON DISPONIBILITA dal Diario: la stessa ricerca dei sostituti della
 // malattia, gia compilata, che alla conferma scrive ND (non M) con la nota del Diario
-async function apriCoperturaAssenza(nome, ym, gDa, gAl) {
+async function apriCoperturaAssenza(nome, dal, al) {
   if (!puoGestirePiano()) return;
-  await _pianoApriCopertura(nome, ym, gDa, gAl, { codice: 'ND', nota: _ND_NOTA_DIARIO });
+  await _pianoApriCopertura(nome, dal, al, { codice: 'ND', nota: _ND_NOTA_DIARIO });
 }
 function apriCoperturaMalattia() {
   if (!puoGestirePiano()) return;
   // aperta a mano = malattia; apriCoperturaAssenza la reimposta subito dopo
   window._coperturaAssenza = null;
   const nomi = collaboratoriCache.filter((c) => c.attivo !== false && _pianoAppartieneAlReparto(c)).map((c) => c.nome);
-  const nGiorni = _pianoUltimoGiorno(_pianoMeseSel);
+  window._malPopupDal = null;
   const b = document.getElementById('pwd-modal-content');
   b.innerHTML =
-    '<h3>Sostituisci chi è in malattia · ' +
-    _pianoMeseSel +
-    '</h3><p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-bottom:8px">Cerca i migliori sostituti liberi per i turni del collaboratore malato.</p>' +
-    '<div class="field" style="text-align:left"><label>Collaboratore malato</label><select id="mal-collab" style="width:100%;padding:8px">' +
+    '<h3>Sostituisci chi è in malattia</h3><p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-bottom:8px">Cerca i migliori sostituti liberi per i turni del collaboratore malato.</p>' +
+    '<div class="field" style="text-align:left"><label>Collaboratore malato</label><select id="mal-collab" onchange="coperturaCambiata()" style="width:100%;padding:8px"><option value="">Scegli…</option>' +
     nomi.map((n) => '<option>' + escP(n) + '</option>').join('') +
     '</select></div>' +
-    '<div style="display:flex;gap:10px;margin-top:8px"><div class="field" style="text-align:left"><label>Dal giorno</label><input type="number" id="mal-da" min="1" max="' +
-    nGiorni +
-    '" style="width:80px;padding:8px"></div>' +
-    '<div class="field" style="text-align:left"><label>Al giorno</label><input type="number" id="mal-al" min="1" max="' +
-    nGiorni +
-    '" style="width:80px;padding:8px"></div></div>' +
+    '<div style="display:flex;gap:10px;margin-top:8px"><div class="field" style="text-align:left"><label>Dal</label><input type="date" id="mal-da" onchange="coperturaCambiata()" style="padding:8px"></div>' +
+    '<div class="field" style="text-align:left"><label>Al</label><input type="date" id="mal-al" onchange="coperturaCambiata()" style="padding:8px"></div></div>' +
     // ASS (attesa certificato) e la scelta di base quando un collaboratore chiama (15.10)
     '<div class="field" id="mal-codice-riga" style="text-align:left;margin-top:8px"><label>Registra come</label><select id="mal-codice" style="width:100%;padding:8px"><option value="ASS">ASS · assenza in attesa di certificato (0 ore)</option><option value="M">M · malattia con certificato</option></select></div>' +
     '<div id="mal-risultati" style="text-align:left;margin-top:10px;max-height:40vh;overflow:auto"></div>' +
@@ -1986,16 +1981,79 @@ function apriCoperturaMalattia() {
   document.getElementById('pwd-modal').classList.remove('hidden');
 }
 let _malattiaPiano = null;
+// cosa manca per cercare i sostituti ('' = tutto a posto): un messaggio solo e chiaro
+function _coperturaPeriodoErrore(nome, dal, al) {
+  if (!nome) return 'Scegli il collaboratore';
+  if (!dal || !al) return 'Scrivi la data di inizio e quella di fine';
+  if (al < dal) return 'La data di inizio deve venire prima della fine';
+  if ((new Date(al + 'T12:00:00') - new Date(dal + 'T12:00:00')) / 86400000 > 180)
+    return 'Periodo troppo lungo (più di 6 mesi): controlla le date';
+  return '';
+}
+// periodo a cavallo di piu mesi: il tratto del primo mese e quello che resta (null = finito)
+function _coperturaTratto(dal, al) {
+  const ym = dal.substring(0, 7);
+  if (al.substring(0, 7) === ym) return { dal: dal, al: al, resto: null };
+  const fine = ym + '-' + String(_pianoUltimoGiorno(ym)).padStart(2, '0');
+  const d = new Date(fine + 'T12:00:00');
+  d.setDate(d.getDate() + 1);
+  return { dal: dal, al: fine, resto: { dal: dataLocaleISO(d), al: al } };
+}
+// "gennaio 2027"
+function _coperturaMeseNome(ym) {
+  return ((MESI_FULL || [])[parseInt(ym.substring(5, 7)) - 1] || ym).toLowerCase() + ' ' + ym.substring(0, 4);
+}
+// il resto di un periodo a cavallo: la stessa finestra sul mese dopo, gia compilata
+function _coperturaContinua(x) {
+  if (!x) return Promise.resolve();
+  return _pianoApriCopertura(x.nome, x.resto.dal, x.resto.al, x.ass, x.codice).then(() => {
+    window._malPopupDal = x.popupDal || null;
+  });
+}
+// persona o date cambiate: la proposta mostrata era per quelle di prima, si cerca di nuovo
+function coperturaCambiata() {
+  _malattiaPiano = null;
+  const out = document.getElementById('mal-risultati');
+  if (out) out.innerHTML = '';
+  const b = document.getElementById('mal-btn-conferma');
+  if (b) b.style.display = 'none';
+}
+function coperturaContinuaSenza() {
+  const m = _malattiaPiano;
+  if (!m || !m.resto) return Promise.resolve();
+  const sel = document.getElementById('mal-codice');
+  return _coperturaContinua({
+    nome: m.nome,
+    resto: m.resto,
+    ass: window._coperturaAssenza || null,
+    codice: sel ? sel.value : '',
+    popupDal: window._malPopupDal,
+  });
+}
 async function cercaSostitutiMalattia() {
   const nome = (document.getElementById('mal-collab') || {}).value;
-  const da = parseInt((document.getElementById('mal-da') || {}).value);
-  const al = parseInt((document.getElementById('mal-al') || {}).value);
+  const dalD = String((document.getElementById('mal-da') || {}).value || '');
+  const alD = String((document.getElementById('mal-al') || {}).value || '');
   const out = document.getElementById('mal-risultati');
-  if (!nome || isNaN(da) || isNaN(al) || da > al) {
-    toast('Compila collaboratore e periodo (dal ≤ al)');
+  const manca = _coperturaPeriodoErrore(nome, dalD, alD);
+  if (manca) {
+    toastErrore(manca);
     return;
   }
+  const btnConferma = document.getElementById('mal-btn-conferma');
+  if (btnConferma) btnConferma.style.display = 'none'; // la proposta di prima non vale piu
+  _malattiaPiano = null;
+  // un mese alla volta (il piano, le regole e Annulla lavorano sul mese): il resto del periodo
+  // si apre da solo dopo la conferma
+  const tratto = _coperturaTratto(dalD, alD);
+  const da = parseInt(tratto.dal.substring(8, 10));
+  const al = parseInt(tratto.al.substring(8, 10));
   out.innerHTML = '<p style="color:var(--muted)">Ricerca in corso...</p>';
+  if (tratto.dal.substring(0, 7) !== _pianoMeseSel) {
+    _pianoMeseSel = tratto.dal.substring(0, 7);
+    _pianoTab = 'calendario';
+    await renderPiano();
+  }
   await _pianoCaricaStoriaGruppi(_pianoReparto()).catch(() => {}); // idoneita come la bozza
   const ym = _pianoMeseSel;
   const nomi = collaboratoriCache.filter((c) => c.attivo !== false && _pianoAppartieneAlReparto(c)).map((c) => c.nome);
@@ -2316,7 +2374,7 @@ async function cercaSostitutiMalattia() {
       giorni.push({ g: g, giaM: giaM.has(g), giaAss: giaAss.has(g), codice: cod, scoperto: true });
     }
   }
-  _malattiaPiano = { nome: nome, da: da, al: al, giorni: giorni };
+  _malattiaPiano = { nome: nome, da: da, al: al, giorni: giorni, resto: tratto.resto };
   const descCatena = (d) =>
     !d.catena
       ? ''
@@ -2345,7 +2403,9 @@ async function cercaSostitutiMalattia() {
           ' può coprire';
   _malattiaPiano.descCatena = descCatena;
   let h =
-    '<table class="piano-table" style="min-width:100%;font-size:var(--fs-sm,.8125rem)"><thead><tr><th></th><th>Giorno</th><th>Turno</th><th style="text-align:left">Sostituto proposto</th></tr></thead><tbody>';
+    '<p style="font-weight:700;margin:0 0 4px">' +
+    escP(_coperturaMeseNome(ym)) +
+    '</p><table class="piano-table" style="min-width:100%;font-size:var(--fs-sm,.8125rem)"><thead><tr><th></th><th>Giorno</th><th>Turno</th><th style="text-align:left">Sostituto proposto</th></tr></thead><tbody>';
   giorni.forEach((d) => {
     if (d.salta)
       h +=
@@ -2403,10 +2463,24 @@ async function cercaSostitutiMalattia() {
     ' sui giorni non ancora in ASS o M; turni protetti SOLO per le soluzioni con la spunta' +
     (coperti ? ', punti incentivo con conferma' : '') +
     '. Le mosse a catena scrivono il commento anche sulle celle del giorno prima.</p>';
+  const daConfermare = coperti || giorni.some((d) => d.codice);
+  if (tratto.resto) {
+    const meseDopo = escP(_coperturaMeseNome(tratto.resto.dal));
+    h +=
+      '<p style="font-size:var(--fs-sm,.8125rem);margin-top:6px"><b>Il periodo continua in ' +
+      meseDopo +
+      '</b>: ' +
+      (daConfermare
+        ? 'dopo la conferma di questi giorni si apre da solo.'
+        : 'qui non c’è niente da coprire. <button type="button" class="btn-act" onclick="coperturaContinuaSenza()">Passa a ' +
+          meseDopo +
+          '</button>') +
+      '</p>';
+  }
   h +=
     '<button class="btn-export" style="font-size:var(--fs-sm,.8125rem);padding:5px 14px;margin-top:4px" onclick="stampaPropostaCopertura()">Stampa proposta</button>';
   out.innerHTML = h;
-  document.getElementById('mal-btn-conferma').style.display = coperti || giorni.some((d) => d.codice) ? '' : 'none';
+  document.getElementById('mal-btn-conferma').style.display = daConfermare ? '' : 'none';
 }
 async function malNdChiamata(g) {
   const m = _malattiaPiano;
@@ -2807,8 +2881,12 @@ async function _pianoMalattiaRimettiDiario(nome, ids) {
   return rimessi;
 }
 // una copertura alla volta: il doppio click su "Conferma copertura" la applicava due volte
-function confermaCoperturaMalattia() {
-  return unaVoltaSola('piano-copertura-malattia', () => _pianoConScrittura(() => _confermaCoperturaMalattiaEsegui()));
+async function confermaCoperturaMalattia() {
+  const resto = await unaVoltaSola('piano-copertura-malattia', () =>
+    _pianoConScrittura(() => _confermaCoperturaMalattiaEsegui()),
+  );
+  // periodo a cavallo del mese: finita (e scritta) questa parte si apre la prossima
+  if (resto && resto.resto) await _coperturaContinua(resto);
 }
 async function _confermaCoperturaMalattiaEsegui() {
   const avvisoRete = !!window._sessioneScadutaAvvisata;
@@ -3115,11 +3193,23 @@ async function _confermaCoperturaMalattiaEsegui() {
     );
     // popup incentivi come per la malattia dal rapporto: i sostituti hanno
     // gia' i punti (compaiono in "Gia' registrato"), qui si segnano i rifiuti
-    if (typeof apriPopupCopertura === 'function')
-      setTimeout(() => apriPopupCopertura(m.nome, ym + '-' + String(m.da).padStart(2, '0')), 500);
+    // (periodo a cavallo del mese: una volta sola, alla fine dell ultima parte)
+    const popupDal = window._malPopupDal || ym + '-' + String(m.da).padStart(2, '0');
+    if (typeof apriPopupCopertura === 'function' && !m.resto)
+      setTimeout(() => apriPopupCopertura(m.nome, popupDal), 500);
     _malattiaPiano = null;
     _pianoViolCelle = {};
     _pianoViolLista = null;
+    if (m.resto) {
+      if (window._copAvvisi && window._copAvvisi[m.nome]) _pianoAvvisoCoperturaAggiorna(m.nome);
+      return {
+        nome: m.nome,
+        resto: m.resto,
+        ass: ass.codice === 'ND' ? ass : null,
+        codice: ass.codice,
+        popupDal: popupDal,
+      };
+    }
     // coperto: l avviso dei turni da coprire si aggiorna (o sparisce)
     if (window._copAvvisi && window._copAvvisi[m.nome]) _pianoAvvisoCoperturaAggiorna(m.nome);
     renderPiano();
@@ -3503,6 +3593,52 @@ function _pianoInitSelezione() {
   });
 }
 
+// NUOVO CAMBIO dalla scheda Cambi turno (22/12/2026): la persona e il giorno, poi le stesse
+// finestre del tasto destro sulla cella (Cerca cambio, Cambia turno con...). Prima la scheda era
+// solo un archivio e il cambio si trovava solo nel menu della cella
+function apriNuovoCambio() {
+  if (!puoGestirePiano()) return;
+  const nomi = collaboratoriCache.filter((c) => c.attivo !== false && _pianoAppartieneAlReparto(c)).map((c) => c.nome);
+  document.getElementById('pwd-modal-content').innerHTML =
+    '<h3>Nuovo cambio turno</h3><p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-bottom:8px">Chi vuole cambiare e quale giorno. Il programma controlla le regole prima di proporre.</p>' +
+    '<div class="field" style="text-align:left"><label for="nc-nome">Collaboratore</label><select id="nc-nome" style="width:100%;padding:8px"><option value="">Scegli…</option>' +
+    nomi.map((n) => '<option value="' + escP(n) + '">' + escP(n) + '</option>').join('') +
+    '</select></div><div class="field" style="text-align:left;margin-top:8px"><label for="nc-data">Giorno del turno</label><input type="date" id="nc-data" style="padding:8px"></div>' +
+    '<div style="text-align:left;margin-top:10px"><label style="display:block"><input type="radio" name="nc-tipo" value="libero" checked> Vorrebbe essere libero: cerca chi può prendere il turno</label>' +
+    '<label style="display:block;margin-top:4px"><input type="radio" name="nc-tipo" value="scambio"> Scambia il turno con un collega che lavora quel giorno</label></div>' +
+    '<div class="pwd-modal-btns" style="margin-top:14px"><button class="btn-modal-cancel" onclick="document.getElementById(\'pwd-modal\').classList.add(\'hidden\')">Annulla</button><button class="btn-modal-ok" onclick="confermaNuovoCambio()">Avanti</button></div>';
+  document.getElementById('pwd-modal').classList.remove('hidden');
+}
+async function confermaNuovoCambio() {
+  const nome = (document.getElementById('nc-nome') || {}).value || '';
+  const data = (document.getElementById('nc-data') || {}).value || '';
+  const tipo = (document.querySelector('input[name="nc-tipo"]:checked') || {}).value;
+  if (!nome) return toastErrore('Scegli il collaboratore');
+  if (!data) return toastErrore('Scrivi il giorno del turno');
+  const dIt = data.split('-').reverse().join('.');
+  let r;
+  try {
+    r = ((await secGet('piano?collaboratore=eq.' + encodeURIComponent(nome) + '&data=eq.' + data + '&limit=1')) ||
+      [])[0];
+  } catch (e) {
+    return toastErrore('Piano non letto: ' + ((e && e.message) || e));
+  }
+  if (r && (r.reparto_dip || 'slots') !== _pianoReparto())
+    return toastErrore(
+      nome + ' il ' + dIt + ' lavora nel piano ' + repartoLabel(r.reparto_dip) + ': apri quel settore.',
+    );
+  if (!r || !_pianoTurnoInfo(r.codice))
+    return toastErrore(
+      nome + ' il ' + dIt + ' non ha un turno da cambiare (' + (r && r.codice ? r.codice : 'cella vuota') + ')',
+    );
+  document.getElementById('pwd-modal').classList.add('hidden');
+  _pianoMeseSel = data.substring(0, 7);
+  _pianoTab = 'calendario';
+  await renderPiano();
+  _pianoCellaSel = { nome: nome, data: data };
+  if (tipo === 'scambio') return apriScambioTurno();
+  return apriCercaCambioLibero();
+}
 // ---- Scheda CAMBI TURNO: tutti i fogli di cambio turno archiviati del settore ----
 // (prima comparivano nella sezione Moduli insieme ai moduli disciplinari)
 function _renderPianoCambiTab() {
@@ -3541,6 +3677,9 @@ function _renderPianoCambiTab() {
       )
       .join('') +
     '</select><button class="btn-export" style="font-size:var(--fs-sm,.8125rem);padding:4px 10px" onclick="pdfCambioTurnoVuoto()">Formulario vuoto</button>' +
+    (puoGestirePiano()
+      ? '<button class="btn-export" style="font-size:var(--fs-sm,.8125rem);padding:4px 10px" title="Scegli la persona e il giorno: il programma cerca chi può cambiare" onclick="apriNuovoCambio()">Nuovo cambio</button>'
+      : '') +
     '<input type="text" class="piano-cerca campo-cerca" placeholder="Cerca nei cambi turno..." title="Cerca per collaboratore, motivo o chi l ha fatto" aria-label="Cerca nei cambi turno" oninput="pianoTabellaFiltra(this.value,\'piano-cambi-table\')"></div>';
   h +=
     '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);padding:10px 14px 0">Ogni cambio fatto dal Piano (scambio, cerca cambio, esigenze operative) crea un foglio che resta archiviato qui. Apri PDF lo mostra per la stampa o la firma.</p>';
