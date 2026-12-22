@@ -366,29 +366,15 @@ async function confermaRiallinea(idx) {
   const c = st.correzioni[idx];
   const row = document.getElementById('riallinea-row-' + idx);
   if (row) row.style.opacity = '0.5';
-  // Aggiorna costi_maison
-  const costiIds = maisonCache.filter((r) => r.nome === c.vecchio && (r.reparto_dip || 'slots') === currentReparto);
-  for (const r of costiIds) {
-    try {
-      await secPatch('costi_maison', 'id=eq.' + r.id, { nome: c.nuovo });
-      r.nome = c.nuovo;
-      st.vociCorr++;
-    } catch (e) {
-      st.errori++;
-    }
-  }
-  // Aggiorna spese_extra
-  const extraIds = speseExtraCache.filter(
-    (r) => r.beneficiario === c.vecchio && (r.reparto_dip || 'slots') === currentReparto,
-  );
-  for (const r of extraIds) {
-    try {
-      await secPatch('spese_extra', 'id=eq.' + r.id, { beneficiario: c.nuovo });
-      r.beneficiario = c.nuovo;
-      st.vociCorr++;
-    } catch (e) {
-      st.errori++;
-    }
+  // costi, spese extra, note, regali e pre-assegnati insieme: con un errore la correzione resta
+  // nell elenco e si riprova (prima contava come fatta)
+  try {
+    st.vociCorr += await _maisonRinominaOvunque(c.vecchio, c.nuovo);
+  } catch (e) {
+    st.errori++;
+    if (row) row.style.opacity = '1';
+    toastNonRiuscito('Nome NON corretto (' + c.vecchio + ')', e);
+    return;
   }
   // il server ha spostato i buoni del mese sulla scheda del nome giusto
   await _maisonRileggiContatori();
@@ -633,54 +619,20 @@ async function confermaUnisci(idx) {
   const row = document.getElementById('unisci-row-' + idx);
   if (row) row.style.opacity = '0.5';
   try {
-    // 1) Aggiorna il record KEEP con i dati merged
-    const patchData = { nome: c.merged.nome };
-    if (c.merged.categoria) patchData.categoria = c.merged.categoria;
-    if (c.merged.data_nascita) patchData.data_nascita = c.merged.data_nascita;
-    if (c.merged.budget_chf) patchData.budget_chf = c.merged.budget_chf;
-    if (c.merged.budget_bu) patchData.budget_bu = c.merged.budget_bu;
-    if (c.merged.budget_bl) patchData.budget_bl = c.merged.budget_bl;
-    await secPatch('maison_budget', 'id=eq.' + c.keep.id, patchData);
-    // Aggiorna cache locale
-    const kIdx = maisonBudgetCache.findIndex((b) => b.id === c.keep.id);
-    if (kIdx !== -1) Object.assign(maisonBudgetCache[kIdx], patchData);
-    // 2) Aggiorna costi_maison: rinomina dal nome corto al nome lungo
-    const costiShort = maisonCache.filter(
-      (r) => r.nome === c.remove.nome && (r.reparto_dip || 'slots') === currentReparto,
-    );
-    for (const r of costiShort) {
-      try {
-        await secPatch('costi_maison', 'id=eq.' + r.id, {
-          nome: c.merged.nome,
-        });
-        r.nome = c.merged.nome;
-        st.vociCorr++;
-      } catch (e) {
-        st.errori++;
-      }
-    }
-    // 3) Aggiorna spese_extra: rinomina beneficiario dal nome corto
-    const extraShort = speseExtraCache.filter(
-      (r) => r.beneficiario === c.remove.nome && (r.reparto_dip || 'slots') === currentReparto,
-    );
-    for (const r of extraShort) {
-      try {
-        await secPatch('spese_extra', 'id=eq.' + r.id, {
-          beneficiario: c.merged.nome,
-        });
-        r.beneficiario = c.merged.nome;
-        st.vociCorr++;
-      } catch (e) {
-        st.errori++;
-      }
-    }
-    // 4) Buoni del mese (controllo 17/12/2026): il server ha gia spostato quelli delle righe
-    // con il nome; quelli delle righe gia senza nome restano solo nella scheda che si toglie e
-    // si sommano qui, altrimenti il cliente potrebbe ricevere un buono oltre il suo massimo
-    await _maisonUnisciContatori(c.keep, c.remove);
-    // 5) Elimina il record REMOVE
-    await secDel('maison_budget', 'id=eq.' + c.remove.id);
-    maisonBudgetCache = maisonBudgetCache.filter((b) => b.id !== c.remove.id);
+    // Il database sposta righe, note, regali, pre-assegnati e buoni del mese sulla scheda che resta
+    // e mette l altra nel Cestino, tutto insieme (22/12/2026). Sul server non ancora aggiornato si
+    // fa a pezzi: la scheda si toglie solo se TUTTE le righe sono passate (prima si toglieva lo
+    // stesso e l errore non compariva)
+    st.vociCorr += await _maisonRinominaOvunque(c.remove.nome, c.merged.nome, true);
+    if (maisonBudgetCache.some((b) => b.id === c.remove.id)) await _maisonUnisciSchedeSenzaServer(c);
+    sincronizzaPareggioBuoni();
+    // le altre coppie con la scheda appena tolta non si possono piu unire
+    st.coppie.forEach((x, i) => {
+      if (x === c || x._done || (x.keep.id !== c.remove.id && x.remove.id !== c.remove.id)) return;
+      x._done = true;
+      const r2 = document.getElementById('unisci-row-' + i);
+      if (r2) r2.remove();
+    });
     c._done = true;
     st.confermati++;
     if (row) {
@@ -702,12 +654,27 @@ async function confermaUnisci(idx) {
       }, 800);
     } else _checkUnisciDone();
   } catch (e) {
+    // la coppia resta nell elenco: si puo riprovare
     st.errori++;
-    toast('Errore unione: ' + e.message);
     if (row) row.style.opacity = '1';
-    c._done = true;
-    _checkUnisciDone();
+    toastNonRiuscito('Clienti NON uniti (' + c.remove.nome + ' con ' + c.keep.nome + ')', e);
   }
+}
+async function _maisonUnisciSchedeSenzaServer(c) {
+  const dati = {};
+  ['categoria', 'data_nascita', 'budget_chf', 'budget_bu', 'budget_bl'].forEach((k) => {
+    if (c.merged[k]) dati[k] = c.merged[k];
+  });
+  if (Object.keys(dati).length) await secPatch('maison_budget', 'id=eq.' + c.keep.id, dati);
+  const k = maisonBudgetCache.find((b) => b.id === c.keep.id);
+  if (k) Object.assign(k, dati);
+  // buoni del mese (controllo 17/12/2026): il server ha gia spostato quelli delle righe con il
+  // nome; quelli delle righe gia senza nome restano solo nella scheda che si toglie e si sommano
+  // qui, altrimenti il cliente potrebbe ricevere un buono oltre il suo massimo
+  await _maisonUnisciContatori(c.keep, c.remove);
+  const via = { eliminato: true, eliminato_da: getOperatore(), eliminato_at: new Date().toISOString() };
+  await secPatch('maison_budget', 'id=eq.' + c.remove.id, Object.assign({ buoni_mese: {} }, via));
+  maisonBudgetCache = maisonBudgetCache.filter((b) => b.id !== c.remove.id);
 }
 function saltaUnisci(idx) {
   const st = window._unisciState;
@@ -1364,7 +1331,24 @@ async function _salvaSpeseExtraEsegui() {
   }
 }
 async function eliminaSpeseExtra(id) {
-  if (!(await chiediConferma('Eliminare questa spesa?'))) return;
+  const _s = speseExtraCache.find((x) => x.id === id);
+  if (
+    !(await chiediConferma(
+      _s
+        ? 'Eliminare la spesa di ' +
+            _s.beneficiario +
+            ' (' +
+            fmtCHF(_s.importo) +
+            ' CHF del ' +
+            String(_s.data_spesa || '')
+              .split('-')
+              .reverse()
+              .join('.') +
+            ')?'
+        : 'Eliminare questa spesa?',
+    ))
+  )
+    return;
   try {
     await secDel('spese_extra', 'id=eq.' + id);
     speseExtraCache = speseExtraCache.filter((x) => x.id !== id);
@@ -2223,7 +2207,8 @@ function getHrEventiReparto() {
     return (e.reparto_dip || 'slots') === currentReparto;
   });
 }
-// Traccia in automatico gli eventi HR (categoria, impiego, premio, livello, assunzione)
+// Traccia in automatico gli eventi HR (categoria, impiego, premio, livello, assunzione).
+// Ritorna false se non salvato (avviso gia mostrato): chi scrive solo questo non dice «fatto»
 async function _insertHrEvento(nome, tipo, descrizione, dataEvento) {
   try {
     const r = await secPost('hr_eventi', {
@@ -2235,10 +2220,12 @@ async function _insertHrEvento(nome, tipo, descrizione, dataEvento) {
       reparto_dip: currentReparto,
     });
     if (r && r[0]) hrEventiCache.unshift(r[0]);
+    return true;
   } catch (e) {
     // lo storico HR e un registro: una riga mancante si deve sapere
     console.error('Storico HR', tipo, nome, e);
     toastErrore('Storico HR NON aggiornato (' + nome + ': ' + tipo + '): ' + ((e && e.message) || e), 8000);
+    return false;
   }
 }
 
@@ -2464,7 +2451,7 @@ async function registraGiubileo(nome, anni, importo, dataMat) {
     ))
   )
     return;
-  await _insertHrEvento(
+  const ok = await _insertHrEvento(
     nome,
     'giubileo',
     'Premio giubileo ' +
@@ -2475,6 +2462,8 @@ async function registraGiubileo(nome, anni, importo, dataMat) {
       new Date(dataMat + 'T12:00:00').toLocaleDateString('it-IT') +
       ')',
   );
+  // rifiutato dal database: resta l avviso con il motivo, il giubileo e ancora da registrare
+  if (!ok) return;
   logAzione('Premio giubileo consegnato', nome + ' · ' + anni + ' anni, ' + fmtCHF(importo) + ' CHF');
   toast('Giubileo registrato per ' + nome);
   apriSchedaCollaboratore(nome);
@@ -3669,7 +3658,22 @@ async function _salvaInventarioSigUscitaEsegui() {
   }
 }
 async function eliminaInventario(id) {
-  if (!(await chiediConferma('Eliminare questo movimento?'))) return;
+  const m = inventarioCache.find((r) => r.id === id);
+  const cosa = m
+    ? ' ' +
+      (INV_MOV_ETICHETTE[m.movimento] || m.movimento || '').toLowerCase() +
+      ' di ' +
+      m.quantita +
+      ' ' +
+      m.tipo +
+      (m.cliente ? ' (' + m.cliente + ')' : '') +
+      ' del ' +
+      String(m.data_movimento || '')
+        .split('-')
+        .reverse()
+        .join('.')
+    : '';
+  if (!(await chiediConferma('Eliminare questo movimento?' + (cosa ? '\n\n' + cosa.trim() : '')))) return;
   try {
     await secDel('inventario', 'id=eq.' + id);
     inventarioCache = inventarioCache.filter((r) => r.id !== id);
@@ -3677,7 +3681,7 @@ async function eliminaInventario(id) {
     renderInventario();
     toast('Movimento eliminato');
   } catch (e) {
-    toastNonRiuscito('Spese del beneficiario NON eliminate', e);
+    toastNonRiuscito('Movimento NON eliminato', e);
   }
 }
 function modificaInventario(id) {
@@ -3689,7 +3693,7 @@ function modificaInventario(id) {
   if (isBuono) {
     html +=
       '<div class="pwd-field"><label>Tipo</label><select id="inv-edit-tipo" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:2px;background:var(--paper2);color:var(--ink)">' +
-      buoniOpzioniHtml(r.tipo, 'codice') +
+      buoniOpzioniHtml(r.tipo, 'entrambi') +
       '</select></div>';
   } else {
     html +=
@@ -3778,6 +3782,26 @@ async function salvaModificaInventario(id) {
     toastErrore('Movimento non modificato: ' + ((e && e.message) || e));
   }
 }
+// RIGA MAISON TOLTA CHE AVEVA PAREGGIATO UN PRE-ASSEGNATO (22/12/2026): il database toglie il
+// collegamento ma il buono restava «Pareggiato» e non si ricollegava piu: rifatta la riga, contava
+// due volte. PRIMA di cancellare le righe del filtro il pre-assegnato torna «In attesa»; il
+// pareggio poi ritrova la riga nuova. Le righe gia senza nome non si rifanno: restano pareggiate.
+async function _invRiapriPareggi(filtroCosti) {
+  const righe = ((await secGet('costi_maison?' + filtroCosti)) || []).filter((r) => r.nome && r.tipo_buono);
+  for (let i = 0; i < righe.length; i += 200) {
+    const ids = righe.slice(i, i + 200).map((r) => r.id);
+    const legati = await secGet(
+      'inventario?movimento=eq.preassegno&' + INV_CAMPO_PAREGGIO + '=in.(' + ids.join(',') + ')',
+    );
+    for (const p of legati || []) {
+      const dati = { pareggiato: false };
+      dati[INV_CAMPO_PAREGGIO] = null;
+      await secPatch('inventario', 'id=eq.' + p.id, dati);
+      const c = inventarioCache.find((x) => x.id === p.id);
+      if (c) Object.assign(c, dati);
+    }
+  }
+}
 async function sincronizzaPareggioBuoni() {
   const inv = getInventarioReparto().filter(
     (r) => r.categoria === 'buono' && r.movimento === 'preassegno' && !r.pareggiato,
@@ -3811,7 +3835,9 @@ async function sincronizzaPareggioBuoni() {
       pre[INV_CAMPO_PAREGGIO] = match.id;
       usati.add(match.id);
       nPareggiati++;
-    } catch (e) {}
+    } catch (e) {
+      console.warn('Pre-assegnato non pareggiato:', pre.id, e); // resta in attesa, si riprova al prossimo giro
+    }
   }
   const pg = document.getElementById('page-inventario');
   if (nPareggiati && pg && pg.classList.contains('active')) renderInventario();
@@ -4134,6 +4160,28 @@ function aggiornaMenuMobile() {
   }
 }
 
+// AVVIO CON LA RETE CADUTA (F5 senza connessione, 22/12/2026): prima l avvio si fermava al primo
+// controllo, con l elenco degli operatori vuoto o la pagina bianca, fino a un altro ricaricamento.
+// Ora la schermata di accesso lo dice e la pagina riparte da sola quando la rete torna (la sessione
+// resta com e).
+function _avvioSenzaRete() {
+  window._avvioIncompleto = true;
+  document.documentElement.classList.remove('authed');
+  document.getElementById('login-overlay').classList.remove('hidden');
+  document.getElementById('login-error').textContent =
+    'Connessione assente. La pagina riparte da sola quando la rete torna.';
+  const riprova = async () => {
+    if (document.getElementById('login-overlay').classList.contains('hidden')) return clearInterval(timer);
+    // chi sta scrivendo la password non perde il testo
+    if (document.getElementById('pwd-input').value) return;
+    try {
+      await sbRpc('is_default_master_pwd', { p_default_hash: DEFAULT_PWD_HASH });
+      location.reload();
+    } catch (e) {}
+  };
+  const timer = setInterval(riprova, 10000);
+  window.addEventListener('online', riprova);
+}
 // INIT
 window.addEventListener('load', async () => {
   if (localStorage.getItem('tema') === 'dark') {
@@ -4142,8 +4190,12 @@ window.addEventListener('load', async () => {
   } // tema provvisorio, poi si applica quello dell'operatore
   document.getElementById('entries-list').innerHTML = '<div class="loading">Caricamento...</div>';
   const h = document.getElementById('login-hint');
+  let _senzaRete = false;
   const defCheck = await sbRpc('is_default_master_pwd', {
     p_default_hash: DEFAULT_PWD_HASH,
+  }).catch(() => {
+    _senzaRete = true;
+    return null;
   });
   if ((defCheck && defCheck.is_default) || operatoriAuthCache.length)
     h.innerHTML = 'Accedi come Admin oppure seleziona il tuo nome';
@@ -4174,6 +4226,7 @@ window.addEventListener('load', async () => {
   }
   // Populate login dropdown
   aggiornaLoginOperatori();
+  if (_senzaRete) return _avvioSenzaRete();
   if (_isSessionValid()) {
     // Se Face ID attivo e non gia verificato in questa tab (refresh): verifica PRIMA di entrare
     if (_hasBioForCurrentOp() && !sessionStorage.getItem('bio_verified')) {
@@ -4208,7 +4261,8 @@ window.addEventListener('load', async () => {
     if (isAdmin()) {
       const tk = getAdminToken();
       if (tk) {
-        const sv = await sbRpc('validate_admin_session', { p_token: tk });
+        const sv = await sbRpc('validate_admin_session', { p_token: tk }).catch(() => 'rete');
+        if (sv === 'rete') return _avvioSenzaRete();
         if (!sv || !sv.valid) {
           sessionStorage.removeItem('is_admin');
           sessionStorage.removeItem('admin_token');
@@ -4220,7 +4274,8 @@ window.addEventListener('load', async () => {
     // Verifica/rinnova token sessione per caricare dati
     var _opTk = getOpToken();
     if (_opTk) {
-      var _vld = await sbRpc('validate_op_session', { p_token: _opTk });
+      var _vld = await sbRpc('validate_op_session', { p_token: _opTk }).catch(() => 'rete');
+      if (_vld === 'rete') return _avvioSenzaRete();
       if (!_vld || !_vld.valid) {
         sessionStorage.removeItem('op_token');
         _opTk = '';
@@ -4254,7 +4309,7 @@ window.addEventListener('load', async () => {
       const authCheck = await sbRpc('check_deve_cambiare', {
         p_nome: getOperatore(),
         p_token: getOpToken(),
-      });
+      }).catch(() => null);
       if (authCheck && authCheck.deve_cambiare_pwd) setTimeout(() => forzaCambioPwdOperatore(getOperatore()), 300);
       else {
         setTimeout(() => mostraNoteNonLette(), 800);

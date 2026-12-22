@@ -1103,7 +1103,7 @@ async function importaCategorieMaison(input) {
       logAzione('Importa categorie', nomi.length + ' clienti (' + nuovi + ' nuovi, ' + aggiornati + ' aggiornati)');
     };
   } catch (e) {
-    toast('Errore lettura file: ' + e.message);
+    toastNonRiuscito('File NON letto', e);
   }
 }
 // IMPORTA COMPLEANNI DA FILE EXCEL
@@ -1430,7 +1430,7 @@ async function importaCompleanniMaison(input) {
       );
     };
   } catch (e) {
-    toast('Errore lettura file: ' + e.message);
+    toastNonRiuscito('File NON letto', e);
   }
 }
 // RIALLINEA NOMI: corregge nomi vecchi in costi_maison e spese_extra usando maison_budget come riferimento

@@ -319,15 +319,21 @@ async function _salvaMaisonManualeEsegui() {
       }
     }
   } else {
-    // Nome singolo: comportamento legacy (solo correzione cognome typo)
-    nomiFinali = nomiRaw.map((n) => {
+    // Nome singolo: si corregge solo il cognome scritto male, e si chiede (22/12/2026: prima il
+    // nome cambiava senza dirlo; nelle Spese extra la domanda c era gia)
+    nomiFinali = [];
+    for (const n of nomiRaw) {
       const simile = _trovaNomeSimileMaison(n);
-      if (simile && simile.tipo === 'simile') {
-        const corretto = _soloCorrezioneCognome(n, simile.nome);
-        return corretto;
-      }
-      return n;
-    });
+      const corretto = simile && simile.tipo === 'simile' ? _soloCorrezioneCognome(n, simile.nome) : n;
+      const usa =
+        _maisonNomeChiave(corretto) !== _maisonNomeChiave(n) &&
+        (await chiediConferma('Hai scritto "' + n + '" ma esiste "' + corretto + '". Usare "' + corretto + '"?', {
+          titolo: 'Nome simile',
+          ok: 'Usa "' + corretto + '"',
+          annulla: 'Lascia "' + n + '"',
+        }));
+      nomiFinali.push(usa ? corretto : n);
+    }
   }
   // === RIPARTIZIONE PER NOMI MULTIPLI (/) ===
   // Chi ha un buono paga qty x valore, il resto va agli altri (regola unica in _ripartisciCostoBuoni).
@@ -357,10 +363,40 @@ async function _salvaMaisonManualeEsegui() {
     // dal budget si scrive anche il tipo, cosi' si vede che non e' stato scelto a mano
     note: q.tipoBuono ? (q.qty > 1 ? q.qty + q.tipoBuono : tipo ? '' : q.tipoBuono) : '',
   }));
+  // DOPPIONI E SALVATAGGIO A META (22/12/2026): le righe del giorno si rileggono dal database (un
+  // collega puo averla appena messa). Se il primo salvataggio si e fermato a meta («A / B», rete
+  // caduta), premendo di nuovo si salva solo cio che manca: prima il primo nome si ripeteva.
+  let _righeGiorno;
+  try {
+    _righeGiorno = (
+      await secGet('costi_maison?data_giornata=eq.' + dataVal + '&reparto_dip=eq.' + currentReparto)
+    ).filter((r) => r.nome);
+  } catch (e) {
+    toastNonRiuscito('Spesa Maison NON salvata', e);
+    return;
+  }
+  const _chiaveMan = JSON.stringify([dataVal, currentReparto, _nomiSplit]);
+  const _ripresa = window._maisonManInSospeso && window._maisonManInSospeso.chiave === _chiaveMan;
+  if (!_ripresa) window._maisonManInSospeso = null;
+  const _salvate = _ripresa ? _maisonGiaSalvate(_nomiSplit, _righeGiorno, window._maisonManInSospeso.prima) : [];
+  const _daSalvare = _nomiSplit.filter((_, i) => !_salvate[i]);
+  const _doppie = _daSalvare.filter((s) => _maisonStessaSpesa(s, _righeGiorno).length);
+  if (
+    _doppie.length &&
+    !_ripresa &&
+    !(await chiediConferma(
+      _doppie.map((s) => s.nome + ' ha già una spesa di ' + fmtCHF(s.costo) + ' CHF').join('\n') +
+        '\nil ' +
+        new Date(dataVal + 'T12:00:00').toLocaleDateString('it-IT') +
+        '.\n\nVuoi aggiungere comunque?',
+      { titolo: 'Spesa già presente', ok: 'Aggiungi comunque' },
+    ))
+  )
+    return;
   // massimo di buoni al mese del cliente: avviso con conferma (decisione del titolare 09/12/2026)
   if (
     !(await maisonConfermaMassimiBuoni(
-      _nomiSplit.map((s) => ({
+      _daSalvare.map((s) => ({
         nome: s.nome,
         tipo: s.tipo_buono,
         qty: s.tipo_buono ? _contaBuoniFromNote({ note: s.note, tipo_buono: s.tipo_buono }) : 0,
@@ -369,9 +405,11 @@ async function _salvaMaisonManualeEsegui() {
     ))
   )
     return;
+  let _fatte = _nomiSplit.length - _daSalvare.length;
+  if (!_ripresa) window._maisonManInSospeso = { chiave: _chiaveMan, prima: _righeGiorno.map((r) => r.id) };
+  _salvate.forEach((r) => r && !maisonCache.some((x) => x.id === r.id) && maisonCache.unshift(r));
   try {
-    for (let i = 0; i < _nomiSplit.length; i++) {
-      const s = _nomiSplit[i];
+    for (const s of _daSalvare) {
       const rec = {
         data_giornata: dataVal,
         nome: s.nome,
@@ -385,7 +423,9 @@ async function _salvaMaisonManualeEsegui() {
       };
       const r = await secPost('costi_maison', rec);
       if (r && r[0]) maisonCache.unshift(r[0]);
+      _fatte++;
     }
+    window._maisonManInSospeso = null;
     document.getElementById('maison-man-nome').value = '';
     document.getElementById('maison-man-importo').value = '';
     document.getElementById('maison-man-px').value = '1';
@@ -402,8 +442,37 @@ async function _salvaMaisonManualeEsegui() {
     toast('Spesa aggiunta per ' + nomiFinali.join('/'));
     nomiFinali.forEach((n) => checkBudgetPushAfterInsert(n));
   } catch (e) {
-    toast('Errore: ' + e.message);
+    if (_fatte) {
+      renderMaisonDashboard();
+      toastErrore(
+        (_fatte === 1 ? 'Salvata 1 riga su ' : 'Salvate ' + _fatte + ' righe su ') +
+          _nomiSplit.length +
+          ': ' +
+          (e && e.rete ? 'la connessione si è interrotta' : erroreInChiaro((e && e.message) || e)) +
+          '. Premi di nuovo «Aggiungi spesa maison»: si salvano solo quelle che mancano.',
+        12000,
+      );
+    } else toastNonRiuscito('Spesa Maison NON salvata', e);
   }
+}
+// righe del giorno con lo stesso cliente e lo stesso importo
+function _maisonStessaSpesa(s, righe) {
+  return (righe || []).filter(
+    (r) =>
+      _maisonNomeChiave(r.nome) === _maisonNomeChiave(s.nome) && Math.abs((parseFloat(r.costo) || 0) - s.costo) < 0.005,
+  );
+}
+// quali voci sono gia nel database dopo un salvataggio fermato a meta: righe uguali che prima non
+// c erano (prima = i loro numeri). Ritorna, voce per voce, la riga trovata o null.
+function _maisonGiaSalvate(voci, righe, prima) {
+  const viste = new Set(prima || []);
+  return (voci || []).map((s) => {
+    const r = _maisonStessaSpesa(s, righe).find(
+      (x) => !viste.has(x.id) && String(x.tipo_buono || '') === String(s.tipo_buono || ''),
+    );
+    if (r) viste.add(r.id);
+    return r || null;
+  });
 }
 // REGALI MAISON
 function getRegaliReparto() {
@@ -483,11 +552,19 @@ async function rinominaRegalo(id) {
     renderRegali();
     toast('Rinominato');
   } catch (e) {
-    toastErrore('Rinomina non riuscita: ' + ((e && e.message) || e));
+    toastNonRiuscito('Regalo NON rinominato', e);
   }
 }
 async function eliminaRegalo(id) {
-  if (!(await chiediConferma('Eliminare questo regalo?'))) return;
+  const _g = regaliCache.find((x) => x.id === id);
+  if (
+    !(await chiediConferma(
+      _g
+        ? 'Eliminare il regalo a ' + _g.nome + ' (' + (_g.descrizione || 'senza descrizione') + ')?'
+        : 'Eliminare questo regalo?',
+    ))
+  )
+    return;
   try {
     await secDel('regali_maison', 'id=eq.' + id);
     regaliCache = regaliCache.filter(function (x) {
@@ -587,7 +664,7 @@ async function _salvaNotaClienteEsegui(nome) {
   }
 }
 async function eliminaNotaCliente(id, nome) {
-  if (!(await chiediConferma('Eliminare questa nota?'))) return;
+  if (!(await chiediConferma('Eliminare questa nota di ' + nome + '?'))) return;
   try {
     await secDel('note_clienti', 'id=eq.' + id);
     noteClientiCache = noteClientiCache.filter(function (x) {
@@ -613,6 +690,20 @@ function getMaisonFiltrati() {
     if (fa && r.data_giornata > fa) return false;
     return true;
   });
+}
+// collegamenti in cima alla pagina: la sezione, aprendola se e chiusa (le Spese extra iniziano
+// a circa 3000 punti dall alto)
+function maisonVaiA(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  if (el.classList.contains('sec-collapsed') || el.classList.contains('card-collapsed')) {
+    const h = el.querySelector('.card-header, h4');
+    if (h) h.click();
+  }
+  // il menu delle pagine resta fisso in alto: il titolo della sezione va sotto
+  const menu = document.querySelector('.nav-tabs');
+  const fissa = menu && getComputedStyle(menu).position === 'sticky' ? menu.offsetHeight : 0;
+  window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - fissa - 12, behavior: 'smooth' });
 }
 function renderMaisonDashboard() {
   // i Totali del mese per primi: valgono anche quando tutte le righe hanno gia perso il nome
@@ -1139,18 +1230,27 @@ async function _confermaEliminaRigaMaison(id, domanda) {
   return await chiediConferma(domanda);
 }
 async function eliminaMaisonRigaGd(id) {
-  if (!(await _confermaEliminaRigaMaison(id, 'Eliminare questa riga?'))) return;
+  const _r = maisonCache.find((x) => x.id === id);
+  if (
+    !(await _confermaEliminaRigaMaison(
+      id,
+      _r ? 'Eliminare la spesa di ' + _r.nome + ' (' + fmtCHF(_r.costo) + ' CHF)?' : 'Eliminare questa riga?',
+    ))
+  )
+    return;
   try {
+    await _invRiapriPareggi('id=eq.' + id);
     await secDel('costi_maison', 'id=eq.' + id);
     maisonCache = maisonCache.filter(function (r) {
       return r.id !== id;
     });
     logAzione('Maison: eliminata riga GD', 'ID ' + id);
+    sincronizzaPareggioBuoni();
     renderMaisonGdOggi();
     renderMaisonDashboard();
     toast('Riga eliminata');
   } catch (e) {
-    toast('Errore: ' + e.message);
+    toastNonRiuscito('Riga NON eliminata', e);
   }
 }
 async function eliminaMaisonGruppoGd(idsStr) {
@@ -1160,16 +1260,20 @@ async function eliminaMaisonGruppoGd(idsStr) {
   )
     return;
   try {
+    await _invRiapriPareggi('id=in.(' + ids.join(',') + ')');
     for (const id of ids) {
       await secDel('costi_maison', 'id=eq.' + id);
       maisonCache = maisonCache.filter((r) => r.id !== id);
     }
+    sincronizzaPareggioBuoni();
     logAzione('Maison: eliminato gruppo GD', ids.length + ' righe');
     renderMaisonGdOggi();
     renderMaisonDashboard();
     toast('Gruppo eliminato');
   } catch (e) {
-    toast('Errore: ' + e.message);
+    renderMaisonGdOggi();
+    renderMaisonDashboard();
+    toastNonRiuscito('Gruppo NON eliminato del tutto', e);
   }
 }
 function _raggruppaGdRighe(righe) {
@@ -2815,8 +2919,10 @@ async function eliminaMaisonCliente(nome) {
   )
     return;
   try {
+    await _invRiapriPareggi('nome=eq.' + encodeURIComponent(nome) + '&reparto_dip=eq.' + currentReparto);
     await _secDelReparto('costi_maison', 'nome=eq.' + encodeURIComponent(nome));
     maisonCache = maisonCache.filter((r) => !(r.nome === nome && (r.reparto_dip || 'slots') === currentReparto));
+    sincronizzaPareggioBuoni();
     logAzione('Maison: eliminato cliente', nome + ' (' + count + ' righe, ' + currentReparto + ')');
     renderMaisonDashboard();
     renderMaisonBudgetAlerts();
@@ -2867,6 +2973,7 @@ async function _eseguiEliminaCondiviso(nome, entrambi) {
     .map((r) => r.id);
   try {
     if (entrambi) {
+      if (ids.length) await _invRiapriPareggi('id=in.(' + ids.join(',') + ')');
       for (const id of ids) {
         await secDel('costi_maison', 'id=eq.' + id);
       }
@@ -2895,10 +3002,11 @@ async function _eseguiEliminaCondiviso(nome, entrambi) {
             .join(', '),
       );
     }
+    sincronizzaPareggioBuoni();
     renderMaisonDashboard();
     renderMaisonBudgetAlerts();
   } catch (e) {
-    toast('Errore: ' + e.message);
+    toastNonRiuscito('Cliente NON tolto del tutto', e);
   }
 }
 // Rinomina cliente (tutte le occorrenze)
@@ -2942,24 +3050,90 @@ function rinominaMaisonCliente(nome) {
     i.select();
   }, 100);
 }
-// Note e regali del cliente seguono la rinomina (settore aperto). Prima restavano
-// al nome vecchio e sparivano dalla scheda del cliente.
-async function _rinominaMaisonCollegati(vecchio, nuovo) {
-  const q = 'nome=eq.' + encodeURIComponent(vecchio);
-  await _secPatchReparto('note_clienti', q, { nome: nuovo });
-  await _secPatchReparto('regali_maison', q, { nome: nuovo });
-  [noteClientiCache, regaliCache].forEach((c) =>
-    (c || []).forEach((r) => {
-      if (r.nome === vecchio && (r.reparto_dip || 'slots') === currentReparto) r.nome = nuovo;
-    }),
-  );
-  const bIdx = maisonBudgetCache.findIndex(
-    (b) => b.nome.toLowerCase() === vecchio.toLowerCase() && (b.reparto_dip || 'slots') === currentReparto,
-  );
-  if (bIdx !== -1) {
-    await secPatch('maison_budget', 'id=eq.' + maisonBudgetCache[bIdx].id, { nome: nuovo });
-    maisonBudgetCache[bIdx].nome = nuovo;
+// RINOMINA E UNIONE DI UN CLIENTE IN TUTTA LA MAISON (22/12/2026): costi, spese extra, note,
+// regali, movimenti dell inventario (i pre-assegnati si pareggiano per nome) e scheda, nel settore
+// aperto. Le fa insieme il database (maison_rinomina_cliente): o tutto o niente, e Annulla rimette
+// riga per riga. Prima spese extra e pre-assegnati restavano al nome vecchio.
+const _MAISON_TABELLE_NOME = [
+  ['costi_maison', 'nome', () => maisonCache],
+  ['spese_extra', 'beneficiario', () => speseExtraCache],
+  ['note_clienti', 'nome', () => noteClientiCache],
+  ['regali_maison', 'nome', () => regaliCache],
+  ['inventario', 'cliente', () => inventarioCache],
+];
+// nome sostituito, anche dentro una riga condivisa «A / B» (come _maison_nome_sostituisci nel
+// database); null se il cliente non c e
+function _maisonNomeSostituisci(nome, vecchio, nuovo) {
+  const k = _maisonNomeChiave(vecchio);
+  if (!k) return null;
+  let dopo = null;
+  if (_maisonNomeChiave(nome) === k) dopo = nuovo;
+  else if (String(nome || '').includes('/')) {
+    const parti = String(nome).split('/');
+    if (parti.some((x) => _maisonNomeChiave(x) === k))
+      dopo = parti.map((x) => (_maisonNomeChiave(x) === k ? nuovo : x.trim())).join(' / ');
   }
+  return dopo === nome ? null : dopo;
+}
+// Ritorna quante righe ha cambiato; lancia se non riesce (il database non ha cambiato niente)
+async function _maisonRinominaOvunque(vecchio, nuovo, unisci) {
+  const par = { p_reparto: currentReparto, p_vecchio: vecchio, p_nuovo: nuovo, p_unisci: !!unisci };
+  let r;
+  try {
+    r = await _conSessione(
+      (t) => _rpcSicura('maison_rinomina_cliente', Object.assign({ p_token: t }, par)),
+      getOpToken(),
+      true,
+    );
+  } catch (e) {
+    // server non ancora aggiornato: tabella per tabella
+    if (!(e.status === 404 || /PGRST202|Could not find the function/i.test(e.message || ''))) throw e;
+    return _maisonRinominaSenzaServer(vecchio, nuovo);
+  }
+  const m = (r && r.modifiche) || {};
+  (m.righe || []).forEach((x) => {
+    const t = _MAISON_TABELLE_NOME.find((y) => y[0] === x.t);
+    const c = t && (t[2]() || []).find((y) => y.id === x.id);
+    if (c) c[t[1]] = x.d;
+  });
+  if (_annullaPronto() && window.Annulla.dopoRpc)
+    window.Annulla.dopoRpc({
+      tipo: 'rpc',
+      table: 'costi_maison',
+      annulla: { fn: 'maison_rinomina_annulla', params: { p_reparto: par.p_reparto, p_modifiche: m } },
+      ripristina: { fn: 'maison_rinomina_cliente', params: par },
+    });
+  try {
+    maisonBudgetCache = ((await secGet('maison_budget?order=nome.asc')) || []).filter((b) => !b.eliminato);
+  } catch (e) {
+    if (m.scheda) maisonBudgetCache.forEach((b) => b.id === m.scheda.id && (b.nome = m.scheda.d));
+    if (m.unione) maisonBudgetCache = maisonBudgetCache.filter((b) => b.id !== m.unione.togli);
+  }
+  return (m.righe || []).length;
+}
+// Come sopra, una riga alla volta (server senza la funzione). Un errore ferma tutto e arriva a chi
+// chiama: la scheda si tocca solo dopo le righe, cosi riprovando si riparte da dove si era fermata.
+async function _maisonRinominaSenzaServer(vecchio, nuovo) {
+  let n = 0;
+  for (const [tab, col, lista] of _MAISON_TABELLE_NOME) {
+    // con il nome identico in un colpo (anche righe messe da un altro PC), poi le altre
+    await _secPatchReparto(tab, col + '=eq.' + encodeURIComponent(vecchio), { [col]: nuovo });
+    for (const r of lista() || []) {
+      if ((r.reparto_dip || 'slots') !== currentReparto) continue;
+      const dopo = _maisonNomeSostituisci(r[col], vecchio, nuovo);
+      if (!dopo) continue;
+      if (r[col] !== vecchio) await secPatch(tab, 'id=eq.' + r.id, { [col]: dopo });
+      r[col] = dopo;
+      n++;
+    }
+  }
+  const b = getBudgetReparto().find((x) => _maisonNomeChiave(x.nome) === _maisonNomeChiave(vecchio));
+  // (se il nome nuovo ha gia la sua scheda e un unione: ci pensa chi chiama)
+  if (b && b.nome !== nuovo && !getBudgetReparto().some((x) => x !== b && x.nome === nuovo)) {
+    await secPatch('maison_budget', 'id=eq.' + b.id, { nome: nuovo });
+    b.nome = nuovo;
+  }
+  return n;
 }
 async function eseguiRinominaMaison(vecchio) {
   const nuovo = capitalizzaNome(document.getElementById('rin-maison-nuovo').value.trim());
@@ -2973,12 +3147,13 @@ async function eseguiRinominaMaison(vecchio) {
   }
   // il nome nuovo e gia di un altro cliente con la scheda (controllo 17/12/2026): rinominando le
   // righe passavano a lui e poi la scheda non si poteva rinominare. Si uniscono con Unisci Duplicati
-  const scheda = (n) => maisonBudgetCache.find((b) => _maisonNomeChiave(b.nome) === _maisonNomeChiave(n));
+  // (solo le schede di questo settore: un omonimo di un altro settore non c entra)
+  const scheda = (n) => getBudgetReparto().find((b) => _maisonNomeChiave(b.nome) === _maisonNomeChiave(n));
   const altra = scheda(nuovo);
   const propria = scheda(vecchio);
   if (altra && propria && altra.id !== propria.id) {
     await mostraAvviso(
-      'Esiste gia la scheda cliente «' +
+      'Esiste già la scheda cliente «' +
         altra.nome +
         '». Per mettere insieme i due clienti usa «Unisci Duplicati» nella pagina Maison.',
       { titolo: 'Rinomina cliente' },
@@ -2986,20 +3161,17 @@ async function eseguiRinominaMaison(vecchio) {
     return;
   }
   try {
-    await _secPatchReparto('costi_maison', 'nome=eq.' + encodeURIComponent(vecchio), { nome: nuovo });
-    maisonCache.forEach((r) => {
-      if (r.nome === vecchio && (r.reparto_dip || 'slots') === currentReparto) r.nome = nuovo;
-    });
-    // budget, note e regali del cliente (solo settore aperto)
-    await _rinominaMaisonCollegati(vecchio, nuovo);
+    await _maisonRinominaOvunque(vecchio, nuovo);
     logAzione('Maison: rinominato', vecchio + ' → ' + nuovo);
     document.getElementById('pwd-modal').classList.add('hidden');
     renderMaisonDashboard();
     renderMaisonBudgetUI();
     renderMaisonBudgetAlerts();
+    renderSpeseExtra();
+    sincronizzaPareggioBuoni();
     toast(vecchio + ' → ' + nuovo);
   } catch (e) {
-    toastErrore('Rinomina non riuscita: ' + ((e && e.message) || e));
+    toastNonRiuscito('Cliente NON rinominato', e);
   }
 }
 async function _eseguiRinominaCondiviso(vecchio) {
@@ -3012,30 +3184,18 @@ async function _eseguiRinominaCondiviso(vecchio) {
     document.getElementById('pwd-modal').classList.add('hidden');
     return;
   }
-  const orig = _getNomiCondivisiOriginali(vecchio);
-  const ids = getMaisonReparto()
-    .filter((r) => orig.includes(r.nome))
-    .map((r) => r.id);
   try {
-    for (const id of ids) {
-      const rec = maisonCache.find((r) => r.id === id);
-      if (!rec) continue;
-      const nuovoNome = rec.nome
-        .split(/\s*\/\s*/)
-        .map((n) => (capitalizzaNome(n.trim()) === vecchio ? nuovo : capitalizzaNome(n.trim())))
-        .join(' / ');
-      await secPatch('costi_maison', 'id=eq.' + id, { nome: nuovoNome });
-      rec.nome = nuovoNome;
-    }
-    await _rinominaMaisonCollegati(vecchio, nuovo);
+    await _maisonRinominaOvunque(vecchio, nuovo);
     logAzione('Maison: rinominato condiviso', vecchio + ' → ' + nuovo);
     document.getElementById('pwd-modal').classList.add('hidden');
     renderMaisonDashboard();
     renderMaisonBudgetUI();
     renderMaisonBudgetAlerts();
+    renderSpeseExtra();
+    sincronizzaPareggioBuoni();
     toast(vecchio + ' → ' + nuovo);
   } catch (e) {
-    toastErrore('Rinomina non riuscita: ' + ((e && e.message) || e));
+    toastNonRiuscito('Cliente NON rinominato', e);
   }
 }
 // Modifica singola riga maison (PX, tipo, costo, note)
@@ -3134,8 +3294,10 @@ async function eliminaMaisonRigaDettaglio(id, nome) {
   )
     return;
   try {
+    await _invRiapriPareggi('id=eq.' + id);
     await secDel('costi_maison', 'id=eq.' + id);
     maisonCache = maisonCache.filter((x) => x.id !== id);
+    sincronizzaPareggioBuoni();
     logAzione('Eliminata spesa Maison', r.nome + ' ' + parseFloat(r.costo).toFixed(2) + ' CHF del ' + r.data_giornata);
     toast('Spesa eliminata');
     apriDettaglioMaison(nome);
@@ -3170,8 +3332,10 @@ async function spostaMaisonToExtra(id, nome) {
       operatore: getOperatore(),
       reparto_dip: currentReparto,
     });
+    await _invRiapriPareggi('id=eq.' + id);
     await secDel('costi_maison', 'id=eq.' + id);
     maisonCache = maisonCache.filter((x) => x.id !== id);
+    sincronizzaPareggioBuoni();
     _speseImpostaCache(await secGet('spese_extra?order=data_spesa.desc'));
     logAzione('Maison → Extra', r.nome + ' ' + parseFloat(r.costo).toFixed(2) + ' CHF');
     toast('Spostato in Spese Extra');
@@ -3354,11 +3518,13 @@ async function _maisonEliminaPeriodo(dal, al, label, filtro) {
   if (!modo) return;
   if (modo === 'nomi') return _maisonTogliNomiPeriodo(dal, al, label);
   try {
+    await _invRiapriPareggi(filtro + '&reparto_dip=eq.' + currentReparto);
     await _secDelReparto('costi_maison', filtro);
     const via = (r) => nelPeriodo(r) && (r.reparto_dip || 'slots') === currentReparto;
     maisonCache = maisonCache.filter((r) => !via(r));
     maisonAnonCache = maisonAnonCache.filter((r) => !via(r));
     await _maisonRileggiContatori();
+    sincronizzaPareggioBuoni();
     logAzione('Maison: eliminato ' + label, count + ' righe (' + nAnon + ' senza nome), ' + currentReparto);
     renderMaisonDashboard();
     renderMaisonBudgetAlerts();

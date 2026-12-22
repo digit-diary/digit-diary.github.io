@@ -376,7 +376,13 @@ async function eliminaPromemoria(id) {
     toast('Solo un amministratore può eliminare i promemoria');
     return;
   }
-  if (!(await chiediConferma('Eliminare questo promemoria per sempre? Non va nel Cestino.'))) return;
+  const _p = promemoriaCache.find((x) => x.id === id);
+  if (
+    !(await chiediConferma(
+      'Eliminare per sempre il promemoria' + (_p ? ' «' + _p.titolo + '»' : '') + '? Non va nel Cestino.',
+    ))
+  )
+    return;
   try {
     await secDel('promemoria', 'id=eq.' + id);
     promemoriaCache = promemoriaCache.filter((x) => x.id !== id);
@@ -876,7 +882,7 @@ function _buoniDaImpostazione(bv) {
   BUONI_TIPI.forEach((t) => (BUONO_VALORI[t.codice] = t.valore));
   if (typeof buoniRiempiSelect === 'function') buoniRiempiSelect();
 }
-// <option> dei buoni: formato 'codice' (BU), 'nome' (Buono Unico) o 'entrambi' (BU - Buono Unico);
+// <option> dei buoni: formato 'codice' (BU), 'nome' (Buono Unico) o 'entrambi' (BU · Buono Unico);
 // soloInventario: solo i buoni veri (menu dell Inventario: Maison Unico/Lounge non ci sono)
 function buoniOpzioniHtml(selezionato, formato, soloInventario) {
   const tipi = buoniTipi(false).filter((t) => !soloInventario || t.inventario !== false);
@@ -893,7 +899,7 @@ function buoniOpzioniHtml(selezionato, formato, soloInventario) {
         '"' +
         (t.codice === selezionato ? ' selected' : '') +
         '>' +
-        escP(formato === 'nome' ? t.nome : formato === 'entrambi' ? t.codice + ' - ' + t.nome : t.codice) +
+        escP(formato === 'nome' ? t.nome : formato === 'entrambi' ? t.codice + ' · ' + t.nome : t.codice) +
         '</option>',
     )
     .join('');
@@ -1514,6 +1520,8 @@ async function caricaMaisonFile(input, forzaSostituisci) {
         }
       }
       try {
+        // «Sostituisci»: i pre-assegnati collegati alle righe vecchie si ricollegano dopo l import
+        await _invRiapriPareggi('data_giornata=eq.' + dataGiornata + '&reparto_dip=eq.' + currentReparto);
         const fatti = await secSostituisci(
           'costi_maison',
           'data_giornata=eq.' + dataGiornata + '&reparto_dip=eq.' + currentReparto,
@@ -1542,6 +1550,7 @@ async function caricaMaisonFile(input, forzaSostituisci) {
       }
     }
     _maisonImpostaCache(await secGet('costi_maison?order=data_giornata.desc'));
+    await sincronizzaPareggioBuoni();
     if (sevenCount) _speseImpostaCache(await secGet('spese_extra?order=data_spesa.desc'));
     // Riepilogo
     let msg = '';
@@ -1616,8 +1625,8 @@ async function caricaMaisonFile(input, forzaSostituisci) {
     }
   } catch (e) {
     console.error(e);
-    status.textContent = 'Errore: ' + e.message;
-    toast('Errore importazione');
+    status.textContent = 'Errore: ' + erroreInChiaro((e && e.message) || e);
+    toastNonRiuscito('File NON importato', e);
   }
   input.value = '';
 }

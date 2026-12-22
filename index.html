@@ -1558,6 +1558,13 @@
 
     <!-- COSTI MAISON -->
     <div class="page" id="page-maison">
+      <nav class="maison-indice" aria-label="Sezioni della pagina Maison" style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px">
+        <button type="button" class="btn-export" onclick="maisonVaiA('maison-riepilogo-card')">Riepilogo costi</button>
+        <button type="button" class="btn-export" onclick="maisonVaiA('maison-totali-section')">Totali del mese</button>
+        <button type="button" class="btn-export" onclick="maisonVaiA('maison-budget-section')">Scheda clienti</button>
+        <button type="button" class="btn-export" onclick="maisonVaiA('maison-spese-card')">Spese extra</button>
+        <button type="button" class="btn-export" onclick="maisonVaiA('maison-regali-card')">Regali</button>
+      </nav>
       <div class="main-card">
         <div class="card-header">Costi Maison - Caricamento dati</div>
         <div class="form-area">
@@ -1644,7 +1651,7 @@
             </div>
             <div class="field">
               <label>Tipo</label
-              ><select data-formato="codice" class="sel-buono"
+              ><select data-formato="entrambi" class="sel-buono"
                 id="maison-man-tipo"
                 style="padding: 11px"
                 onchange="
@@ -1691,7 +1698,7 @@
       </div>
       <div id="maison-alerts-container" style="margin-top: 16px"></div>
       <div id="maison-gd-oggi" class="main-card" style="margin-top: 16px"></div>
-      <div class="main-card" style="margin-top: 20px">
+      <div class="main-card" id="maison-riepilogo-card" style="margin-top: 20px">
         <div class="card-header">Riepilogo Costi Maison</div>
         <div class="filters">
           <div class="filter-group filter-cerca">
@@ -1973,7 +1980,7 @@
           </button>
         </div>
       </div>
-      <div class="main-card" style="margin-top: 20px">
+      <div class="main-card" id="maison-spese-card" style="margin-top: 20px">
         <div class="card-header">
           Spese Extra (cene esterne, viaggi, rimborsi, biglietti)
         </div>
@@ -2139,7 +2146,7 @@
         </div>
         <div id="spese-extra-list" style="padding: 16px"></div>
       </div>
-      <div class="main-card" style="margin-top: 20px">
+      <div class="main-card" id="maison-regali-card" style="margin-top: 20px">
         <div class="card-header">Regali per clienti Maison</div>
         <div class="form-area">
           <div class="form-row cols-3">
@@ -2361,7 +2368,7 @@
               </div>
               <div class="field">
                 <label>Tipo</label
-                ><select data-formato="codice" class="sel-buono" data-inventario="1"
+                ><select data-formato="entrambi" class="sel-buono" data-inventario="1"
                   id="inv-usc-tipo"
                   style="
                     padding: 11px;
@@ -2430,7 +2437,7 @@
           >
             <div class="filter-group">
               <span class="filter-label">Tipo</span
-              ><select data-formato="codice" class="sel-buono" data-inventario="1"
+              ><select data-formato="entrambi" class="sel-buono" data-inventario="1"
                 id="inv-b-filt-tipo"
                 onchange="renderInventarioBuoniTable()"
                 style="
