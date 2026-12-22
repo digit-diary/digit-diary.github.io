@@ -4287,7 +4287,7 @@ function _vacLeggiCella(testo) {
   const t = String(testo == null ? '' : testo)
     .trim()
     .toUpperCase();
-  if (!t) return null;
+  if (!t || /^[-–—]+$/.test(t)) return null; // il trattino segna le settimane chiuse (1, 51, 52)
   if (t === 'X' || t === 'V') return 'V';
   const sigle = []
     .concat(typeof pianoCodiciCache !== 'undefined' ? pianoCodiciCache : [])
@@ -4299,6 +4299,33 @@ function _vacLeggiCella(testo) {
 // Formato ufficiale: riga di intestazione con COGNOME | NOME | anno |
 // Pianificate | 52 | 1..52, poi una riga per persona con la X sulle settimane.
 // Vale sia per il file Excel sia per il PDF stampato dallo stesso foglio.
+// Le colonne si trovano dall INTESTAZIONE (22/12/2026): il file 2027 non ha piu la colonna "52"
+// prima della settimana 1 e con la posizione fissa ogni settimana risultava spostata di una.
+// Ritorna { riga, cognome, nome, prima, maxW } (prima = colonna della settimana 1) o null.
+function _vacIntestazione(rows) {
+  for (let i = 0; i < (rows || []).length; i++) {
+    const r = (rows[i] || []).map((x) => String(x == null ? '' : x).trim());
+    const cognome = r.findIndex((x) => /^cognome/i.test(x));
+    if (cognome < 0) continue;
+    for (let c = cognome + 1; c + 51 < r.length; c++) {
+      let w = 1;
+      while (w <= 53 && r[c + w - 1] === String(w)) w++;
+      if (w > 52) {
+        const n = r.findIndex((x, k) => k !== cognome && k < c && /^nome/i.test(x));
+        return { riga: i, cognome: cognome, nome: n < 0 ? cognome + 1 : n, prima: c, maxW: w - 1 };
+      }
+    }
+  }
+  return null;
+}
+// ANNO SCRITTO NEL FILE ("PIANIFICAZIONE VACANZE ANNO 2027"), 0 se non c e
+function _vacAnnoDaTesti(testi) {
+  for (const t of testi || []) {
+    const m = /\banno\s+(20\d{2})\b/i.exec(String(t || ''));
+    if (m) return parseInt(m[1]);
+  }
+  return 0;
+}
 function _vacRigheDaExcel(wb) {
   // il foglio giusto e' quello che contiene l'intestazione COGNOME/NOME
   let rows = null;
@@ -4306,7 +4333,7 @@ function _vacRigheDaExcel(wb) {
   const leggiFoglio = (w) => XLSX.utils.sheet_to_json(w, { header: 1, defval: '', blankrows: true });
   for (const sn of wb.SheetNames) {
     const r = leggiFoglio(wb.Sheets[sn]);
-    if (r.some((x) => /cognome/i.test(String(x[0] || '')) && /nome/i.test(String(x[1] || '')))) {
+    if (_vacIntestazione(r)) {
       rows = r;
       ws = wb.Sheets[sn];
       break;
@@ -4341,22 +4368,69 @@ function _vacRigheDaExcel(wb) {
   // SETTIMANA 53 (2026): il file la ha solo se l intestazione ha la colonna "53" dopo la 52.
   // Le settimane oltre quelle del file non si toccano all import (prima una 53 inserita
   // a mano veniva tolta perche il file non la leggeva)
-  const maxW = rows.some((r) => String(r[4 + 52]).trim() === '52' && String(r[4 + 53]).trim() === '53') ? 53 : 52;
+  const T = _vacIntestazione(rows);
+  if (!T) throw new Error('non trovo la riga con Cognome, Nome e le settimane da 1 a 52');
+  const maxW = T.maxW;
+  const annoFile = _vacAnnoDaTesti(rows.slice(0, T.riga + 1).flat());
   rows.forEach((r, i) => {
-    const cognome = String(r[0] || '').trim();
-    const nome = String(r[1] || '').trim();
-    if (!cognome || /cognome/i.test(cognome)) return;
+    if (i <= T.riga) return;
+    const cognome = String(r[T.cognome] || '').trim();
+    const nome = String(r[T.nome] || '').trim();
+    if (!cognome || /^totale\b/i.test(cognome)) return;
     const sett = [];
     for (let w = 1; w <= maxW; w++) {
-      const c = _vacLeggiCella(r[4 + w]);
-      const nota = commento(i, 4 + w);
+      const c = _vacLeggiCella(r[T.prima + w - 1]);
+      const nota = commento(i, T.prima + w - 1);
       if (c && c.ignoto) ignoti.push('"' + c.ignoto + '" per ' + (cognome + ' ' + nome).trim() + ', settimana ' + w);
       else if (c) sett.push({ w: w, codice: c, nota: nota });
       else if (nota) noteSenzaX.push((cognome + ' ' + nome).trim() + ', settimana ' + w + ': ' + nota);
     }
     out.push({ cognome: cognome, nome: nome, settimane: sett });
   });
-  return { righe: out, ignoti: ignoti, noteSenzaX: noteSenzaX, maxW: maxW };
+  return { righe: out, ignoti: ignoti, noteSenzaX: noteSenzaX, maxW: maxW, anno: annoFile };
+}
+// COLONNE DELLE SETTIMANE NEL PDF: { settimana: x } o null. Alcuni PDF attaccano i numeri vicini
+// in un testo solo ("10 11 12 13", file 2027): vale la posizione del primo e gli altri si
+// ricavano dai vicini, perche le colonne hanno tutte la stessa larghezza.
+function _vacColonnePdf(items) {
+  const viste = [];
+  const x = {};
+  (items || []).forEach((i) => {
+    if (!/^\d{1,2}(\s+\d{1,2})*$/.test(i.s)) return;
+    i.s.split(/\s+/).forEach((t, k) => {
+      viste.push(parseInt(t));
+      if (!k && x[viste.length - 1] == null) x[viste.length - 1] = i.x;
+    });
+  });
+  // la sequenza 1, 2, 3... 52 (davanti puo esserci altro, es. la colonna "52" del riporto)
+  const da = viste.findIndex((v, k) => v === 1 && [...Array(52)].every((_, w) => viste[k + w] === w + 1));
+  if (da < 0) return null;
+  const n = viste[da + 52] === 53 ? 53 : 52;
+  const note = [];
+  for (let w = 1; w <= n; w++) if (x[da + w - 1] != null) note.push([w, x[da + w - 1]]);
+  if (note.length < 2) return null;
+  const col = {};
+  for (let w = 1; w <= n; w++) {
+    let k = note.findIndex((p) => p[0] >= w);
+    if (k < 0) k = note.length - 1;
+    if (!k && note[0][0] !== w) k = 1;
+    if (note[k][0] === w) col[w] = note[k][1];
+    else {
+      const [w0, x0] = note[k - 1];
+      const [w1, x1] = note[k];
+      col[w] = x0 + ((x1 - x0) * (w - w0)) / (w1 - w0);
+    }
+  }
+  return col;
+}
+// due celle vicine in un testo solo ("X X", "PC X"): si dividono secondo la posizione
+function _vacSpezzaPdf(i) {
+  if (!/^\S{1,4}(\s+\S{1,4})+$/.test(i.s) || !i.l) return [i];
+  const out = [];
+  const re = /\S+/g;
+  let m;
+  while ((m = re.exec(i.s))) out.push({ s: m[0], x: i.x + (i.l * m.index) / i.s.length, y: i.y });
+  return out;
 }
 async function _vacRigheDaPdf(file) {
   // pdf.js: si prendono le posizioni orizzontali dei numeri di settimana
@@ -4369,12 +4443,19 @@ async function _vacRigheDaPdf(file) {
   const out = [];
   let maxWPdf = 52; // 53 se l intestazione ha la settimana 53
   const ignoti = [];
+  let annoFile = 0;
   for (let np = 1; np <= pdf.numPages; np++) {
     const page = await pdf.getPage(np);
     const txt = await page.getTextContent();
     const items = txt.items
-      .map((i) => ({ s: String(i.str || '').trim(), x: i.transform[4], y: Math.round(i.transform[5]) }))
+      .map((i) => ({
+        s: String(i.str || '').trim(),
+        x: i.transform[4],
+        y: Math.round(i.transform[5]),
+        l: i.width || 0,
+      }))
       .filter((i) => i.s);
+    if (!annoFile) annoFile = _vacAnnoDaTesti(items.map((i) => i.s));
     // righe: raggruppo per y (tolleranza 3 punti)
     const righe = [];
     items.forEach((i) => {
@@ -4388,21 +4469,17 @@ async function _vacRigheDaPdf(file) {
     righe.forEach((r) => r.items.sort((a, b) => a.x - b.x));
     righe.sort((a, b) => b.y - a.y);
     // intestazione: la riga che contiene i numeri 1..52 in sequenza
-    let head = null;
+    let colonne = null;
+    let headY = null;
     for (const r of righe) {
-      const nums = r.items.filter((i) => /^\d{1,2}$/.test(i.s)).map((i) => ({ n: parseInt(i.s), x: i.x }));
-      if (nums.length >= 40 && nums.some((v) => v.n === 1) && nums.some((v) => v.n === 52)) {
-        head = nums;
+      colonne = _vacColonnePdf(r.items);
+      if (colonne) {
+        headY = r.y;
         break;
       }
     }
-    if (!head) continue;
-    const colonne = {};
-    head.forEach((v) => {
-      if (v.n >= 1 && v.n <= 53 && colonne[v.n] == null) colonne[v.n] = v.x;
-    });
+    if (!colonne) continue;
     if (colonne[53] != null) maxWPdf = 53;
-    const headY = righe.find((r) => r.items.some((i) => head.some((h) => h.x === i.x)))?.y;
     const primaColonna = Math.min(...Object.values(colonne));
     const colonnaDi = (x) => {
       let best = null;
@@ -4417,12 +4494,14 @@ async function _vacRigheDaPdf(file) {
       return bd < 12 ? best : null;
     };
     righe.forEach((r) => {
-      if (headY != null && r.y >= headY) return; // sopra l'intestazione: titoli
+      if (r.y >= headY) return; // sopra l'intestazione: titoli
       // celle delle settimane (sotto le colonne 1-52) e testo del nome (a sinistra)
-      const celle = r.items.filter((i) => i.x >= primaColonna - 12 && colonnaDi(i.x));
-      const testo = r.items.filter((i) => !celle.includes(i) && /[A-Za-zÀ-ÿ.]{2,}/.test(i.s));
+      const pezzi = r.items.flatMap((i) => (i.x >= primaColonna - 12 ? _vacSpezzaPdf(i) : [i]));
+      const celle = pezzi.filter((i) => i.x >= primaColonna - 12 && colonnaDi(i.x));
+      const testo = r.items.filter((i) => i.x < primaColonna - 12 && /[A-Za-zÀ-ÿ.]{2,}/.test(i.s));
       if (!testo.length) return;
       const cognome = testo[0].s;
+      if (/^totale\b/i.test(cognome)) return; // riga dei conti, non una persona
       const nome = testo[1] ? testo[1].s : '';
       const sett = [];
       celle.forEach((i) => {
@@ -4436,7 +4515,7 @@ async function _vacRigheDaPdf(file) {
       out.push({ cognome: cognome, nome: nome, settimane: sett.sort((a, b) => a.w - b.w) });
     });
   }
-  return { righe: out, ignoti: ignoti, maxW: maxWPdf };
+  return { righe: out, ignoti: ignoti, maxW: maxWPdf, anno: annoFile };
 }
 async function importaVacanzePiano(input) {
   if (!_pianoAzioneAutoConsentita('vacanze')) return; // azione automatica: permesso apposito
@@ -4446,7 +4525,7 @@ async function importaVacanzePiano(input) {
   const file = input.files[0];
   input.value = '';
   if (!file) return;
-  const anno = window._pianoVacAnno || parseInt(_pianoMeseSel.split('-')[0]);
+  let anno = window._pianoVacAnno || parseInt(_pianoMeseSel.split('-')[0]);
   try {
     const isPdf = /\.pdf$/i.test(file.name);
     let letto;
@@ -4460,6 +4539,26 @@ async function importaVacanzePiano(input) {
     if (!righe.some((r) => r.settimane.length)) {
       toast('Nessuna settimana trovata nel file');
       return;
+    }
+    // IL FILE E DI UN ALTRO ANNO: con l anno aperto si toglievano le vacanze dell anno sbagliato
+    if (letto.anno && letto.anno !== anno) {
+      if (
+        !(await chiediConferma(
+          'Il file è delle vacanze ' +
+            letto.anno +
+            ', ma è aperto l’anno ' +
+            anno +
+            '.\n\nLe importo nel ' +
+            letto.anno +
+            '? Le vacanze ' +
+            anno +
+            ' non si toccano.',
+          { titolo: 'Importa vacanze', ok: 'Importa nel ' + letto.anno, annulla: 'Non importare' },
+        ))
+      )
+        return;
+      anno = letto.anno;
+      window._pianoVacAnno = anno;
     }
     // abbinamento con l'anagrafica
     const trovati = [];
