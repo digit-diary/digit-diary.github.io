@@ -4814,19 +4814,27 @@ function _pianoPreparaDomanda() {
   }
   return (
     'Preparo ' +
-    (MESI_FULL[parseInt(ym.split('-')[1]) - 1] || ym) +
+    (MESI_FULL[parseInt(ym.split('-')[1]) - 1] || ym).toLowerCase() +
     ' ' +
     ym.split('-')[0] +
     ' · ' +
     repartoLabel(_pianoReparto()) +
     '.\n\nCosa cambia:\n• le vacanze definitive si riapplicano (V, C e WD attorno)' +
-    (riemp ? '\n• ' + riemp + ' C di riempimento della bozza di prima si tolgono e si ricalcolano' : '') +
+    (riemp
+      ? '\n• ' +
+        riemp +
+        ' C di riempimento della bozza di prima: ' +
+        (riemp === 1 ? 'si toglie e si ricalcola' : 'si tolgono e si ricalcolano')
+      : '') +
     '\n• i posti del fabbisogno ancora liberi ricevono un turno' +
     '\n\nCosa resta com’è:' +
     (altre
-      ? '\n• ' + altre + ' celle già scritte (turni, assenze, celle protette)'
+      ? '\n• ' +
+        altre +
+        (altre === 1 ? ' cella già scritta' : ' celle già scritte') +
+        ' (turni, assenze, celle protette)'
       : '\n• niente: non c’è ancora nessun turno scritto') +
-    (chiusi.length ? '\n• ' + chiusi.length + ' giorni chiusi' : '') +
+    (chiusi.length ? '\n• ' + chiusi.length + (chiusi.length === 1 ? ' giorno chiuso' : ' giorni chiusi') : '') +
     '\n\nAlla fine vedi il risultato e confermi prima che i turni siano scritti; con Ferma il mese torna com’era. Non chiudere il programma mentre lavora.'
   );
 }
