@@ -25,5 +25,14 @@ eq(riposo('2027-10-30', '21:00-05:00', '2027-10-31', '15:00-23:00'), 10, 'ottobr
 eq(riposo('2027-03-27', '14:00-23:00', '2027-03-28', '10:00-18:00'), 10, 'marzo, il riposo comprende il cambio');
 eq(riposo('2027-10-30', '14:00-23:00', '2027-10-31', '10:00-18:00'), 12, 'ottobre, il riposo comprende il cambio');
 eq(riposo('2027-01-05', '21:00-05:00', '2027-01-06', '16:15-23:00'), 11.25, 'notte normale');
+const fascia = new Function(
+  '_pianoIntervalloLavoro',
+  '_pianoIstante',
+  pezzo('_pianoInFascia') + 'return _pianoInFascia;',
+)(iv, new Function(pezzo('_pianoIstante') + 'return _pianoIstante;')());
+const f = { ini: 22, fin: 26 };
+['2027-03-21', '2027-03-28', '2027-10-31'].forEach((d) =>
+  eq(fascia({ codice: '18:00-24:00', data: d }, f) ? 1 : 0, 1, 'fascia 22-02 il ' + d),
+);
 console.log(ok + ' passati, ' + ko + ' falliti');
 process.exit(ko ? 1 : 0);

@@ -267,8 +267,8 @@ function _pianoFasceDaTesto(v) {
 function _pianoInFascia(r, f) {
   const x = _pianoIntervalloLavoro(r);
   if (!x || !f) return false;
-  const base = new Date(x.data + 'T00:00:00').getTime() / 3600000;
-  const ov = Math.min(x.fin - base, f.fin) - Math.max(x.ini - base, f.ini);
+  // la fascia con la stessa ora vera del turno (domenica del cambio dell ora)
+  const ov = Math.min(x.fin, _pianoIstante(x.data, f.fin)) - Math.max(x.ini, _pianoIstante(x.data, f.ini));
   return ov >= Math.min(2, (f.fin - f.ini) / 2) - 1e-9;
 }
 // competenza della persona; con piu chiavi unite da + basta UNA (Tavoli, Fase 2 del 19/11/2026:

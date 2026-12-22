@@ -1,4 +1,4 @@
--- 19/11/2026 · TAVOLI, FASE 2 (regole di Ivano, decisioni del titolare): quattro dati nuovi, tutti
+-- 19/11/2026 · TAVOLI, FASE 2 (regole del responsabile, decisioni del titolare): quattro dati nuovi, tutti
 -- generici per ogni settore.
 --  1. FABBISOGNO A DUE LIVELLI: piano_fabbisogni.quantita_extra = posti «se possibile» sopra i
 --     posti obbligatori (quantita). Esempio Tavoli lunedi: 22 obbligatori + 2 se possibile (24).

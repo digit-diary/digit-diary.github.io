@@ -55,7 +55,7 @@ function _chiusuraVoce(adesso, salvato, nota, voce) {
 
 // I NUMERI AL 31 DICEMBRE del settore aperto. Le memorie del Piano (riporti, saldo) tornano com erano
 async function _chiusuraDati(anno) {
-  const memoria = [_pianoSaldoIniz, _pianoCgfRiporto, window._pianoSaldoAnnoDati];
+  const memoria = [_pianoSaldoIniz, _pianoCgfRiporto, window._pianoSaldoAnnoDati, _pianoVacRiporto];
   const rep = _pianoReparto();
   try {
     await _pianoCaricaFestivita(anno);
@@ -108,6 +108,7 @@ async function _chiusuraDati(anno) {
     _pianoSaldoIniz = memoria[0];
     _pianoCgfRiporto = memoria[1];
     window._pianoSaldoAnnoDati = memoria[2];
+    _pianoVacRiporto = memoria[3];
   }
 }
 // anno da chiudere guardando un mese: fino a giugno quello prima, poi quello in corso

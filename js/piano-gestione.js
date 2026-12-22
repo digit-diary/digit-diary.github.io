@@ -3681,6 +3681,7 @@ function _pianoFestiviCgfSet() {
 }
 // Riporto CGF dall'anno precedente (tabella piano_cgf_riporto), per settore
 let _pianoCgfRiporto = {}; // 'nome|anno' -> record
+let _pianoVacRiporto = {}; // 'nome|anno' -> giorni di vacanza riportati, in qualunque settore
 // la riga vale come riporto CGF solo se il numero c e (puo avere solo le vacanze: Chiusura dell anno)
 function _pianoRigaRiportoCgf(nome, anno) {
   const r = _pianoCgfRiporto[nome + '|' + anno];
@@ -3688,22 +3689,26 @@ function _pianoRigaRiportoCgf(nome, anno) {
 }
 // giorni di vacanza rimasti dall anno prima
 function _pianoRiportoVacanze(nome, anno) {
-  const r = _pianoCgfRiporto[nome + '|' + anno];
-  return r ? parseFloat(r.vacanze) || 0 : 0;
+  // le vacanze sono della persona, non del settore: chi cambia settore (o ne ha due) le porta con
+  // se. Una riga sola, mai la somma: con due settori chiusi sono gli stessi giorni
+  return _pianoVacRiporto[nome + '|' + anno] || 0;
 }
 async function _pianoCaricaCgfRiporto(anno) {
   const r =
-    (await secGet(
-      'piano_cgf_riporto?anno=in.(' +
-        (Number(anno) - 1) +
-        ',' +
-        Number(anno) +
-        ')&reparto_dip=eq.' +
-        _pianoReparto() +
-        '&limit=1000',
-    )) || [];
+    (await secGet('piano_cgf_riporto?anno=in.(' + (Number(anno) - 1) + ',' + Number(anno) + ')&limit=5000')) || [];
   _pianoCgfRiporto = {};
-  r.forEach((x) => (_pianoCgfRiporto[x.collaboratore + '|' + x.anno] = x));
+  _pianoVacRiporto = {};
+  const quando = {};
+  r.forEach((x) => {
+    const k = x.collaboratore + '|' + x.anno;
+    if (_repartoDi(x) === _pianoReparto()) _pianoCgfRiporto[k] = x;
+    if (x.vacanze == null) return;
+    // la piu recente fra i settori
+    const t = new Date(x.modificato_il || 0).getTime() || 0;
+    if (k in quando && t < quando[k]) return;
+    quando[k] = t;
+    _pianoVacRiporto[k] = parseFloat(x.vacanze) || 0;
+  });
 }
 // Righe del piano del settore su anno precedente + anno corrente: la base
 // di ogni conteggio CGF (un festivo di fine dicembre si compensa a gennaio).

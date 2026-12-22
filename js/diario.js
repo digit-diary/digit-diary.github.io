@@ -2090,7 +2090,8 @@ function _cassaTestoPulito(text) {
     .replace(/[\u2018\u2019\u00b4`]/g, "'")
     .replace(/\u00a0/g, ' ')
     .split('\n')
-    .map((r) => {
+    .filter((r) => r.trim())
+    .map((r, i, tutte) => {
       let x = r;
       for (let k = 0; k < 2; k++) x = x.replace(/(\d)'(\d{3})(?!\d)/g, '$1$2');
       x = x
@@ -2099,7 +2100,9 @@ function _cassaTestoPulito(text) {
         .replace(/([+-]\s*\d{1,2}) (\d{3})(?!\d)/g, '$1$2');
       // numero della cassa: solo se resta un altro numero (l importo) o non resta altro
       const senza = x.replace(/\(?(?<![A-Za-zÀ-ü])(?:cd|cassa|desk)\s*(?:n\.?\s*)?0?\d{1,2}(?![\d.,]*\d)\)?/gi, ' ');
-      if (senza !== x && (/\d/.test(senza) || !senza.replace(/[\s,;:.()-]/g, ''))) x = senza;
+      // «Rossi cassa 3» e sotto «-20»: l importo e nella riga dopo
+      const dopo = /^\s*[+-]?\s*\d[\d'.,\s]*(?:\.-|chf|fr\.?|franchi)?\s*$/i.test(tutte[i + 1] || '');
+      if (senza !== x && (dopo || /\d/.test(senza) || !senza.replace(/[\s,;:.()-]/g, ''))) x = senza;
       return x.replace(/\s+/g, ' ').trim();
     });
   const out = [];
@@ -2190,7 +2193,8 @@ function _avvisoUnaVolta(chiave, testo) {
 }
 // SOTTO LA CASELLA «Differenze Cassa»: chi e stato registrato nel Diario e chi no, sempre visibile
 // (gli avvisi a scomparsa si perdevano: mancava una persona e nessuno se ne accorgeva)
-function _cassaEsitoMostra(turno, registrati, fuori) {
+function _cassaEsitoMostra(ds, turno, registrati, fuori) {
+  if (typeof rapportoGiornoAperto === 'undefined' || rapportoGiornoAperto !== ds) return; // un altro giorno a video
   const casella = document.getElementById(String(turno).toLowerCase() + '-differenze_cassa');
   if (!casella || !casella.parentNode) return;
   let el = casella.parentNode.querySelector('.cassa-esito');
@@ -2242,7 +2246,7 @@ async function parseDifferenzeCassa(text, ds, turno, senzaDomande) {
   const risolte = []; // voci con persona e importo certi
   const fuori = []; // voci non registrate, con il motivo (scritte sotto la casella)
   let incerte = false;
-  if (!voci.length && !_gia.length) return _cassaEsitoMostra(turno, [], []);
+  if (!voci.length && !_gia.length) return _cassaEsitoMostra(ds, turno, [], []);
   for (const v of voci) {
     if (v.nonCapita) {
       incerte = true;
@@ -2419,6 +2423,7 @@ async function parseDifferenzeCassa(text, ds, turno, senzaDomande) {
       }
     }
   _cassaEsitoMostra(
+    ds,
     turno,
     risolte
       .filter((v) => !v.errore)

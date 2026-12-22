@@ -90,6 +90,33 @@ BEGIN
   END IF;
 END $$;
 
+--   3) unione di due collaboratori: due vacanze della stessa settimana sono «doppie» (se ne tiene
+--      una) solo se hanno giorni in comune. Prima bastava la settimana: con lun-mar in tutte e due
+--      le schede si perdeva anche ven-dom della scheda tolta.
+CREATE OR REPLACE FUNCTION public._collab_unisci_tabelle()
+ RETURNS TABLE(tab text, gruppo text, chiavi text[], extra text)
+ LANGUAGE sql
+ IMMUTABLE
+AS $function$
+  VALUES ('piano', 'piano', ARRAY['data'], ''),
+         ('piano_timbrature', 'piano', ARRAY['data'], ''),
+         ('piano_vacanze', 'piano', ARRAY['settimana', 'anno'],
+          ' AND COALESCE(k.dal, DATE ''0001-01-01'') <= COALESCE(x.al, DATE ''9999-12-31'')'
+          || ' AND COALESCE(x.dal, DATE ''0001-01-01'') <= COALESCE(k.al, DATE ''9999-12-31'')'),
+         ('piano_ore_mese', 'piano', ARRAY['anno_mese'], ''),
+         ('piano_recupero_ore', 'piano', ARRAY['data'], ''),
+         ('piano_saldo_iniziale', 'piano', ARRAY['reparto_dip', 'anno'], ''),
+         ('piano_cgf_riporto', 'piano', ARRAY['reparto_dip', 'anno'], ''),
+         ('collab_congedi_np', 'piano', NULL::text[], ''),
+         ('moduli', 'moduli', NULL::text[], ''),
+         ('punti_eventi', 'punti', NULL::text[], ''),
+         ('hr_eventi', 'hr', NULL::text[], ''),
+         ('hr_allegati', 'hr', NULL::text[], ''),
+         ('valutazioni', 'hr', ARRAY['anno', 'tipo', 'reparto_dip'], ' AND k.eliminato IS NOT TRUE AND x.eliminato IS NOT TRUE'),
+         ('piano_storico', 'storico', NULL::text[], ''),
+         ('collab_scelte_storico', 'storico', NULL::text[], '')
+$function$;
+
 INSERT INTO public.migrazioni_applicate (nome) VALUES ('20260937_b_vacanze_periodi')
 ON CONFLICT (nome) DO NOTHING;
 

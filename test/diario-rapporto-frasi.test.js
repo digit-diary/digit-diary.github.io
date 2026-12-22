@@ -118,6 +118,7 @@ eq(cv('cassa 3 Qualitano 20'), ['Qualitano 20.00'], 'il numero della cassa non e
 eq(cv('Qualitano -100 CD 07'), ['Qualitano -100.00'], 'numero di cassa dopo');
 eq(cv('Qualitano -45.06 (CD03)'), ['Qualitano -45.06'], 'numero di cassa fra parentesi');
 eq(cv('Qualitano\n-100'), ['Qualitano -100.00'], 'cognome e importo su due righe');
+eq(cv('Qualitano cassa 3\n-20'), ['Qualitano -20.00'], 'numero di cassa sopra, importo sotto');
 eq(cv("Qualitano -1'250"), ['Qualitano -1250.00'], 'migliaia con apostrofo');
 eq(cv('Qualitano -1.250,50'), ['Qualitano -1250.50'], 'migliaia col punto');
 eq(cv('Qualitano \u2212100'), ['Qualitano -100.00'], 'meno tipografico');

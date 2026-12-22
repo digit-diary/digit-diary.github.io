@@ -61,7 +61,7 @@ function flushRapportoSave() {
 // TESTO NON ANCORA NEL DATABASE (controllo 22/12/2026): se un salvataggio non riesce (rete caduta)
 // il testo resta qui, si riprova da solo e torna nelle caselle riaprendo il giorno. Prima
 // compariva «Non salvato: riprova» e cambiando pagina il testo era perso.
-const _rappBozze = {}; // 'data|settore|turno' -> { campo: valore }
+const _rappBozze = {}; // 'data|settore|turno' -> { mio: { campo: valore }, base: valori da cui si era partiti }
 function _rappLeggiModulo(cls) {
   const mio = {};
   getCampiRapporto().forEach((c) => {
@@ -304,6 +304,7 @@ async function apriGiorno(ds) {
   window._rappTimers = {};
   window._rappPending = {};
   window._rappDs = ds;
+  window._rappModulo = (window._rappModulo || 0) + 1; // caselle nuove (vedi salvaRapportoTurno)
   // finito = false mentre si scrive: si salva SOLO il testo. Assenze e differenze di cassa si
   // registrano uscendo dalla casella (o dopo 6 secondi fermi): una pausa a meta riga creava
   // registrazioni incomplete («Rossi -1» di «Rossi -100»)
@@ -324,9 +325,18 @@ async function apriGiorno(ds) {
           if (!st) return;
           // "Salvato" solo se il database ha confermato (prima compariva sempre)
           if (esito === true) {
+            if (window._rappRiprove) window._rappRiprove[cls] = 0;
             // resta scritto, con l ora: si vede quando e stato l ultimo salvataggio
             st.textContent =
               'Salvato alle ' + new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+          } else if (esito === 'testo') {
+            st.textContent = 'Testo salvato. Assenze o differenze di cassa NON registrate';
+            const n = (window._rappRiprove = window._rappRiprove || {});
+            n[cls] = (n[cls] || 0) + 1;
+            if (n[cls] <= 3)
+              setTimeout(() => {
+                if (document.getElementById('status-' + cls) === st) autoSave(turno, cls, true);
+              }, 20000);
           } else if (Object.keys(_rappBozze).length) {
             st.textContent = 'Non ancora salvato: riprovo da solo fra poco (il testo non si perde)';
             setTimeout(() => {
@@ -344,8 +354,12 @@ async function apriGiorno(ds) {
     ['PRESTO', 'presto'],
     ['NOTTE', 'notte'],
   ].forEach(([turno, cls]) => {
-    const bozza = _rappBozze[_rappBaseChiave(ds, turno)];
-    if (!bozza) return;
+    const salvata = _rappBozze[_rappBaseChiave(ds, turno)];
+    if (!salvata) return;
+    const bozza = salvata.mio;
+    // con la base di allora: cio che un collega ha scritto intanto resta (prima i campi vuoti
+    // della bozza lo cancellavano)
+    if (salvata.base) _rappBase[_rappBaseChiave(ds, turno)] = salvata.base;
     Object.keys(bozza).forEach((k) => {
       const el = document.getElementById(cls + '-' + k);
       if (el) el.value = bozza[k];
@@ -1419,22 +1433,34 @@ const _rappDaRisalvare = {};
 // a video poteva gia esserci un altro giorno
 // soloTesto: senza registrare assenze e differenze di cassa (chi sta ancora scrivendo)
 function salvaRapportoTurno(ds, turno, cls, soloTesto) {
-  const mio = _rappLeggiModulo(cls);
+  let mio = _rappLeggiModulo(cls);
+  const modulo = window._rappModulo;
   const k = 'rapporto-salva|' + ds + '|' + turno;
   if (_salvataggiInCorso.has(k)) {
     const prec = _rappDaRisalvare[k];
-    _rappDaRisalvare[k] = { cls: cls, mio: mio, soloTesto: !!soloTesto && (!prec || prec.soloTesto) };
+    _rappDaRisalvare[k] = {
+      cls: cls,
+      mio: mio,
+      modulo: modulo,
+      soloTesto: !!soloTesto && (!prec || prec.soloTesto),
+    };
     return new Promise((ok) => {
       const aspetta = () => (_salvataggiInCorso.has(k) || _rappDaRisalvare[k] ? setTimeout(aspetta, 300) : ok(true));
       setTimeout(aspetta, 300);
     });
   }
   return unaVoltaSola(k, async () => {
-    let esito = await _salvaRapportoTurnoEsegui(ds, turno, cls, mio, soloTesto);
+    let esito = await _salvaRapportoTurnoEsegui(ds, turno, cls, mio, soloTesto, modulo);
     while (_rappDaRisalvare[k]) {
       const c = _rappDaRisalvare[k];
       delete _rappDaRisalvare[k];
-      esito = await _salvaRapportoTurnoEsegui(ds, turno, c.cls, c.mio, c.soloTesto);
+      // modulo ancora aperto: si rileggono le caselle (il salvataggio di prima puo averle
+      // aggiornate con i testi del collega); altrimenti valgono i valori letti allora, e la base
+      // e quello che avevo salvato io poco fa
+      const aperto = c.modulo === window._rappModulo && rapportoGiornoAperto === ds;
+      const mio2 = aperto ? _rappLeggiModulo(c.cls) : c.mio;
+      esito = await _salvaRapportoTurnoEsegui(ds, turno, c.cls, mio2, c.soloTesto, c.modulo, aperto ? null : mio);
+      mio = mio2;
     }
     return esito;
   });
@@ -1508,10 +1534,12 @@ function _rappUnisciTre(campi, base, mio, suo) {
   });
   return { valori, conflitti };
 }
-async function _salvaRapportoTurnoEsegui(ds, turno, cls, mio, soloTesto) {
+// modulo: numero del modulo da cui vengono i valori (cambia riaprendo un giorno); basePropria: da
+// dove si partiva, se diverso dall ultima base
+async function _salvaRapportoTurnoEsegui(ds, turno, cls, mio, soloTesto, modulo, basePropria) {
   const campi = getCampiRapporto();
   const chiaveBase = _rappBaseChiave(ds, turno);
-  const base = _rappBase[chiaveBase] || _rappValoriRiga(_rapportoCacheGet(ds)[turno]);
+  const base = basePropria || _rappBase[chiaveBase] || _rappValoriRiga(_rapportoCacheGet(ds)[turno]);
   mio = mio || _rappLeggiModulo(cls);
   let data = null;
   let scritto = false;
@@ -1557,17 +1585,22 @@ async function _salvaRapportoTurnoEsegui(ds, turno, cls, mio, soloTesto) {
       }
     }
     data = Object.assign({}, suo || {}, esito.riga);
-    _rappBase[chiaveBase] = _rappValoriRiga(data);
+    const salvato = _rappValoriRiga(data);
     scritto = true;
     delete _rappBozze[chiaveBase];
-    // il modulo mostra i campi scritti dal collega (e i testi uniti)
-    campi.forEach((c) => {
-      const el = document.getElementById(cls + '-' + c.key);
-      if (!el || !(c.key in esito.u.valori) || rapportoGiornoAperto !== ds) return;
-      const v = esito.u.valori[c.key];
-      // solo se la casella e ancora come salvata: chi intanto ha scritto altro non lo perde
-      if (v !== mio[c.key] && _rappValore(c, el.value) === mio[c.key]) el.value = v;
-    });
+    // il modulo mostra i campi scritti dal collega (e i testi uniti). Una casella cambiata
+    // mentre si salvava non si tocca: per quel campo la base diventa quello che avevo appena
+    // salvato IO, cosi al prossimo salvataggio le righe del collega restano (revisione
+    // 22/12/2026: con la base unita sembrava che le avessi tolte io)
+    const nuovaBase = Object.assign({}, salvato);
+    if (modulo === window._rappModulo && rapportoGiornoAperto === ds)
+      campi.forEach((c) => {
+        const el = document.getElementById(cls + '-' + c.key);
+        if (!el || !(c.key in mio)) return;
+        if (_rappValore(c, el.value) !== mio[c.key]) nuovaBase[c.key] = mio[c.key];
+        else if (salvato[c.key] !== undefined && salvato[c.key] !== mio[c.key]) el.value = salvato[c.key];
+      });
+    _rappBase[chiaveBase] = nuovaBase;
     if (esito.u.conflitti.length)
       toast(
         'Un collega ha cambiato anche: ' +
@@ -1592,14 +1625,14 @@ async function _salvaRapportoTurnoEsegui(ds, turno, cls, mio, soloTesto) {
     return true;
   } catch (e) {
     console.error(e);
-    if (!scritto) _rappBozze[chiaveBase] = mio;
+    if (!scritto) _rappBozze[chiaveBase] = { mio: mio, base: base };
     toastErrore(
       scritto
         ? 'Rapporto salvato, ma assenze o differenze di cassa NON registrate: ' + ((e && e.message) || e)
         : 'Rapporto NON salvato: ' + ((e && e.message) || e) + '. Il testo resta qui e riprovo da solo.',
       8000,
     );
-    return false;
+    return scritto ? 'testo' : false;
   }
 }
 
