@@ -740,9 +740,11 @@ async function _confermaCambioEsigenzeEsegui() {
 // altro settore con la spunta accompagnato) non deve restare DA SOLO in quel
 // gruppo in un dato giorno. Simula uno o piu' cambi di cella insieme (override)
 // e ritorna gli avvisi per il giorno. Usa il piano in memoria (_pianoRighe).
-function _pianoAccompagnamentoAvviso(overrides) {
+// righeGiorni (facoltativo): le celle dei giorni toccati quando sono fuori dal mese aperto
+function _pianoAccompagnamentoAvviso(overrides, righeGiorni) {
   try {
     if (typeof _pianoRighe === 'undefined' || !overrides || !overrides.length) return [];
+    const righe = righeGiorni || _pianoRighe;
     // solo i giorni toccati dai cambi
     const giorni = [...new Set(overrides.map((o) => o.data))];
     const avvisi = [];
@@ -750,8 +752,8 @@ function _pianoAccompagnamentoAvviso(overrides) {
       const g = parseInt(dstr.split('-')[2]);
       // stato del giorno dal piano, poi applico gli override
       const perNome = {};
-      _pianoRighe.forEach((r) => {
-        if (r.data === dstr) perNome[r.collaboratore] = r.codice;
+      righe.forEach((r) => {
+        if (String(r.data).substring(0, 10) === dstr) perNome[r.collaboratore] = r.codice;
       });
       overrides.forEach((o) => {
         if (o.data === dstr) perNome[o.nome] = o.codice || '';
@@ -768,7 +770,7 @@ function _pianoAccompagnamentoAvviso(overrides) {
           // allievo nel giorno della sua formazione: mai da solo (controllo affiancamenti 11/12/2026);
           // la stessa regola di Controlla le regole (_pianoCellaAllievo: anche la nota FORMAZIONE
           // sulla cella; controllo 17/12/2026: prima bastava l affiancamento salvato)
-          const cella = _pianoRighe.find((r) => r.collaboratore === nm && r.data === dstr);
+          const cella = righe.find((r) => r.collaboratore === nm && r.data === dstr);
           if (cella && _pianoCellaAllievo(cella)) return true;
           const info = _pianoCollabInfo(nm);
           if (!info) return false;
@@ -1298,12 +1300,14 @@ async function _pianoSalvaCellaBaseEsegui(nome, dstr, codice) {
       dati.commento = commentoRegole ? commentoRegole.substring(0, 400) : null;
       dati.reparto_dip = rep0;
     }
+    // chi copriva un malato e non lavora piu quel giorno: la nota lo dice
+    if (r && !dati.commento) Object.assign(dati, _pianoNotaCopreFinita(r, codice, getOperatore()));
     op = { collaboratore: nome, data: dstr, atteso: _pianoAttesoDi(r), dati: dati };
   }
   // MALATTIA TOLTA CHE UN COLLEGA COPRIVA (decisione del titolare 15.10): «Rimetto il turno a
   // X e tolgo la copertura a Y?». Sì = malato e sostituti tornano come prima della malattia
   // nella STESSA scrittura (un passo di Annulla); No = si scrive solo questa cella.
-  const opsCop = [];
+  const opsCop = _pianoOpsCopertoFinito(r, codice);
   if (
     _pianoCodiceAssenteTurno(attuale) &&
     !_pianoCodiceAssenteTurno(codice) &&
@@ -1586,13 +1590,22 @@ async function pianoOrarioJG(nome, dstr) {
   if (fasce === null) return;
   const campi = _pianoCampiFasce(fasce);
   try {
-    await secPatch(
-      'piano',
-      'id=eq.' + r.id,
-      Object.assign({}, campi, { operatore: getOperatore(), updated_at: new Date().toISOString() }),
-    );
-    Object.assign(r, campi);
-    const testo = fasce.length ? _pianoFasceTesto(r) : '';
+    // solo se la cella e ancora quella che si vede, sigla e orario (controllo 22/12/2026):
+    // prima si scriveva per numero di riga, anche sopra il turno messo intanto da un collega
+    const es = await _pianoScriviCelle([
+      {
+        collaboratore: nome,
+        data: dstr,
+        atteso: Object.assign(_pianoAttesoDi(r), { ora_inizio: r.ora_inizio || null, ora_fine: r.ora_fine || null }),
+        dati: Object.assign({}, campi, { operatore: getOperatore(), updated_at: new Date().toISOString() }),
+      },
+    ]);
+    if (!es.ok) {
+      await _pianoAvvisaConflitti(es.conflitti, 'Orario non salvato');
+      return;
+    }
+    _pianoMemoriaDopo(es.ops, es.righe);
+    const testo = fasce.length ? _pianoFasceTesto(Object.assign({}, r, campi)) : '';
     logAzione('Piano: orario ' + r.codice, nome + ' ' + dstr + ' · ' + (testo || 'tolto'));
     toast(testo ? 'Orario salvato: ' + testo : 'Orario tolto');
     renderPiano();

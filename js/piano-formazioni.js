@@ -1560,10 +1560,17 @@ async function formazioneApplicaProposta(i) {
     _pianoMeseSel + '-' + String(_pianoUltimoGiorno(_pianoMeseSel)).padStart(2, '0'),
     _pianoReparto(),
   );
-  _pianoUndoSnap('formazione ' + r.allievo);
+  const passo = _pianoUndoSnap('formazione ' + r.allievo);
   const op = getOperatore();
   const ora = new Date().toISOString();
   const ripristino = [];
+  // TUTTE LE CELLE IN UNA SCRITTURA (tutto o niente) e solo se sono ancora quelle lette quando
+  // e nata la proposta (controllo 22/12/2026). Prima si scrivevano una alla volta e senza
+  // controllo: una V protetta messa intanto da un collega diventava un turno, senza avviso
+  const ops = [];
+  const metti = (nome, data, esist, dati) =>
+    ops.push({ collaboratore: nome, data: data, atteso: _pianoAttesoDi(esist || null), dati: dati });
+  let scritto = false;
   try {
     const giorniForm = new Set(p.candidato.giorni.map((g) => g.data));
     // celle della formazione (formatore e allievo)
@@ -1591,12 +1598,7 @@ async function formazioneApplicaProposta(i) {
           operatore: op,
           updated_at: ora,
         };
-        if (esist) await secPatch('piano', 'id=eq.' + esist.id, campi);
-        else
-          await secPost(
-            'piano',
-            Object.assign({ collaboratore: nome, data: g.data, reparto_dip: _pianoReparto() }, campi),
-          );
+        metti(nome, g.data, esist, esist ? campi : Object.assign({ reparto_dip: _pianoReparto() }, campi));
       }
     }
     // altri cambi proposti (stessa scrittura della bozza migliorata)
@@ -1609,13 +1611,10 @@ async function formazioneApplicaProposta(i) {
       const esist = (prep.righeDi[c.nome + '|' + c.data] || [])[0];
       const cod = c.dopo || (prep.conRiempimento ? 'C' : '');
       if (esist) {
-        if (!cod) await secDel('piano', 'id=eq.' + esist.id);
-        else if (cod !== esist.codice)
-          await secPatch('piano', 'id=eq.' + esist.id, { codice: cod, operatore: op, updated_at: ora });
+        if (!cod) metti(c.nome, c.data, esist, null);
+        else if (cod !== esist.codice) metti(c.nome, c.data, esist, { codice: cod, operatore: op, updated_at: ora });
       } else if (cod)
-        await secPost('piano', {
-          collaboratore: c.nome,
-          data: c.data,
+        metti(c.nome, c.data, null, {
           codice: cod,
           protetto: false,
           generato: true,
@@ -1623,6 +1622,17 @@ async function formazioneApplicaProposta(i) {
           operatore: op,
         });
     }
+    const es = await _pianoScriviCelle(ops);
+    if (!es.ok) {
+      _pianoUndoScarta(passo);
+      window._formProposte = null;
+      _pianoViolCelle = {};
+      _pianoViolLista = null;
+      await _pianoAvvisaConflitti(es.conflitti, 'Formazione NON messa nel piano: cerca di nuovo le proposte');
+      return;
+    }
+    scritto = true;
+    _pianoMemoriaDopo(es.ops, es.righe);
     const dati = {
       allievo: r.allievo,
       comp: { key: r.comp.key, label: r.comp.label },
@@ -1659,7 +1669,15 @@ async function formazioneApplicaProposta(i) {
     toast('Formazione messa nel piano');
   } catch (e) {
     console.error(e);
-    toastErrore('Scrittura interrotta: ' + (e.message || e) + '. Con Annulla del piano si torna a prima.');
+    if (!scritto) _pianoUndoScarta(passo);
+    toastErrore(
+      scritto
+        ? 'Celle scritte, ma la formazione non è stata registrata: ' +
+            (e.message || e) +
+            '. Con Annulla del piano si torna a prima.'
+        : 'Formazione NON messa nel piano, niente è cambiato: ' + (e.message || e),
+      9000,
+    );
   }
   window._formProposte = null;
   _pianoViolCelle = {};

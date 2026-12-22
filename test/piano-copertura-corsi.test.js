@@ -137,6 +137,7 @@ vm.runInContext(
     estrai('piano-briefing-ui.js', ['_corsoOrarioUnito']),
     estrai('piano-cambi.js', [
       '_pianoNotaCopre',
+      '_pianoSiglaCopre',
       '_pianoCopreMalattiaDi',
       '_pianoTurniScopertiMalattia',
       '_pianoStatoTurniMalattia',

@@ -87,7 +87,7 @@ function _renderPianoTimbratureCard() {
     '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-bottom:10px">Collegamento automatico alla timbratrice: nel pacchetto IT c\'è lo script <b>sync_timbratrice.py</b> che legge gli export della timbratrice e carica le timbrature qui da solo (in automatico ogni pochi minuti, lo configura l\'IT).</p>';
   // inserimento manuale
   h +=
-    '<div class="add-tipo-row"><div class="field"><label>Collaboratore</label><select id="timb-collab" style="padding:8px">' +
+    '<div class="add-tipo-row"><div class="field"><label>Collaboratore</label><select id="timb-collab" style="padding:8px"><option value="">Scegli…</option>' +
     collaboratoriCache
       .filter((c) => c.attivo !== false && _pianoAppartieneAlReparto(c))
       .map((c) => '<option>' + escP(c.nome) + '</option>')
@@ -107,8 +107,12 @@ async function aggiungiTimbratura() {
   const data = (document.getElementById('timb-data') || {}).value;
   const entrata = (document.getElementById('timb-entrata') || {}).value;
   const uscita = (document.getElementById('timb-uscita') || {}).value;
-  if (!nome || !data || !entrata || !uscita) {
-    toast('Compila tutti i campi');
+  if (!nome) {
+    toastErrore('Scegli il collaboratore');
+    return;
+  }
+  if (!data || !entrata || !uscita) {
+    toastErrore('Scrivi la data, l’ora di entrata e quella di uscita');
     return;
   }
   try {
@@ -1146,7 +1150,8 @@ async function _renderPianoVacanzeTab() {
       '" style="background:#ffc107;color:#212529;padding:6px 10px;font-weight:700;font-size:var(--fs-sm,.8125rem)">' +
       escP(nome) +
       ' (' +
-      lista.filter(_vacEVacanza).length +
+      // settimane, non righe: una settimana puo avere due periodi (divisa da una malattia)
+      new Set(lista.filter(_vacEVacanza).map((v) => v.settimana)).size +
       ' settimane di vacanza' +
       (lista.some((v) => !_vacEVacanza(v))
         ? ' · ' + lista.filter((v) => !_vacEVacanza(v)).length + ' altre assenze'
@@ -2434,25 +2439,91 @@ function apriScambioSettimane() {
         v.settimana +
         ' (' +
         _vacDateSettimana(v.anno, v.settimana) +
-        ')</option>',
+        ')' +
+        (_vacDalAlTesto(v) ? ' ' + escP(_vacDalAlTesto(v)) : '') +
+        '</option>',
     )
     .join('');
   const b = document.getElementById('pwd-modal-content');
   b.innerHTML =
     '<h3>Scambia settimane di vacanza · ' +
     window._pianoVacAnno +
-    '</h3><div class="field" style="text-align:left"><label>Collaboratore A (richiedente)</label><select id="ss-a" style="width:100%;padding:8px">' +
+    '</h3><div class="field" style="text-align:left"><label>Collaboratore A (richiedente)</label><select id="ss-a" style="width:100%;padding:8px"><option value="">Scegli…</option>' +
     opzioni +
-    '</select></div><div class="field" style="text-align:left;margin-top:8px"><label>Collaboratore B (accetta lo scambio)</label><select id="ss-b" style="width:100%;padding:8px">' +
+    '</select></div><div class="field" style="text-align:left;margin-top:8px"><label>Collaboratore B (accetta lo scambio)</label><select id="ss-b" style="width:100%;padding:8px"><option value="">Scegli…</option>' +
     opzioni +
     '</select></div>' +
     '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-top:8px">Le due settimane vengono scambiate; nei mesi già pianificati le V e i congedi vengono sistemati di conseguenza. Alla fine si genera il modulo PDF precompilato per le firme.</p>' +
     '<div class="pwd-modal-btns" style="margin-top:14px"><button class="btn-modal-cancel" onclick="document.getElementById(\'pwd-modal\').classList.add(\'hidden\')">Annulla</button><button class="btn-modal-ok" onclick="confermaScambioSettimane()">Scambia</button></div>';
   document.getElementById('pwd-modal').classList.remove('hidden');
 }
+// SCAMBIO CALCOLATO (funzione pura): i periodi di A nella sua settimana vanno in quella di B e
+// viceversa, con gli stessi giorni della settimana. Ritorna le scritture per _vacScrivi, i
+// giorni prima e dopo e chi ha gia altro nei giorni nuovi
+function _vacScambioCalcola(vacanze, vA, vB) {
+  const parti = (v) =>
+    vacanze.filter(
+      (x) =>
+        x.collaboratore === v.collaboratore &&
+        x.settimana === v.settimana &&
+        x.anno === v.anno &&
+        _vacCodice(x) === _vacCodice(v),
+    );
+  const sposta = (dstr, da, a) => {
+    if (!dstr) return null;
+    const i = _pianoGiorniSettimana(da.anno, da.settimana).indexOf(String(dstr).substring(0, 10));
+    return i < 0 ? null : _pianoGiorniSettimana(a.anno, a.settimana)[i];
+  };
+  const muovi = (v, verso) =>
+    parti(v).map((x) => ({
+      op: 'cambia',
+      v: x,
+      dati: {
+        anno: verso.anno,
+        settimana: verso.settimana,
+        dal: sposta(x.dal, v, verso),
+        al: sposta(x.al, v, verso),
+      },
+    }));
+  const opsA = muovi(vA, vB);
+  const opsB = muovi(vB, vA);
+  const giorni = (l) => [...new Set([].concat(...l.map((x) => _vacGiorni(x, x.anno))))].sort();
+  const occupati = [];
+  [
+    [vA, opsA],
+    [vB, opsB],
+  ].forEach(([v, ops]) => {
+    const nuovi = new Set(giorni(ops.map((o) => o.dati)));
+    const mie = new Set(ops.map((o) => o.v.id));
+    if (
+      vacanze.some(
+        (x) => x.collaboratore === v.collaboratore && !mie.has(x.id) && _vacGiorni(x, x.anno).some((d) => nuovi.has(d)),
+      )
+    )
+      occupati.push(v.collaboratore);
+  });
+  return {
+    ops: opsA.concat(opsB),
+    primaA: giorni(opsA.map((o) => o.v)),
+    dopoA: giorni(opsA.map((o) => o.dati)),
+    primaB: giorni(opsB.map((o) => o.v)),
+    dopoB: giorni(opsB.map((o) => o.dati)),
+    occupati: occupati,
+  };
+}
+// "03.11-07.11" / "03.11-04.11, 07.11-09.11"
+function _vacScambioTesto(giorni) {
+  return _vacElencoGiorni(giorni.map((d) => ({ nome: '', data: d })))
+    .replace(/^\u2022\s*/, '')
+    .trim();
+}
 async function confermaScambioSettimane() {
   const idA = parseInt((document.getElementById('ss-a') || {}).value);
   const idB = parseInt((document.getElementById('ss-b') || {}).value);
+  if (isNaN(idA) || isNaN(idB)) {
+    toastErrore('Scegli tutte e due le vacanze da scambiare');
+    return;
+  }
   document.getElementById('pwd-modal').classList.add('hidden');
   const vA = _pianoVacCache.find((x) => x.id === idA);
   const vB = _pianoVacCache.find((x) => x.id === idB);
@@ -2464,17 +2535,41 @@ async function confermaScambioSettimane() {
     toast('Le due vacanze appartengono alla stessa persona: usa Modifica');
     return;
   }
-  // duplicati: A non deve già avere la settimana di B e viceversa
-  if (
-    _pianoVacCache.some(
-      (x) => x.collaboratore === vA.collaboratore && x.settimana === vB.settimana && x.id !== vA.id,
-    ) ||
-    _pianoVacCache.some((x) => x.collaboratore === vB.collaboratore && x.settimana === vA.settimana && x.id !== vB.id)
-  ) {
-    toast("Uno dei due ha già la settimana dell'altro");
+  if (vA.settimana === vB.settimana) {
+    toast('Le due vacanze sono già nella stessa settimana');
     return;
   }
-  const op = getOperatore();
+  // DATE VERE (controllo 22/12/2026): ognuno porta nella settimana nuova i SUOI giorni (stessi
+  // giorni della settimana), anche se la settimana e divisa in piu periodi. Prima cambiava solo
+  // il numero della settimana: con le date dal / al la vacanza diventava di 0 giorni
+  const cambi = _vacScambioCalcola(_pianoVacCache, vA, vB);
+  // duplicati: nessuno dei due deve avere già altro in quei giorni
+  if (cambi.occupati.length) {
+    toast('Scambio non possibile: ' + cambi.occupati[0] + ' ha già altro in quei giorni');
+    return;
+  }
+  if (cambi.ops.some((o) => o.dati.dal || o.dati.al)) {
+    const riga = (l) => _vacScambioTesto(l);
+    if (
+      !(await chiediConferma(
+        'Una delle due vacanze non è di tutta la settimana. Ognuno tiene i suoi giorni della settimana:\n\n• ' +
+          vA.collaboratore +
+          ': da ' +
+          riga(cambi.primaA) +
+          ' a ' +
+          riga(cambi.dopoA) +
+          '\n• ' +
+          vB.collaboratore +
+          ': da ' +
+          riga(cambi.primaB) +
+          ' a ' +
+          riga(cambi.dopoB) +
+          '\n\nScambio così?',
+        { titolo: 'Scambia settimane', ok: 'Scambia' },
+      ))
+    )
+      return;
+  }
   // GIORNI CHIUSI: si controlla PRIMA di toccare qualsiasi cosa. Prima le V
   // venivano cancellate e poi il reinserimento falliva sul giorno chiuso,
   // lasciando il piano senza vacanze e il programma sul mese sbagliato.
@@ -2490,15 +2585,20 @@ async function confermaScambioSettimane() {
     return;
   }
   const meseCorrente = _pianoMeseSel;
+  let vacScambiate = false;
   try {
-    await secPatch('piano_vacanze', 'id=eq.' + vA.id, { settimana: vB.settimana });
-    await secPatch('piano_vacanze', 'id=eq.' + vB.id, { settimana: vA.settimana });
+    await _vacScrivi(cambi.ops); // tutti e due o nessuno
+    vacScambiate = true;
     logAzione(
       'Vacanze: scambio settimane',
       vA.collaboratore + ' (sett. ' + vA.settimana + ') <-> ' + vB.collaboratore + ' (sett. ' + vB.settimana + ')',
     );
-    // sistemare i mesi già pianificati: via le V della vecchia settimana e i
-    // C/WD generati dei due collaboratori, poi riapplico le vacanze
+    // sistemare i mesi già pianificati: _applicaVacanzeMese toglie le V dei giorni lasciati
+    // (solo quelli, vacLasciate) e riscrive V, C e WD. Prima si cancellavano tutte le V dei due
+    // nel mese, anche quelle scritte a mano in altre settimane
+    const vacLasciate = new Set();
+    cambi.primaA.forEach((d) => vacLasciate.add(vA.collaboratore + '|' + d));
+    cambi.primaB.forEach((d) => vacLasciate.add(vB.collaboratore + '|' + d));
     const anno = window._pianoVacAnno;
     const mesi = new Set();
     [vA.settimana, vB.settimana].forEach((sett) =>
@@ -2520,19 +2620,6 @@ async function confermaScambioSettimane() {
             '',
         )) || [];
       if (!righeMese.length) continue; // mese non ancora pianificato: le V arriveranno con Applica/Genera
-      for (const nome of [vA.collaboratore, vB.collaboratore]) {
-        for (const r of righeMese.filter(
-          (x) =>
-            x.collaboratore === nome &&
-            // solo i giorni aperti: _applicaVacanzeMese non riscrive i giorni chiusi,
-            // quindi cancellarli li lascerebbe vuoti (prima si toglieva tutto il mese)
-            _pianoGiornoScrivibile(String(x.data).substring(0, 10)) &&
-            // le C e i WD di Applica, mai le C di riempimento della bozza (D1 23/10/2026)
-            (x.codice === 'V' || _vacCellaDiApplica(x)),
-        )) {
-          await secDel('piano', 'id=eq.' + r.id);
-        }
-      }
       _pianoMeseSel = ym;
       _pianoRighe =
         (await secGet(
@@ -2546,24 +2633,38 @@ async function confermaScambioSettimane() {
             _pianoReparto() +
             '',
         )) || [];
-      await _applicaVacanzeMese(false);
+      await _applicaVacanzeMese(false, { vacLasciate: vacLasciate });
     }
     _pianoMeseSel = meseCorrente;
     // PDF precompilato identico al modulo
-    const ggA = _pianoGiorniSettimana(anno, vB.settimana); // nuova settimana di A
-    const ggB = _pianoGiorniSettimana(anno, vA.settimana);
+    const ggA = cambi.dopoA; // giorni nuovi di A
+    const ggB = cambi.dopoB;
     const fmt = (d) => d.split('-').reverse().join('/');
     await pdfCambioVacanza({
-      a: { nome: vA.collaboratore, settimana: vB.settimana, dal: fmt(ggA[0]), al: fmt(ggA[6]) },
-      b: { nome: vB.collaboratore, settimana: vA.settimana, dal: fmt(ggB[0]), al: fmt(ggB[6]) },
+      a: { nome: vA.collaboratore, settimana: vB.settimana, dal: fmt(ggA[0]), al: fmt(ggA[ggA.length - 1]) },
+      b: { nome: vB.collaboratore, settimana: vA.settimana, dal: fmt(ggB[0]), al: fmt(ggB[ggB.length - 1]) },
     });
-    toast('Settimane scambiate' + (mesi.size ? ' e piano aggiornato' : ''));
+    // chi e di un altro settore: le sue V le scrive il suo settore (Applica vacanze)
+    const diAltri = [vA.collaboratore, vB.collaboratore].filter(
+      (n) => ((_pianoCollabInfo(n) || {}).reparto_dip || 'slots') !== _pianoReparto(),
+    );
+    toast(
+      'Settimane scambiate' +
+        (mesi.size ? ' e piano aggiornato' : '') +
+        (diAltri.length ? '. Per ' + diAltri.join(' e ') + ' applica le vacanze anche nel suo settore' : ''),
+      diAltri.length ? 8000 : undefined,
+    );
     renderPiano();
   } catch (e) {
     console.error(e);
     _pianoMeseSel = meseCorrente; // mai lasciare il programma sul mese sbagliato
     toastErrore(
-      'Errore scambio settimane: ' + (e.message || '') + '. Controlla i mesi toccati e usa Annulla se serve.',
+      vacScambiate
+        ? 'Settimane scambiate, ma il piano non è aggiornato: ' +
+            (e.message || '') +
+            '. Riapri il mese e premi Applica al piano.'
+        : 'Settimane NON scambiate, niente è cambiato: ' + (e.message || '') + '.',
+      9000,
     );
     renderPiano();
   }
@@ -2610,7 +2711,7 @@ function apriNuovaVacanza() {
   b.innerHTML =
     '<h3>Nuova vacanza · ' +
     window._pianoVacAnno +
-    '</h3><div class="field" style="text-align:left"><label>Collaboratore</label><select id="nv-collab" style="width:100%;padding:8px">' +
+    '</h3><div class="field" style="text-align:left"><label>Collaboratore</label><select id="nv-collab" style="width:100%;padding:8px"><option value="">Scegli…</option>' +
     nomiRep.map((n) => '<option value="' + escP(n) + '">' + escP(n) + '</option>').join('') +
     '</select></div><div class="field" style="text-align:left;margin-top:8px"><label>Settimana (1-53)</label><input type="number" id="nv-sett" min="1" max="53" style="width:110px;padding:8px"></div><div class="field" style="text-align:left;margin-top:8px"><label>Tipo</label><select id="nv-tipo" style="width:100%;padding:8px"><option value="V">V · Vacanza (conta nei giorni di vacanza)</option>' +
     (typeof pianoCodiciCache !== 'undefined' ? pianoCodiciCache : [])
@@ -2642,8 +2743,12 @@ async function salvaNuovaVacanza() {
   const tipo = String((document.getElementById('nv-tipo') || {}).value || 'V').toUpperCase();
   const annoNv = window._pianoVacAnno || parseInt(_pianoMeseSel.split('-')[0]);
   const maxNv = _vacSettimaneAnno(annoNv);
-  if (!nome || isNaN(sett) || sett < 1 || sett > maxNv) {
-    toast('Collaboratore e settimana (1-' + maxNv + ' nel ' + annoNv + ') obbligatori');
+  if (!nome) {
+    toastErrore('Scegli il collaboratore');
+    return;
+  }
+  if (isNaN(sett) || sett < 1 || sett > maxNv) {
+    toastErrore('Scrivi la settimana (da 1 a ' + maxNv + ' nel ' + annoNv + ')');
     return;
   }
   document.getElementById('pwd-modal').classList.add('hidden');
@@ -2792,8 +2897,18 @@ async function modificaVacanza(id) {
     (await secGet(
       'piano_vacanze?collaboratore=eq.' + encodeURIComponent(v.collaboratore) + '&anno=in.(' + anni.join(',') + ')',
     )) || [];
-  const occupata = (p) =>
-    esistenti.find((x) => x.id !== id && parseInt(x.anno) === p.anno && x.settimana === p.settimana);
+  // conta solo chi ha giorni in comune: nella stessa settimana ci possono essere due periodi
+  // (vacanza divisa da una malattia), prima l altro periodo veniva sovrascritto
+  const occupata = (p) => {
+    const giorni = new Set(_vacGiorni(p, p.anno));
+    return esistenti.find(
+      (x) =>
+        x.id !== id &&
+        parseInt(x.anno) === p.anno &&
+        x.settimana === p.settimana &&
+        _vacGiorni(x, p.anno).some((d) => giorni.has(d)),
+    );
+  };
   const conflitti = pezzi.filter((p) => {
     const o = occupata(p);
     return o && _vacCodice(o) !== _vacCodice(v);
@@ -2810,29 +2925,34 @@ async function modificaVacanza(id) {
   }
   try {
     const [primo, ...altri] = pezzi;
-    await secPatch('piano_vacanze', 'id=eq.' + id, {
-      anno: primo.anno,
-      settimana: primo.settimana,
-      dal: primo.dal,
-      al: primo.al,
-      nota: nota,
+    // stessa sigla gia presente negli stessi giorni della prima settimana: resta una riga sola
+    const doppia = occupata(primo);
+    const ops = doppia ? [{ op: 'togli', v: doppia }] : [];
+    ops.push({
+      op: 'cambia',
+      v: v,
+      dati: { anno: primo.anno, settimana: primo.settimana, dal: primo.dal, al: primo.al, nota: nota },
     });
     for (const p of altri) {
       const o = occupata(p); // stessa sigla gia presente: si aggiornano solo le date
-      if (o) await secPatch('piano_vacanze', 'id=eq.' + o.id, { dal: p.dal, al: p.al, nota: nota || o.nota || null });
+      if (o) ops.push({ op: 'cambia', v: o, dati: { dal: p.dal, al: p.al, nota: nota || o.nota || null } });
       else
-        await secPost('piano_vacanze', {
-          collaboratore: v.collaboratore,
-          anno: p.anno,
-          settimana: p.settimana,
-          dal: p.dal,
-          al: p.al,
-          nota: nota,
-          codice: v.codice || null,
-          confermata: v.confermata !== false,
-          operatore: getOperatore(),
+        ops.push({
+          op: 'aggiungi',
+          dati: {
+            collaboratore: v.collaboratore,
+            anno: p.anno,
+            settimana: p.settimana,
+            dal: p.dal,
+            al: p.al,
+            nota: nota,
+            codice: v.codice || null,
+            confermata: v.confermata !== false,
+            operatore: getOperatore(),
+          },
         });
     }
+    await _vacScrivi(ops);
     const descr = pezzi
       .map((p) => 'sett. ' + p.settimana + (p.dal || p.al ? ' (' + _vacDalAlTesto(p) + ')' : ''))
       .join(', ');
@@ -2988,6 +3108,47 @@ async function _vacRestituiteNellAnno(anno) {
     if (/(?:era|^Ex) V\b/.test(String(r.commento || ''))) out[r.collaboratore] = (out[r.collaboratore] || 0) + 1;
   });
   return out;
+}
+// PIU SCRITTURE SULLE VACANZE IN UN COLPO SOLO (controllo 22/12/2026, migrazione 20260937_b):
+// o tutte o nessuna, e solo se le righe sono ancora come le vede chi scrive. Prima dividere o
+// spostare una settimana faceva una scrittura alla volta: al primo rifiuto restava mezza vacanza.
+// ops: [{ op: 'togli', v }, { op: 'cambia', v, dati }, { op: 'aggiungi', dati }], v = riga letta
+const _VAC_CAMPI_ATTESI = ['collaboratore', 'anno', 'settimana', 'dal', 'al', 'confermata', 'codice'];
+function _vacOpsServer(ops) {
+  return ops.map((o) => {
+    if (o.op === 'aggiungi') return { op: 'aggiungi', dati: o.dati };
+    const atteso = {};
+    _VAC_CAMPI_ATTESI.forEach((k) => (atteso[k] = o.v[k] == null ? null : o.v[k]));
+    const x = { op: o.op, id: o.v.id, atteso: atteso };
+    if (o.op === 'cambia') x.dati = o.dati;
+    return x;
+  });
+}
+async function _vacScrivi(ops) {
+  if (!ops.length) return { tolte: 0, cambiate: 0, aggiunte: [] };
+  let r;
+  try {
+    r = await _conSessione(
+      (t) => _rpcSicura('piano_vacanze_scrivi', { p_token: t, p_ops: _vacOpsServer(ops) }),
+      getOpToken(),
+      true,
+    );
+  } catch (e) {
+    if (e && (e.status === 404 || /PGRST202|Could not find the function/i.test(e.message || '')))
+      throw new Error('database non aggiornato (migrazione 20260937_b): niente è stato scritto, avvisa l’IT');
+    throw e;
+  }
+  // l Annulla del programma riceve le stesse righe di una scrittura normale
+  if (window.Annulla && window.Annulla.conferma) {
+    const righe = (t) => ops.filter((o) => o.op === t);
+    if (righe('togli').length)
+      window.Annulla.conferma({ tipo: 'del', table: 'piano_vacanze', righe: righe('togli').map((o) => o.v) });
+    righe('cambia').forEach((o) =>
+      window.Annulla.conferma({ tipo: 'patch', table: 'piano_vacanze', prima: [o.v], dati: o.dati }),
+    );
+    if (r && r.aggiunte && r.aggiunte.length) window.Annulla.dopoPost('piano_vacanze', r.aggiunte);
+  }
+  return r;
 }
 function _vacGiorni(v, annoDefault) {
   const dal = v.dal ? String(v.dal).substring(0, 10) : '';
@@ -3161,7 +3322,8 @@ async function _applicaVacanzeMese(interattivo, opz) {
       // giorni gia in vacanza (altre settimane del file): il periodo nuovo non li copre
       const giaVac = new Set();
       vacanze.forEach((v) => {
-        if (v.collaboratore === nome && v.confermata) _vacGiorni(v, anno).forEach((d) => giaVac.add(d));
+        // anche le provvisorie: due vacanze sugli stessi giorni non si possono salvare
+        if (v.collaboratore === nome) _vacGiorni(v, anno).forEach((d) => giaVac.add(d));
       });
       let ini = piu(fineMal, 1 + nC);
       const nuovi = [];
@@ -3196,7 +3358,11 @@ async function _applicaVacanzeMese(interattivo, opz) {
       if (!ok) continue;
       // 1) togli i giorni in malattia dalle settimane del file (una settimana puo restare
       //    a pezzi: il primo pezzo resta sulla riga, gli altri diventano righe nuove)
+      // tutto in una sola scrittura (_vacScrivi): o la vacanza e spostata per intero o resta
+      // com era. Prima il secondo pezzo della settimana era rifiutato dal database e si
+      // perdevano i giorni restanti e quelli da spostare (controllo 22/12/2026)
       const togliere = new Set(giorniVac);
+      const opsVac = [];
       for (const v of vacanze) {
         if (v.collaboratore !== nome || !v.confermata || !_vacEVacanza(v)) continue;
         const gg = _vacGiorni(v, anno);
@@ -3211,13 +3377,13 @@ async function _applicaVacanzeMese(interattivo, opz) {
         const tutta = _pianoGiorniSettimana(parseInt(v.anno) || anno, v.settimana);
         const dalAl = (pz) =>
           pz.length === 7 && pz[0] === tutta[0] ? { dal: null, al: null } : { dal: pz[0], al: pz[pz.length - 1] };
-        if (!pezzi.length) await secDel('piano_vacanze', 'id=eq.' + v.id);
+        if (!pezzi.length) opsVac.push({ op: 'togli', v: v });
         else {
-          await secPatch('piano_vacanze', 'id=eq.' + v.id, dalAl(pezzi[0]));
+          opsVac.push({ op: 'cambia', v: v, dati: dalAl(pezzi[0]) });
           for (const pz of pezzi.slice(1))
-            await secPost(
-              'piano_vacanze',
-              Object.assign(
+            opsVac.push({
+              op: 'aggiungi',
+              dati: Object.assign(
                 {
                   collaboratore: nome,
                   anno: v.anno,
@@ -3229,7 +3395,7 @@ async function _applicaVacanzeMese(interattivo, opz) {
                 },
                 dalAl(pz),
               ),
-            );
+            });
         }
       }
       // 2) il periodo nuovo, una riga per settimana (dal/al se la settimana e parziale)
@@ -3243,22 +3409,31 @@ async function _applicaVacanzeMese(interattivo, opz) {
         const gg = perSett[k];
         const tutta = _pianoGiorniSettimana(aW, sW);
         const intera = gg.length === 7 && gg[0] === tutta[0];
-        await secPost('piano_vacanze', {
-          collaboratore: nome,
-          anno: aW,
-          settimana: sW,
-          confermata: true,
-          operatore: getOperatore(),
-          dal: intera ? null : gg[0],
-          al: intera ? null : gg[gg.length - 1],
-          nota: (
-            'Spostata per malattia (era ' +
-            it(giorniVac[0]) +
-            '-' +
-            it(giorniVac[giorniVac.length - 1]) +
-            ')'
-          ).substring(0, 200),
+        opsVac.push({
+          op: 'aggiungi',
+          dati: {
+            collaboratore: nome,
+            anno: aW,
+            settimana: sW,
+            confermata: true,
+            operatore: getOperatore(),
+            dal: intera ? null : gg[0],
+            al: intera ? null : gg[gg.length - 1],
+            nota: (
+              'Spostata per malattia (era ' +
+              it(giorniVac[0]) +
+              '-' +
+              it(giorniVac[giorniVac.length - 1]) +
+              ')'
+            ).substring(0, 200),
+          },
         });
+      }
+      try {
+        await _vacScrivi(opsVac);
+      } catch (e) {
+        toastErrore('Vacanza di ' + nome + ' NON spostata (resta com’era): ' + ((e && e.message) || e), 9000);
+        continue;
       }
       // 3) le M di quei giorni non sono piu vacanza: via la nota "Ex V" (altrimenti i
       //    Crediti li conterebbero restituiti e la vacanza nuova due volte)
@@ -3272,9 +3447,16 @@ async function _applicaVacanzeMese(interattivo, opz) {
             giorniVac[giorniVac.length - 1] +
             '&codice=eq.M',
         )) || [];
-      for (const r of righeEx)
-        if (/^Ex V\b/.test(r.commento || ''))
-          await secPatch('piano', 'id=eq.' + r.id, { commento: null, updated_at: new Date().toISOString() });
+      await _pianoScriviOps(
+        righeEx
+          .filter((r) => /^Ex V\b/.test(r.commento || ''))
+          .map((r) => ({
+            collaboratore: r.collaboratore,
+            data: String(r.data).substring(0, 10),
+            atteso: _pianoAttesoDi(r),
+            dati: { commento: null, updated_at: new Date().toISOString() },
+          })),
+      );
       logAzione(
         'Vacanza spostata per malattia',
         nome +
@@ -3290,7 +3472,7 @@ async function _applicaVacanzeMese(interattivo, opz) {
       spostate++;
     }
     // scheda Vacanze cambiata: il mese si riapplica da capo con il file nuovo
-    if (spostate) return _applicaVacanzeMese(interattivo, { senzaSpostamento: true });
+    if (spostate) return _applicaVacanzeMese(interattivo, Object.assign({}, opz, { senzaSpostamento: true }));
   }
   // GIORNI CHIUSI: il piano dei giorni passati e un documento. Si lavora solo
   // dal primo giorno aperto; nei giorni chiusi non si cancella e non si scrive
@@ -3353,7 +3535,10 @@ async function _applicaVacanzeMese(interattivo, opz) {
       const w = _vacSettimanaDi(String(r.data).substring(0, 10));
       return settReg.has(r.collaboratore + '|' + w.anno + '|' + w.settimana);
     };
-    const dalFile = (r) => daVacanze(r) || diSettReg(r);
+    // giorni lasciati con «Scambia settimane»: la V va tolta anche se era scritta a mano
+    const lasciata = (r) =>
+      !!(opz && opz.vacLasciate && opz.vacLasciate.has(r.collaboratore + '|' + String(r.data).substring(0, 10)));
+    const dalFile = (r) => daVacanze(r) || diSettReg(r) || lasciata(r);
     const orfane = auto ? [] : senza.filter(dalFile);
     senza.filter((r) => auto || !dalFile(r)).forEach((r) => vSenzaFile.push({ nome: r.collaboratore, data: r.data }));
     for (let i = 0; i < orfane.length; i += 10) {
@@ -3511,14 +3696,31 @@ async function _applicaVacanzeMese(interattivo, opz) {
   // questo mese (1 e 2.11). Prima si perdevano: il mese della vacanza saltava i giorni
   // oltre la fine e questo mese non sapeva della vacanza. Chi ha la vacanza (V, o
   // un altra assenza del file) l ultimo giorno del mese prima entra nei blocchi.
+  // CHI HA PIU DI UNA C DOPO LE VACANZE (80%, 60%, 40%; controllo 22/12/2026): la vacanza puo
+  // essere finita qualche giorno prima della fine del mese (al 30.05: C il 31.05 e l 1.06). Si
+  // guardano quindi gli ultimi giorni, tanti quante le C e i WD del rientro.
+  // codaPrec[nome] = giorni fra l ultima V e la fine del mese prima (0 = finita l ultimo giorno)
   const codaPrec = {};
   if (cAttorno) {
-    const ultPrec = dataLocaleISO(new Date(anno, mese - 1, 0, 12));
-    ((await secGet('piano?data=eq.' + ultPrec + '&reparto_dip=eq.' + _pianoReparto() + '&limit=2000')) || []).forEach(
-      (r) => {
-        if (r.codice === 'V' || daVacanze(r)) codaPrec[r.collaboratore] = true;
-      },
-    );
+    const nCoda = Math.max(1, ...Object.values(cDopo), cDopoJolly) + nWdDopo;
+    const giornoPrec = (k) => dataLocaleISO(new Date(anno, mese - 1, -k, 12)); // k = 0: ultimo del mese prima
+    (
+      (await secGet(
+        'piano?data=gte.' +
+          giornoPrec(nCoda - 1) +
+          '&data=lte.' +
+          giornoPrec(0) +
+          '&reparto_dip=eq.' +
+          _pianoReparto() +
+          '&limit=5000',
+      )) || []
+    ).forEach((r) => {
+      if (r.codice !== 'V' && !daVacanze(r)) return;
+      const k = Math.round(
+        (new Date(giornoPrec(0) + 'T12:00:00') - new Date(String(r.data).substring(0, 10) + 'T12:00:00')) / 86400000,
+      );
+      if (codaPrec[r.collaboratore] === undefined || k < codaPrec[r.collaboratore]) codaPrec[r.collaboratore] = k;
+    });
   }
   const nomiBlocchi = [...new Set(Object.keys(vacGiorni).concat(Object.keys(altreGiorni), Object.keys(codaPrec)))];
   if (!nomiBlocchi.length) {
@@ -3611,6 +3813,9 @@ async function _applicaVacanzeMese(interattivo, opz) {
             generato: generato,
             operatore: op,
             updated_at: new Date().toISOString(),
+            ora_inizio: null, // l orario di un JG non resta sulla V o sulla C
+            ora_fine: null,
+            fasce: null,
           },
           commento ? { commento: commento } : {},
         ),
@@ -3664,8 +3869,13 @@ async function _applicaVacanzeMese(interattivo, opz) {
     // blocchi contigui; una vacanza che arriva dal mese prima e continua il giorno 1
     // inizia "prima" del mese (giorno 0): niente C prima, le C dopo si mettono qui
     const blocchi = [];
+    const coda = codaPrec[nome];
+    const continua = coda === 0 && giorni[0] === 1;
+    // vacanza finita nel mese prima: restano da mettere le C del rientro (anche se in questo mese
+    // c e un altra vacanza piu avanti)
+    if (coda !== undefined && !continua) blocchi.push([-coda, -coda]);
     if (giorni.length) {
-      let bIni = giorni[0] === 1 && codaPrec[nome] ? 0 : giorni[0];
+      let bIni = continua ? 0 : giorni[0];
       let bFine = giorni[0];
       for (const g of giorni.slice(1)) {
         if (g === bFine + 1) bFine = g;
@@ -3676,7 +3886,7 @@ async function _applicaVacanzeMese(interattivo, opz) {
         }
       }
       blocchi.push([bIni, bFine]);
-    } else if (codaPrec[nome]) blocchi.push([0, 0]); // vacanza finita l ultimo giorno del mese prima
+    }
     const pct = info.percentuale != null ? info.percentuale : 1.0;
     const nCPrima = info.is_jolly ? cPrimaJolly : cPrimaFissi;
     const nCDopo = info.is_jolly
@@ -4269,13 +4479,21 @@ async function importaVacanzePiano(input) {
       const info = _pianoCollabInfo(t.nome);
       const diQui = !info || _pianoAppartieneAlReparto(info);
       const perSett = {};
-      vecchie.forEach((v) => (perSett[v.settimana] = v));
+      // una settimana puo avere due periodi (divisa da una malattia): il file ne conosce una sola
+      // X, quindi le date e le note dei periodi restano quelle del programma
+      vecchie.forEach((v) => (perSett[v.settimana] = perSett[v.settimana] || []).push(v));
       const agg = [];
       const tolte = [];
       const camb = [];
       Object.keys(t.settimane).forEach((w) => {
         const c = t.settimane[w];
-        const v = perSett[w];
+        const periodi = perSett[w] || [];
+        if (periodi.length > 1) {
+          if (!periodi.some((v) => _vacCodice(v) === c))
+            periodi.forEach((v) => camb.push({ v: v, da: _vacCodice(v), a: c, extra: {} }));
+          return;
+        }
+        const v = periodi[0];
         // nota del file e date precise lette dalla nota (se la nota non ha date, le
         // date gia corrette a mano nel programma restano)
         const nota = (t.note && t.note[w]) || '';
@@ -4511,16 +4729,18 @@ function _vacDatiEsport(anno) {
     const cognome = parti.length > 1 ? parti.slice(0, -1).join(' ') : parti[0];
     const nome = parti.length > 1 ? parti[parti.length - 1] : '';
     const mie = _pianoVacCache.filter((v) => v.collaboratore === c.nome && v.anno === anno);
-    const sett = mie.map((v) => v.settimana).sort((a, b) => a - b);
+    const sett = [...new Set(mie.map((v) => v.settimana))].sort((a, b) => a - b);
     // nel file: X per le vacanze, la sigla per le altre assenze (PC, MT...)
     const segni = {};
-    mie.forEach((v) => (segni[v.settimana] = _vacEVacanza(v) ? 'X' : _vacCodice(v)));
+    mie.forEach((v) => {
+      if (segni[v.settimana] !== 'X') segni[v.settimana] = _vacEVacanza(v) ? 'X' : _vacCodice(v);
+    });
     return {
       cognome: cognome.toUpperCase(),
       nome: nome.toUpperCase(),
       settimane: sett,
       segni: segni,
-      nVacanze: mie.filter(_vacEVacanza).length,
+      nVacanze: new Set(mie.filter(_vacEVacanza).map((v) => v.settimana)).size,
     };
   });
 }

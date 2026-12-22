@@ -1297,8 +1297,8 @@ async function esportaPianoDati(tipo) {
         (await secGet('piano_vacanze?anno=eq.' + anno + '&order=collaboratore.asc,settimana.asc&limit=2000')) || [];
       const righe = [['Collaboratore', 'Settimana', 'Anno', 'Dal', 'Al', 'Confermata']];
       vac.forEach((v) => {
-        const gg = _pianoGiorniSettimana(v.anno, v.settimana);
-        righe.push([v.collaboratore, v.settimana, v.anno, gg[0], gg[6], v.confermata ? 'SI' : 'NO']);
+        const gg = _vacGiorni(v, anno); // con le date dal / al
+        righe.push([v.collaboratore, v.settimana, v.anno, gg[0], gg[gg.length - 1], v.confermata ? 'SI' : 'NO']);
       });
       _scaricaFile('vacanze_' + anno + '.csv', _csv(righe));
     } else if (tipo === 'piano') {
@@ -3267,7 +3267,7 @@ function _renderPianoCongediNpCard() {
   if (puoModCnp)
     h +=
       '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:10px">' +
-      '<div class="field" style="margin:0"><label>Collaboratore</label><select id="cnp-nome" style="padding:6px">' +
+      '<div class="field" style="margin:0"><label>Collaboratore</label><select id="cnp-nome" style="padding:6px"><option value="">Scegli…</option>' +
       nomi.map((n) => '<option value="' + escP(n) + '">' + escP(n) + '</option>').join('') +
       '</select></div>' +
       '<div class="field" style="margin:0"><label>Dal</label><input type="date" id="cnp-dal" style="padding:6px"></div>' +
@@ -3427,12 +3427,16 @@ async function registraCongedoNp(x) {
   const al = x.al;
   const motivo = x.motivo;
   const aut = x.aut;
-  if (!nome || !dal || !al) {
-    toastErrore('Servono collaboratore, data di inizio e data di fine (gg.mm.aaaa)');
+  if (!nome) {
+    toastErrore('Scegli il collaboratore');
+    return false;
+  }
+  if (!dal || !al) {
+    toastErrore('Scrivi la data di inizio e quella di fine');
     return false;
   }
   if (al < dal) {
-    toastErrore('La data di fine e prima di quella di inizio');
+    toastErrore('La data di inizio deve venire prima della fine');
     return false;
   }
   const gg = Math.round((new Date(al + 'T12:00:00') - new Date(dal + 'T12:00:00')) / 86400000) + 1;

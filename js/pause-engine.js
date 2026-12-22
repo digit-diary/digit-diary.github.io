@@ -3905,7 +3905,8 @@ async function _peChiediOrariJG(righe) {
     const oi = r.oi.replace('.', ':');
     const of = r.of.replace('.', ':');
     try {
-      await secPatch('piano', 'id=eq.' + x.id, {
+      // solo se la cella e ancora quella vista (un collega puo averla cambiata intanto)
+      await _pianoAggiornaCella(x, {
         ora_inizio: oi,
         ora_fine: of,
         operatore: getOperatore(),
@@ -4051,12 +4052,15 @@ async function briefGeneraPause() {
   if (contenuto.tipo === 'slots') contenuto.legami = _pbCalcolaLegami(contenuto);
   try {
     if (_briefState.pause && _briefState.pause.id) {
+      const adesso = new Date().toISOString();
+      _briefPauseNienteInSospeso();
       await secPatch('piano_briefing', 'id=eq.' + _briefState.pause.id, {
         contenuto: contenuto,
         operatore: getOperatore(),
-        updated_at: new Date().toISOString(),
+        updated_at: adesso,
       });
       _briefState.pause.contenuto = contenuto;
+      _briefState.pause.updated_at = adesso;
     } else {
       const nuovo = await secPost('piano_briefing', {
         data: _briefData,
@@ -4074,19 +4078,98 @@ async function briefGeneraPause() {
     toast('Errore salvataggio pause');
   }
 }
+// SALVATAGGIO DELLE PAUSE (controllo 22/12/2026), come il briefing: si salva il foglio toccato
+// (non quello aperto quando scatta il tempo: cambiando giorno la modifica si perdeva), un errore
+// si dice e si riprova da soli (prima spariva in silenzio) e, se intanto un collega ha cambiato
+// lo stesso foglio, si chiede invece di sovrascriverlo
 let _briefPauseSaveTimer = null;
+const _briefPauseSospese = new Set(); // le righe pause toccate e non ancora salvate
+let _briefPauseSaving = null; // promessa del salvataggio in corso
+let _briefPauseErrore = false;
+const BRIEF_PAUSE_RIPROVA_MS = 8000;
 function _briefSalvaPauseDebounce() {
+  if (!_briefState || !_briefState.pause) return;
+  _briefPauseSospese.add(_briefState.pause);
   clearTimeout(_briefPauseSaveTimer);
-  _briefPauseSaveTimer = setTimeout(async () => {
-    if (!_briefState || !_briefState.pause) return;
-    try {
-      await secPatch('piano_briefing', 'id=eq.' + _briefState.pause.id, {
-        contenuto: _briefState.pause.contenuto,
-        operatore: getOperatore(),
-        updated_at: new Date().toISOString(),
-      });
-    } catch (e) {}
-  }, 900);
+  _briefPauseSaveTimer = setTimeout(_briefSalvaPauseOra, 900);
+}
+// il foglio aperto e stato salvato (o tolto) per un altra strada: niente piu in sospeso
+function _briefPauseNienteInSospeso() {
+  if (_briefState && _briefState.pause) _briefPauseSospese.delete(_briefState.pause);
+}
+// qualcosa da salvare o in salvataggio? (avviso prima di chiudere la pagina)
+function _briefPauseDaFinire() {
+  return _briefPauseSospese.size > 0 || !!_briefPauseSaving;
+}
+// salva tutto quello che e in sospeso, un foglio alla volta
+async function _briefSalvaPauseOra() {
+  clearTimeout(_briefPauseSaveTimer);
+  _briefPauseSaveTimer = null;
+  while (_briefPauseSaving) await _briefPauseSaving;
+  const lista = [..._briefPauseSospese];
+  if (!lista.length) return;
+  _briefPauseSospese.clear();
+  _briefPauseSaving = (async () => {
+    for (const p of lista) await _briefSalvaPauseRiga(p);
+  })();
+  try {
+    await _briefPauseSaving;
+  } finally {
+    _briefPauseSaving = null;
+  }
+}
+async function _briefSalvaPauseRiga(p) {
+  if (!p.id) return;
+  const stato = (t) => {
+    const el = document.getElementById('brief-stato');
+    if (el) el.textContent = t;
+  };
+  try {
+    const contenuto = JSON.stringify(p.contenuto);
+    const inDb = ((await secGet('piano_briefing?id=eq.' + p.id + '&limit=1')) || [])[0];
+    if (!inDb) {
+      toastErrore('Pause non salvate: un collega ha eliminato questo foglio. Genera di nuovo le pause.', 9000);
+      if (_briefState && _briefState.pause === p) renderPiano();
+      return;
+    }
+    if (
+      p.updated_at &&
+      new Date(inDb.updated_at).getTime() !== new Date(p.updated_at).getTime() &&
+      JSON.stringify(inDb.contenuto) !== contenuto &&
+      !(await chiediConferma(
+        (inDb.operatore || 'Un collega') +
+          ' ha cambiato queste pause mentre le stavi modificando.\n\nTengo la tua versione (la sua si perde) o carico la sua (la tua ultima modifica si perde)?',
+        { titolo: 'Pause cambiate da un collega', ok: 'Tieni la mia', annulla: 'Carica la sua' },
+      ))
+    ) {
+      // le modifiche fatte su questa copia mentre la domanda era aperta non valgono piu
+      _briefPauseSospese.delete(p);
+      if (_briefState && _briefState.pause === p) setTimeout(renderPiano, 0);
+      return;
+    }
+    const adesso = new Date().toISOString();
+    await secPatch('piano_briefing', 'id=eq.' + p.id, {
+      contenuto: p.contenuto,
+      operatore: getOperatore(),
+      updated_at: adesso,
+    });
+    p.updated_at = adesso;
+    if (_briefPauseErrore) toast('Pause salvate');
+    _briefPauseErrore = false;
+    if (!_briefPauseSospese.size) stato('Salvato');
+    // salvato dopo un errore, con il foglio riletto intanto dal database: si mostra il nuovo
+    if (_briefState && _briefState.pause && _briefState.pause !== p && _briefState.pause.id === p.id)
+      setTimeout(renderPiano, 0);
+  } catch (e) {
+    console.error('pause non salvate', e);
+    stato('ERRORE salvataggio');
+    if (!_briefPauseErrore)
+      toastErrore('Pause NON salvate: ' + ((e && e.message) || e) + '. Riprovo da solo, non chiudere la pagina.', 9000);
+    _briefPauseErrore = true;
+    _briefPauseSospese.add(p); // resta in sospeso e si riprova
+    clearTimeout(_briefPauseSaveTimer);
+    _briefPauseSaveTimer = setTimeout(_briefSalvaPauseOra, BRIEF_PAUSE_RIPROVA_MS);
+  }
 }
 function _briefRefreshPause() {
   const el = document.getElementById('brief-pause-body');
@@ -4771,6 +4854,7 @@ async function briefEliminaPause() {
   if (!(await chiediConferma('Elimino le pause di questa data?'))) return;
   _briefRicorda();
   window._briefPauseAvviso = null;
+  _briefPauseNienteInSospeso();
   await secDel('piano_briefing', 'id=eq.' + _briefState.pause.id);
   _briefState.pause = null;
   renderPiano();

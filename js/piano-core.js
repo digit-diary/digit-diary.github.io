@@ -3040,8 +3040,22 @@ async function _pianoScriviCelle(ops) {
       Object.keys(_pianoDomAnnoCache).forEach((k) => delete _pianoDomAnnoCache[k]);
   }
 }
+// CAMBIA LA SIGLA, L ORARIO DI PRIMA NON VALE PIU (controllo 22/12/2026): un turno incollato (o
+// scambiato) sopra un JG teneva l orario del JG (10-14) e contava 4 ore, con i riposi
+// sbagliati. Regola unica per tutte le scritture che cambiano sigla senza dire l orario.
+// Malattia, ND e assenza no: sotto resta il turno di prima, che torna con il suo orario.
+function _pianoOpsSenzaOrario(ops) {
+  const assente = (c) => ['M', 'M1', 'ND', 'ASS'].includes(String(c || '').toUpperCase());
+  return ops.map((o) => {
+    const d = o.dati;
+    if (!d || !d.codice || !o.atteso || !o.atteso.codice || 'ora_inizio' in d) return o;
+    if (String(d.codice).toUpperCase() === String(o.atteso.codice).toUpperCase() || assente(d.codice)) return o;
+    if (assente(o.atteso.codice) && 'prima_malattia' in d) return o; // la malattia si toglie: torna com era
+    return Object.assign({}, o, { dati: Object.assign({}, d, { ora_inizio: null, ora_fine: null, fasce: null }) });
+  });
+}
 async function _pianoScriviCelleEsegui(ops) {
-  ops = _pianoOpsUnisci(ops || []);
+  ops = _pianoOpsSenzaOrario(_pianoOpsUnisci(ops || []));
   if (!ops.length) return { ok: true, righe: [] };
   const tk = getOpToken();
   if (tk && !_pianoFunzioneAssente('scrivi')) {
@@ -4784,7 +4798,49 @@ function pianoPreparaFerma() {
 function pianoPreparaMese() {
   return pianoLunga('Prepara il mese', _pianoPreparaMeseEsegui);
 }
+// DOMANDA PRIMA DI TOCCARE IL MESE (22/12/2026): mese, settore e cosa cambia. Prima il clic
+// toglieva subito le C di riempimento e riapplicava le vacanze, la conferma arrivava solo a
+// calcolo finito. Vale solo per il pulsante: generazione automatica, Prepara più mesi e prove
+// chiamano generaBozzaPiano, che non chiede niente di nuovo
+function _pianoPreparaDomanda() {
+  const ym = _pianoMeseSel;
+  const righe = (_pianoRighe || []).filter((r) => String(r.data).startsWith(ym) && _repartoDi(r) === _pianoReparto());
+  const riemp = righe.filter(_vacCRiempimento).length;
+  const altre = righe.length - riemp;
+  const chiusi = [];
+  for (let g = 1; g <= _pianoUltimoGiorno(ym); g++) {
+    const d = ym + '-' + String(g).padStart(2, '0');
+    if (_pianoGiornoBloccato(d) && !_pianoGiornoSbloccato(d)) chiusi.push(d);
+  }
+  return (
+    'Preparo ' +
+    (MESI_FULL[parseInt(ym.split('-')[1]) - 1] || ym).toLowerCase() +
+    ' ' +
+    ym.split('-')[0] +
+    ' · ' +
+    repartoLabel(_pianoReparto()) +
+    '.\n\nCosa cambia:\n• le vacanze definitive si riapplicano (V, C e WD attorno)' +
+    (riemp
+      ? '\n• ' +
+        riemp +
+        ' C di riempimento della bozza di prima: ' +
+        (riemp === 1 ? 'si toglie e si ricalcola' : 'si tolgono e si ricalcolano')
+      : '') +
+    '\n• i posti del fabbisogno ancora liberi ricevono un turno' +
+    '\n\nCosa resta com’è:' +
+    (altre
+      ? '\n• ' +
+        altre +
+        (altre === 1 ? ' cella già scritta' : ' celle già scritte') +
+        ' (turni, assenze, celle protette)'
+      : '\n• niente: non c’è ancora nessun turno scritto') +
+    (chiusi.length ? '\n• ' + chiusi.length + (chiusi.length === 1 ? ' giorno chiuso' : ' giorni chiusi') : '') +
+    '\n\nAlla fine vedi il risultato e confermi prima che i turni siano scritti; con Ferma il mese torna com’era. Non chiudere il programma mentre lavora.'
+  );
+}
 async function _pianoPreparaMeseEsegui() {
+  if (!_pianoAzioneAutoConsentita('genera') || !puoGestirePiano()) return;
+  if (!(await chiediConferma(_pianoPreparaDomanda(), { titolo: 'Prepara il mese', ok: 'Prepara il mese' }))) return;
   window._pianoUltimaBozza = null;
   window._pianoPreparaInCorso = true;
   window._pianoBozzaFerma = false;
