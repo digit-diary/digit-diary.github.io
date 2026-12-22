@@ -42,5 +42,14 @@ eq(o[1].mancano, [], 'coperto');
 eq([o[2].persone.size, o[2].servono], [2, 3], 'la stessa persona conta una volta');
 eq(o[2].mancano, ['2 S8'], 'mancano i turni scoperti anche se un altro turno ha una persona in piu');
 eq([o[3].persone.size, o[3].servono], [0, 0], 'giorno vuoto');
+const x = calcola(
+  [riga('A', 1, 'S1'), riga('B', 1, 'S1')],
+  [{ data: '2026-12-01', turno_codice: 'S1', quantita: 2 }],
+  1,
+  {
+    'B|2026-12-01': true,
+  },
+);
+eq([x[1].persone.size, x[1].mancano], [1, ['S1']], 'malato nel Diario con il turno ancora nella cella: non lavora');
 console.log(ok + ' passati, ' + ko + ' falliti');
 process.exit(ko ? 1 : 0);

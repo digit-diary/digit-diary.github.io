@@ -3415,7 +3415,9 @@ async function _pianoCaricaMeseSettore(da, a, rep) {
 // un altro settore si, l allievo in formazione no). In rosso «21/22» quando manca qualcuno: i posti
 // scoperti si contano turno per turno, quindi anche se un altro turno ha una persona in piu.
 const PIANO_SEGNO_TOTALI = '<!--al-lavoro-->';
-function _pianoGiornoAlLavoro(righe, fabb, nGiorni) {
+// assenti: { 'nome|data' } malattie e non disponibilita del Diario: anche con il turno ancora nella
+// cella quella persona non lavora
+function _pianoGiornoAlLavoro(righe, fabb, nGiorni, assenti) {
   const out = [];
   for (let g = 1; g <= nGiorni; g++)
     out[g] = { persone: new Set(), giorno: 0, notte: 0, ass: {}, vuole: {}, servono: 0, mancano: [] };
@@ -3423,6 +3425,7 @@ function _pianoGiornoAlLavoro(righe, fabb, nGiorni) {
     const o = out[parseInt(String(r.data).substring(8, 10))];
     const t = o && r.codice && _pianoCopreFabbisogno(r) ? _pianoTurnoInfo(r.codice) : null;
     if (!t || o.persone.has(r.collaboratore)) return;
+    if (assenti && assenti[r.collaboratore + '|' + String(r.data).substring(0, 10)]) return;
     o.persone.add(r.collaboratore);
     o.ass[r.codice] = (o.ass[r.codice] || 0) + 1;
     if (String(t.tipo || '').toUpperCase() === 'NOTTURNO') o.notte++;
@@ -4273,7 +4276,9 @@ async function _renderPianoCore() {
           'piano_fabbisogni?data=gte.' + da + '&data=lte.' + a + '&reparto_dip=eq.' + _pianoReparto() + '&limit=3000',
         )) || [];
       _pianoFabbCache = fabb;
-      h = h.replace(PIANO_SEGNO_TOTALI, () => _pianoRigaAlLavoro(_pianoGiornoAlLavoro(_pianoRighe, fabb, nGiorni), ym));
+      h = h.replace(PIANO_SEGNO_TOTALI, () =>
+        _pianoRigaAlLavoro(_pianoGiornoAlLavoro(_pianoRighe, fabb, nGiorni, Object.assign({}, ndMap, malattie)), ym),
+      );
       const turniRep = _pianoTurniReparto();
       if (turniRep.length) {
         const fabbMap = {}; // codice -> {giorno: quantita}
