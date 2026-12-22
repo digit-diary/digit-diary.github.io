@@ -193,7 +193,7 @@ const righeDi = (html) =>
     vm.runInContext('_pianoVacCache = __vac', ctx);
     const vacHtml = await ctx._pianoVacDirittoCard(anno);
     const vac = {};
-    righeDi(vacHtml).forEach((r) => (vac[r.nome] = r.c)); // nome, dal, anni, spettanti, pianificati, inCal, restituite, restano
+    righeDi(vacHtml).forEach((r) => (vac[r.nome] = r.c)); // nome, dal, anni, riporto, spettanti, pianificati, inCal, restituite, restano
     // scheda Festivi (CGF)
     const cgf = (await ctx._pianoSaldoCgf('2026-09')).saldo;
     // scheda Saldo anno
@@ -223,8 +223,14 @@ const righeDi = (html) =>
           diff++;
           nota('VAC manca nella scheda Vacanze: ' + d.nome);
         } else {
-          const att = [String(d.vac.spett), String(d.vac.pian || ''), String(d.vac.rest || ''), String(d.vac.resta)];
-          const card = [v[3], v[4], v[6], v[7]];
+          const att = [
+            String(d.vac.rip || ''),
+            String(d.vac.spett),
+            String(d.vac.pian || ''),
+            String(d.vac.rest || ''),
+            String(d.vac.resta),
+          ];
+          const card = [v[3], v[4], v[5], v[7], v[8]];
           if (JSON.stringify(att) !== JSON.stringify(card)) {
             diff++;
             nota('VAC ' + d.nome + ': crediti ' + att.join('/') + ' vs vacanze ' + card.join('/'));
