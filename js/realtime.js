@@ -476,12 +476,8 @@ async function _renewTokenUnaVolta() {
         /Sessione non valida/i.test(_sbUltimoErrore.testo || '')
       ) {
         window._sessioneFinita = true;
-        if (typeof chiediConferma === 'function')
-          chiediConferma('La sessione è scaduta. Rientra con la password per continuare a salvare: rientrare adesso?', {
-            titolo: 'Sessione scaduta',
-            ok: 'Rientra',
-            annulla: 'Più tardi',
-          }).then((si) => si && typeof esci === 'function' && esci());
+        // password chiesta sopra la pagina (auth.js): cio che si stava scrivendo resta li
+        if (window._loadAllDone && typeof rientraSessione === 'function') rientraSessione();
         return false;
       }
     }

@@ -382,7 +382,7 @@ async function _salvaMaisonBudgetEsegui() {
       } catch (e) {}
       try {
         if (giaUsato) {
-          const err = new Error('esiste gia');
+          const err = new Error('esiste già');
           err.giaUsato = true;
           throw err;
         }
@@ -390,7 +390,7 @@ async function _salvaMaisonBudgetEsegui() {
         riga = r && r[0];
         if (riga) maisonBudgetCache.push(riga);
       } catch (e) {
-        if (!(e && e.giaUsato) && !/duplicate|unique|23505|esiste gia/i.test((e && e.message) || '')) throw e;
+        if (!(e && e.giaUsato) && !/duplicate|unique|23505|esiste gi[aà]/i.test((e && e.message) || '')) throw e;
         riga = await _maisonClienteNomeOccupato(nome);
         if (!riga) return;
         await secPatch('maison_budget', 'id=eq.' + riga.id, dati);
@@ -458,7 +458,7 @@ async function salvaAssegnaCat(nome, cat) {
         const r = await secPost('maison_budget', Object.assign({ nome, reparto_dip: currentReparto }, dati));
         if (r && r[0]) maisonBudgetCache.push(r[0]);
       } catch (e) {
-        if (!/duplicate|unique|23505|esiste gia/i.test((e && e.message) || '')) throw e;
+        if (!/duplicate|unique|23505|esiste gi[aà]/i.test((e && e.message) || '')) throw e;
         const riga = await _maisonClienteNomeOccupato(nome);
         if (!riga) return;
         await secPatch('maison_budget', 'id=eq.' + riga.id, dati);
@@ -484,7 +484,7 @@ function modificaMaisonInfo(id) {
     escP(b.nome) +
     '" readonly style="background:var(--paper2);color:var(--muted)"></div><div class="pwd-field"><label>Categoria</label><select id="edit-mb-cat" style="width:100%;padding:8px">' +
     maisonCatOpzioniHtml(b.categoria) +
-    '</select><small style="color:var(--muted)">Con una categoria di buono (BU, BL, CG...) l’inserimento dei costi propone il buono e ne calcola il numero dall importo.</small></div><div style="display:flex;gap:10px"><div class="pwd-field" style="flex:1"><label>Budget CHF/mese</label><input type="number" id="edit-mb-chf" value="' +
+    '</select><small style="color:var(--muted)">Con una categoria di buono (BU, BL, CG...) l’inserimento dei costi propone il buono e ne calcola il numero dall’importo.</small></div><div style="display:flex;gap:10px"><div class="pwd-field" style="flex:1"><label>Budget CHF/mese</label><input type="number" id="edit-mb-chf" value="' +
     (b.budget_chf || '') +
     '" step="0.01"></div><div class="pwd-field" style="flex:1"><label>Max BU/mese</label><input type="number" id="edit-mb-bu" value="' +
     (b.budget_bu || '') +

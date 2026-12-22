@@ -328,7 +328,7 @@ function renderIdentitaUI() {
     '</div>' +
     '<div class="add-tipo-row sez-form">' +
     _identitaColoreCampo('colore', 'Colore principale', 'rosso del tema (bordi, schede attive)') +
-    _identitaColoreCampo('accento', 'Colore di accento', 'oro del tema (nome dell azienda)') +
+    _identitaColoreCampo('accento', 'Colore di accento', 'oro del tema (nome dell’azienda)') +
     '<div class="field"><label>Logo</label><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
     '<button type="button" class="btn-secondario" onclick="document.getElementById(\'identita-logo-file\').click()"><i class="icx icx-file"></i> Carica logo</button>' +
     '<button type="button" class="btn-secondario" id="identita-logo-togli" onclick="_identitaTogliLogo()">Logo predefinito</button>' +
@@ -341,7 +341,7 @@ function renderIdentitaUI() {
     '<span class="sez-stato" id="identita-indirizzo-info" style="font-size:var(--fs-xs,.75rem)"></span></div></div>' +
     '<p class="sez-sottotitolo">Anteprima</p>' +
     '<div id="identita-anteprima" style="display:flex;gap:16px;flex-wrap:wrap;align-items:stretch"></div>' +
-    '<p class="sez-stato" style="font-size:var(--fs-sm,.8125rem)">I colori scelti vengono schiariti o scuriti il minimo necessario per restare leggibili nel tema chiaro e nel tema scuro; lo sfondo non cambia. Il nome del programma, l azienda e il logo valgono anche alla schermata di accesso dal prossimo avvio di ogni dispositivo.</p>' +
+    '<p class="sez-stato" style="font-size:var(--fs-sm,.8125rem)">I colori scelti vengono schiariti o scuriti il minimo necessario per restare leggibili nel tema chiaro e nel tema scuro; lo sfondo non cambia. Il nome del programma, l’azienda e il logo valgono anche alla schermata di accesso dal prossimo avvio di ogni dispositivo.</p>' +
     '<div class="sez-azioni-riga" style="display:flex;gap:8px;flex-wrap:wrap">' +
     '<button type="button" class="btn-add-tipo" onclick="salvaIdentita(this)">Salva</button>' +
     '<button type="button" class="btn-secondario" onclick="_identitaPredefiniti()">Rimetti i valori predefiniti</button>' +
@@ -456,7 +456,7 @@ async function _identitaCaricaLogo(input) {
   if (input) input.value = '';
   if (!f) return;
   if (!/^image\//.test(f.type)) {
-    toastErrore('Il logo deve essere un immagine (PNG, JPEG, WebP, GIF o SVG).');
+    toastErrore('Il logo deve essere un’immagine (PNG, JPEG, WebP, GIF o SVG).');
     return;
   }
   try {
@@ -492,7 +492,7 @@ async function _identitaCaricaLogo(input) {
       if (dati.length > pesoMax) dati = cj.toDataURL('image/jpeg', 0.7);
     }
     if (dati.length > pesoMax) {
-      toastErrore('Logo troppo pesante anche ridotto: usa un immagine più semplice (massimo 300 KB).');
+      toastErrore('Logo troppo pesante anche ridotto: usa un’immagine più semplice (massimo 300 KB).');
       return;
     }
     if (!_identitaBozza) _identitaBozza = {};
@@ -511,7 +511,7 @@ function _identitaPredefiniti() {
 }
 async function salvaIdentita(btn) {
   if (typeof isAdmin === 'function' && !isAdmin()) {
-    toastErrore('Solo l amministratore può cambiare l identità del programma.');
+    toastErrore('Solo l’amministratore può cambiare l’identità del programma.');
     return;
   }
   _identitaDaModulo();

@@ -289,7 +289,7 @@ async function _pianoMesiDopoFoto(ym, rep, opz, ui, codaPrima, x) {
     return fine('saltato', (b && b.saltata) || 'bozza non fatta');
   }
   riga.bozza = { celle: b.celle || 0, scoperti: b.scoperti };
-  if (b.volute > b.celle) riga.note.push(b.volute - b.celle + ' celle non scritte: in quei giorni c era già una cella');
+  if (b.volute > b.celle) riga.note.push(b.volute - b.celle + ' celle non scritte: in quei giorni c’era già una cella');
   // il bordo letto dalla bozza e la fine del mese prima appena scritta: devono coincidere
   riga.bordo = _pianoMesiControllaBordo(codaPrima, rep);
   if (riga.bordo && riga.bordo.diverse)
@@ -396,7 +396,7 @@ async function pianoPreparaMesi() {
   const scelta = await chiediModulo(
     'Il programma prepara il piano di ' +
       repartoLabel(rep) +
-      ' per più mesi, uno dopo l altro, come Prepara il mese: copia il fabbisogno dal mese prima se manca, fa la bozza, la migliora per il tempo scelto (si applica solo se migliora e nessuna regola peggiora) e passa al mese dopo, che parte dal mese appena preparato (riposi a cavallo, giorni di fila, domeniche, ore dell anno).\n\nNon tocca vacanze, malattie, celle protette o scritte a mano, giorni passati.',
+      ' per più mesi, uno dopo l’altro, come Prepara il mese: copia il fabbisogno dal mese prima se manca, fa la bozza, la migliora per il tempo scelto (si applica solo se migliora e nessuna regola peggiora) e passa al mese dopo, che parte dal mese appena preparato (riposi a cavallo, giorni di fila, domeniche, ore dell’anno).\n\nNon tocca vacanze, malattie, celle protette o scritte a mano, giorni passati.',
     [
       {
         titolo: 'Quanti mesi',
@@ -490,7 +490,7 @@ async function pianoPreparaMesi() {
       ? '\n\nFabbisogno da copiare dal mese prima: ' + daCopiare.map((x) => _pianoMesiLabel(x.ym)).join(', ') + '.'
       : '') +
     (chiusi.length ? '\n\nMesi chiusi, saltati: ' + chiusi.map((x) => _pianoMesiLabel(x.ym)).join(', ') + '.' : '') +
-    '\n\nOgni mese si annulla con Annulla (un passo per mese); alla fine c è anche Annulla tutti i mesi.';
+    '\n\nOgni mese si annulla con Annulla (un passo per mese); alla fine c’è anche Annulla tutti i mesi.';
   const opz = { rep: rep, mesi: mesi, minuti: minuti, rigenera: new Set(), salta: new Set() };
   if (conGenerate.length) {
     const r = await chiediScelta(
@@ -682,7 +682,7 @@ function _pianoMesiRiepilogo() {
     const mig = r.migliora
       ? r.migliora.applicata
         ? 'Migliora applicata (' + r.migliora.cambi + ' celle)'
-        : 'Migliora: nessun miglioramento sicuro, bozza lasciata com era'
+        : 'Migliora: nessun miglioramento sicuro, bozza lasciata com’era'
       : '';
     const sotto = [
       r.stato !== 'fatto'

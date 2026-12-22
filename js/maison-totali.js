@@ -163,7 +163,7 @@ function renderMaisonTotaliMese() {
     '</tbody></table></div>';
   box.innerHTML =
     '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">' +
-    '<select id="maison-totali-mese-sel" onchange="renderMaisonTotaliMese()" style="padding:6px 10px;border:1px solid var(--line);border-radius:2px;background:var(--paper);color:var(--ink)">' +
+    '<select id="maison-totali-mese-sel" aria-label="Mese dei totali" onchange="renderMaisonTotaliMese()" style="padding:6px 10px;border:1px solid var(--line);border-radius:2px;background:var(--paper);color:var(--ink)">' +
     mesi
       .map((m) => '<option value="' + m + '"' + (m === scelto ? ' selected' : '') + '>' + _mtMeseLabel(m) + '</option>')
       .join('') +

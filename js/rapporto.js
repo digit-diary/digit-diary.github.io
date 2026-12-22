@@ -275,11 +275,13 @@ async function apriGiorno(ds) {
       cls +
       '">' +
       turno +
-      '</div><div class="turno-body">' +
-      fields +
-      '<div class="autosave-status" id="status-' +
+      // lo stato sta accanto al titolo del turno e resta in vista mentre si scrive (prima era
+      // sotto tutte le caselle, fuori dallo schermo)
+      '<span class="autosave-status" role="status" id="status-' +
       cls +
-      '" style="text-align:center;font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-top:8px;min-height:18px"></div></div></div>'
+      '"></span></div><div class="turno-body">' +
+      fields +
+      '</div></div>'
     );
   }
   v.innerHTML =
@@ -322,10 +324,9 @@ async function apriGiorno(ds) {
           if (!st) return;
           // "Salvato" solo se il database ha confermato (prima compariva sempre)
           if (esito === true) {
-            st.textContent = 'Salvato';
-            setTimeout(() => {
-              if (st && st.textContent === 'Salvato') st.textContent = '';
-            }, 2000);
+            // resta scritto, con l ora: si vede quando e stato l ultimo salvataggio
+            st.textContent =
+              'Salvato alle ' + new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
           } else if (Object.keys(_rappBozze).length) {
             st.textContent = 'Non ancora salvato: riprovo da solo fra poco (il testo non si perde)';
             setTimeout(() => {

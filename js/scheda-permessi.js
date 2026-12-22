@@ -71,9 +71,9 @@
     h.push(
       '<header><h1>' +
         E(d.programma || 'Diario Collaboratori') +
-        ' · scheda dei permessi: stato attuale da controllare</h1><p>Ogni casella dice se l operatore <b>puo</b> (Si) vedere quella pagina o scheda, oppure eseguire quella funzione, cosi come e impostato oggi (' +
+        ' · scheda dei permessi: stato attuale da controllare</h1><p>Ogni casella dice se l’operatore <b>può</b> (Sì) vedere quella pagina o scheda, oppure eseguire quella funzione, così come e impostato oggi (' +
         E(d.oggi) +
-        '). Se qualcosa va cambiato, cambia la casella: resta evidenziata in rosso, e alla fine <b>Salva copia compilata</b> produce il file da rinviare con tutte le modifiche dentro. L amministratore (password master) puo tutto ed e escluso.</p></header>',
+        '). Se qualcosa va cambiato, cambia la casella: resta evidenziata in rosso, e alla fine <b>Salva copia compilata</b> produce il file da rinviare con tutte le modifiche dentro. L’amministratore (password master) può tutto ed e escluso.</p></header>',
     );
     h.push(
       '<div class="barra"><button class="prim" onclick="salvaCopia()">Salva copia compilata (da inviare)</button><button id="btn-mod" onclick="soloMod()">Mostra solo le modifiche</button><button onclick="window.print()">Stampa / PDF</button><button onclick="azzera()">Azzera modifiche</button><span class="prog" id="prog"></span></div><main>',
@@ -123,7 +123,7 @@
     });
     h.push('</table>');
     h.push(
-      '<h2>Cosa puo vedere e fare ognuno (cambia le caselle sbagliate)</h2><table><tr><th style="text-align:left">Voce</th><th>Oggi</th>' +
+      '<h2>Cosa può vedere e fare ognuno (cambia le caselle sbagliate)</h2><table><tr><th style="text-align:left">Voce</th><th>Oggi</th>' +
         ops.map((o) => '<th>' + E(o) + '</th>').join('') +
         '<th style="min-width:160px">Nota</th></tr>',
     );

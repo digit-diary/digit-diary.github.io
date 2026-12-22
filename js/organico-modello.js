@@ -595,7 +595,7 @@
             elencoMesi(da) +
             ' (più vacanze della media e ore che non bastano) verso ' +
             elencoMesi(a) +
-            ' (ore in più del fabbisogno). Spostando una parte delle vacanze, d accordo con i collaboratori, il carico si distribuisce senza costi.',
+            ' (ore in più del fabbisogno). Spostando una parte delle vacanze, d’accordo con i collaboratori, il carico si distribuisce senza costi.',
           scenario: { vacanzeSposta: sposta },
           effetto: effetto({ vacanzeSposta: sposta }),
         });
@@ -783,7 +783,7 @@
           '. Oggi gli ausiliari sono ' +
           jollyOggi +
           (jollyOggi >= riserva
-            ? ': la riserva c e, conviene tenerli disponibili a chiamata.'
+            ? ': la riserva c’è, conviene tenerli disponibili a chiamata.'
             : ': la riserva va completata.'),
         informativo: jollyOggi >= riserva,
       });
@@ -839,7 +839,7 @@
           motivo:
             perche +
             (daFormare.length
-              ? 'Formando chi c e già (' + daFormare.join(', ') + ') non si arriva al numero: '
+              ? 'Formando chi c’è già (' + daFormare.join(', ') + ') non si arriva al numero: '
               : 'Non ci sono altri collaboratori da formare: ') +
             'nelle nuove ricerche conviene cercare persone abilitate a ' +
             nome +

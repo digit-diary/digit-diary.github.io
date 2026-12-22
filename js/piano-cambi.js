@@ -510,7 +510,7 @@ async function apriCercaCambioLibero() {
           { nome: c.nome, data: sel.data, codice: r.codice },
         ]).length
       )
-        return fuori('accompagnamento: chi e in formazione resterebbe senza il suo accompagnatore');
+        return fuori('accompagnamento: chi è in formazione resterebbe senza il suo accompagnatore');
       // RESTITUZIONI: giorni dopo X (fino a fine mese successivo) dove il
       // collega lavora e il richiedente e' libero, con scambio inverso valido
       const mioPiano = Object.assign({}, mappe[sel.nome] || {});
@@ -918,7 +918,7 @@ async function _confermaCercaCambioLiberoEsegui() {
   } catch (e) {
     // le celle sono scritte: qui si ferma solo il seguito (formulario, registro)
     console.error(e);
-    toastErrore('Cambio applicato, ma il seguito non e riuscito: ' + ((e && e.message) || e));
+    toastErrore('Cambio applicato, ma il seguito non è riuscito: ' + ((e && e.message) || e));
     renderPiano();
   }
 }
@@ -1395,7 +1395,7 @@ async function _confermaScambioTurnoEsegui() {
   } catch (e) {
     // le celle sono scritte: qui si ferma solo il seguito (formulario, registro)
     console.error(e);
-    toastErrore('Turni scambiati, ma il seguito non e riuscito: ' + ((e && e.message) || e));
+    toastErrore('Turni scambiati, ma il seguito non è riuscito: ' + ((e && e.message) || e));
     renderPiano();
   }
 }
@@ -1414,7 +1414,7 @@ async function ripristinaOrdinePiano() {
   // l ordine fatto a mano trascinando i nomi si perde: si chiede prima
   if (
     !(await chiediConferma(
-      'Tornare all ordine predefinito dei nomi (responsabili, vice, SUP, BO, poi gli altri; i jolly in fondo)? L ordine fatto trascinando i nomi si perde.',
+      'Tornare all’ordine predefinito dei nomi (responsabili, vice, SUP, BO, poi gli altri; i jolly in fondo)? L’ordine fatto trascinando i nomi si perde.',
       { ok: 'Ripristina ordine' },
     ))
   )
@@ -1694,7 +1694,7 @@ function _pianoTestoTogliCopertura(nome, ritorni, cop) {
     (ritorni.length ? ' (' + ritorni.map((x) => gg(x.data) + ' ' + x.codice).join(', ') + ')' : '') +
     ' e tolgo la copertura?\n\n• ' +
     cop.righe.join('\n• ') +
-    '\n\nSì = tutto torna com era prima della malattia, in una sola scrittura (Annulla la rimette). No = la copertura resta.'
+    '\n\nSì = tutto torna com’era prima della malattia, in una sola scrittura (Annulla la rimette). No = la copertura resta.'
   );
 }
 // MALATTIA SCRITTA SENZA COPERTURA (M a mano nel Piano, Malattia nel Diario o nel Rapporto):
@@ -2437,7 +2437,7 @@ async function cercaSostitutiMalattia() {
         (d.era ? ' <span style="color:var(--muted);font-weight:400">(era ' + escP(d.era) + ')</span>' : '') +
         // jolly chiamato che non e disponibile: ND con commento e nuova ricerca
         (_pianoEJolly(d.sostituto)
-          ? ' <button class="btn-act" style="font-size:var(--fs-xs,.75rem);padding:1px 6px;margin-left:6px" title="Il jolly e stato chiamato ma non e disponibile: si scrive ND con il commento e si cerca un altro sostituto" onclick="malNdChiamata(' +
+          ? ' <button class="btn-act" style="font-size:var(--fs-xs,.75rem);padding:1px 6px;margin-left:6px" title="Il jolly è stato chiamato ma non è disponibile: si scrive ND con il commento e si cerca un altro sostituto" onclick="malNdChiamata(' +
             d.g +
             ')">Chiamato, non disponibile</button>'
           : '') +
@@ -2490,9 +2490,9 @@ async function malNdChiamata(g) {
   if (
     !(await chiediConferma(
       d.sostituto +
-        ' e stato chiamato per il ' +
+        ' è stato chiamato per il ' +
         g +
-        ' ma non e disponibile: scrivo ND con il commento e cerco un altro sostituto?',
+        ' ma non è disponibile: scrivo ND con il commento e cerco un altro sostituto?',
     ))
   )
     return;
@@ -2563,7 +2563,7 @@ async function stampaPropostaCopertura() {
 async function _pianoMalattiaNelDiario(nome, dal, al, chiedi, codiceSostituito, codice) {
   if (typeof datiCache === 'undefined' || typeof secPost !== 'function') return 0;
   const eAss = codice === 'ASS';
-  const parola = eAss ? 'l assenza (attesa certificato)' : 'la malattia';
+  const parola = eAss ? 'l’assenza (attesa certificato)' : 'la malattia';
   const tipoMal = eAss
     ? _pianoTipoAssenza()
     : typeof nomeCorrente === 'function'
@@ -2761,12 +2761,12 @@ async function _pianoMalattiaViaDiario(nome, giorniDstr, opz) {
       .join(', ');
     await mostraAvviso(
       'Nel Diario ' +
-        (eAss ? 'l assenza' : 'la malattia') +
+        (eAss ? 'l’assenza' : 'la malattia') +
         ' di ' +
         nome +
-        ' e registrata come un periodo unico (' +
+        ' è registrata come un periodo unico (' +
         testo +
-        ').\n\nIl Diario resta com e: per accorciare il periodo modifica la registrazione nel Diario.',
+        ').\n\nIl Diario resta com’è: per accorciare il periodo modifica la registrazione nel Diario.',
     );
   }
   if (!daTogliere.length) return 0;
@@ -2875,7 +2875,7 @@ async function _pianoMalattiaRimettiDiario(nome, ids) {
     );
   if (nonRimessi.length)
     toastErrore(
-      'Ripristinato il piano, ma la malattia di ' + nome + ' non e tornata nel Diario: rimettila dal Cestino.',
+      'Ripristinato il piano, ma la malattia di ' + nome + ' non è tornata nel Diario: rimettila dal Cestino.',
       10000,
     );
   return rimessi;
@@ -3216,7 +3216,7 @@ async function _confermaCoperturaMalattiaEsegui() {
   } catch (e) {
     // le celle sono scritte: qui si ferma solo il seguito (punti, Diario, CGF)
     console.error(e);
-    toastErrore('Copertura scritta nel piano, ma il seguito non e riuscito: ' + ((e && e.message) || e));
+    toastErrore('Copertura scritta nel piano, ma il seguito non è riuscito: ' + ((e && e.message) || e));
     renderPiano();
   }
 }
@@ -3680,7 +3680,7 @@ function _renderPianoCambiTab() {
     (puoGestirePiano()
       ? '<button class="btn-export" style="font-size:var(--fs-sm,.8125rem);padding:4px 10px" title="Scegli la persona e il giorno: il programma cerca chi può cambiare" onclick="apriNuovoCambio()">Nuovo cambio</button>'
       : '') +
-    '<input type="text" class="piano-cerca campo-cerca" placeholder="Cerca nei cambi turno..." title="Cerca per collaboratore, motivo o chi l ha fatto" aria-label="Cerca nei cambi turno" oninput="pianoTabellaFiltra(this.value,\'piano-cambi-table\')"></div>';
+    '<input type="text" class="piano-cerca campo-cerca" placeholder="Cerca nei cambi turno..." title="Cerca per collaboratore, motivo o chi l’ha fatto" aria-label="Cerca nei cambi turno" oninput="pianoTabellaFiltra(this.value,\'piano-cambi-table\')"></div>';
   h +=
     '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);padding:10px 14px 0">Ogni cambio fatto dal Piano (scambio, cerca cambio, esigenze operative) crea un foglio che resta archiviato qui. Apri PDF lo mostra per la stampa o la firma.</p>';
   if (!lista.length) {

@@ -92,7 +92,7 @@
     piano_regole: 'regola del piano',
     piano_regole_gruppo: 'regola di gruppo',
     piano_festivi: 'festivo',
-    piano_festivita: 'festivita',
+    piano_festivita: 'festività',
     piano_timbrature: 'timbratura',
     piano_mappature: 'mappatura',
     piano_vacanze: 'vacanza',
@@ -243,7 +243,7 @@
           throw new Error(
             'Nel frattempo ' +
               parola(table) +
-              ' e stata modificata da qualcun altro: annullamento fermato per non sovrascrivere',
+              ' è stata modificata da qualcun altro: annullamento fermato per non sovrascrivere',
           );
       });
     }
@@ -254,12 +254,12 @@
     // modifiche. Prima si cancellava o si riscriveva sopra la modifica del collega.
     async function chiediSeCambiata(testo) {
       const msg =
-        'Nel frattempo ' + testo + ' e stata modificata da qualcun altro: annullamento fermato per non sovrascrivere';
+        'Nel frattempo ' + testo + ' è stata modificata da qualcun altro: annullamento fermato per non sovrascrivere';
       if (typeof canale.chiedi !== 'function') throw new Error(msg);
       const si = await canale.chiedi(
         'Nel frattempo ' +
           testo +
-          ' e stata modificata da qualcun altro.\n\nConferma = annullo comunque (la sua modifica si perde). Annulla = mi fermo qui.',
+          ' è stata modificata da qualcun altro.\n\nConferma = annullo comunque (la sua modifica si perde). Annulla = mi fermo qui.',
       );
       if (!si) throw new Error(msg);
     }
@@ -274,7 +274,7 @@
     async function controllaImp(chiaveImp, atteso) {
       const cur = await canale.leggiImp(chiaveImp);
       if (!uguale(cur == null ? '' : String(cur), atteso == null ? '' : String(atteso)))
-        await chiediSeCambiata('l impostazione "' + chiaveImp + '"');
+        await chiediSeCambiata('l’impostazione "' + chiaveImp + '"');
     }
     async function inverti(op) {
       if (op.tipo === 'patch') {
@@ -860,7 +860,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           f.etichetta +
           '?' +
           (altri > 0
-            ? '\n\nHai chiesto altri ' + altri + ' passi: con Conferma si fanno uno dopo l altro, nell ordine.'
+            ? '\n\nHai chiesto altri ' + altri + ' passi: con Conferma si fanno uno dopo l’altro, nell’ordine.'
             : ''),
       );
       if (!si) return { ok: false, fermo: true };
@@ -897,11 +897,11 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     fermati: (n, es) => {
       if (!n) return;
       const passi =
-        n + (n === 1 ? ' passo chiesto dopo non e stato fatto' : ' passi chiesti dopo non sono stati fatti');
+        n + (n === 1 ? ' passo chiesto dopo non è stato fatto' : ' passi chiesti dopo non sono stati fatti');
       if (es && es.fermo) toast('Fermato: ' + passi);
       else
         setTimeout(
-          () => toastErrore('Il passo non e riuscito: ' + passi + '. Controlla il piano e riprova.', 9000),
+          () => toastErrore('Il passo non è riuscito: ' + passi + '. Controlla il piano e riprova.', 9000),
           1200,
         );
     },

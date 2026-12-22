@@ -565,7 +565,7 @@ async function modelliApriEditor(tipoIniziale) {
   velo.innerHTML =
     '<div class="finestra-box modelli-editor" role="dialog" aria-modal="true" aria-labelledby="mdl-tit">' +
     '<h3 id="mdl-tit">Modelli dei documenti</h3>' +
-    '<p class="mdl-aiuto">Qui si cambiano i <b>testi fissi</b> dei documenti stampati: titoli, frasi standard, diciture e firme. I campi che compila chi fa il modulo (nomi, descrizioni, date) e l impaginazione del PDF restano come sono. I campi automatici fra graffe, per esempio <b>{nome}</b>, diventano il dato vero nel PDF.</p>' +
+    '<p class="mdl-aiuto">Qui si cambiano i <b>testi fissi</b> dei documenti stampati: titoli, frasi standard, diciture e firme. I campi che compila chi fa il modulo (nomi, descrizioni, date) e l’impaginazione del PDF restano come sono. I campi automatici fra graffe, per esempio <b>{nome}</b>, diventano il dato vero nel PDF.</p>' +
     '<div class="mdl-corpo"><nav class="mdl-elenco" aria-label="Documenti"></nav>' +
     '<div class="mdl-campi"></div>' +
     '<div class="mdl-anteprima"><div class="mdl-ant-testa"><span>Anteprima del PDF (dati di esempio)</span><select class="mdl-variante" aria-label="Esempio"></select><button type="button" class="btn-secondario mdl-ant-agg"><i class="icx icx-refresh"></i> Aggiorna</button></div><div class="mdl-ant-pdf" role="document" aria-label="Anteprima del PDF" style="overflow:auto;background:#525659;padding:10px;display:flex;flex-direction:column;align-items:center;gap:10px"></div></div></div>' +
@@ -770,7 +770,7 @@ async function modelliApriEditor(tipoIniziale) {
           return;
         }
         lista.innerHTML =
-          '<p class="mdl-ver-aiuto">Ogni riga è un salvataggio. "Rimetti i testi di prima" riporta nella finestra i testi com erano prima di quel salvataggio: controlla l anteprima e premi Salva.</p>' +
+          '<p class="mdl-ver-aiuto">Ogni riga è un salvataggio. "Rimetti i testi di prima" riporta nella finestra i testi com’erano prima di quel salvataggio: controlla l’anteprima e premi Salva.</p>' +
           v
             .map(
               (x, i) =>

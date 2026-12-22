@@ -10901,3 +10901,364 @@ body.piano-lunga [onclick*='pianoStoricoRiporta'] {
   color: var(--c-rosso, #c0392b);
   font-size: 0.72rem;
 }
+/* =====================================================================
+   CONTROLLO DI ASPETTO E USO (22/12/2026)
+   ===================================================================== */
+/* finestre lunghe: scorrono dentro lo schermo, titolo e pulsanti sempre raggiungibili
+   (su un portatile Annulla e Salva restavano fuori) */
+.pwd-modal-box {
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.pwd-modal-box:focus,
+.modal-box:focus,
+.profilo-box:focus {
+  outline: none;
+}
+/* i pulsanti restano fermi in fondo mentre il resto scorre */
+.pwd-modal-box .pwd-modal-btns {
+  position: sticky;
+  bottom: -32px;
+  z-index: 2;
+  background: var(--paper);
+  padding: 12px 0 14px;
+  margin-bottom: -14px;
+}
+.pwd-modal-box.pwd-largo .pwd-modal-btns {
+  bottom: -24px;
+}
+/* campi: mai piu larghi della loro colonna (Cliente copriva PX) e mai piu stretti del
+   necessario (Collaboratore occupava mezza colonna) */
+.field {
+  min-width: 0;
+}
+.field .ac-wrap,
+.field .ac-wrap > input {
+  width: 100%;
+  min-width: 0;
+}
+.form-row > .field > input:not([type='checkbox']):not([type='radio']),
+.form-row > .field > select,
+.form-row > .field > textarea {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.ac-drop {
+  max-width: calc(100vw - 40px);
+}
+/* caselle da spuntare: 13 px erano difficili da prendere */
+input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+}
+/* Organico: i riquadri dei numeri non si accavallano, due per riga al telefono */
+.scheda-kpi-grid.org-numeri {
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+}
+/* mesi passati: si distinguono dal fondo, non da un testo sbiadito */
+tr.org-passato td {
+  background: var(--paper2);
+}
+/* Calendario: niente spazio a sinistra dei nomi, scorrendo ci passavano sotto le celle */
+.piano-wrap {
+  padding-left: 0;
+}
+/* conferma che elimina: rosso pieno, bianco leggibile anche nel tema scuro */
+.finestra-ok.finestra-pericolo {
+  background: var(--pieno-rosso);
+}
+/* titoli richiudibili: si raggiungono con Tab */
+.settings-section > h4[role='button']:focus-visible,
+.main-card > .card-header[role='button']:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+/* una riga sola per segnalazioni, ricerca e settori: prima erano tre */
+.barra-cerca {
+  width: 100%;
+  max-width: 1280px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.barra-cerca .ricerca-globale-wrap {
+  flex: 1 1 260px;
+  width: auto;
+  min-width: 0;
+  margin-bottom: 0;
+}
+.barra-cerca .reparto-switch,
+.barra-cerca .alert-compatto {
+  flex: 0 0 auto;
+  align-self: center;
+  margin-bottom: 0;
+}
+@media (max-width: 1180px) and (min-width: 701px) {
+  .barra-cerca .reparto-btn {
+    padding: 6px 14px;
+  }
+  /* menu e schede del Piano: senza icone ed etichette stanno su meno righe, e nel
+     Calendario si vedono le persone senza scorrere */
+  .nav-tabs > .nav-tab > .icx,
+  .nav-gruppo-btn > .icx:not(.nav-gruppo-freccia),
+  .piano-tabgroup-label,
+  .piano-tab svg {
+    display: none;
+  }
+  .nav-tabs > .nav-tab,
+  .nav-tabs > .nav-tab:first-child,
+  .nav-tabs > .nav-tab:last-child,
+  .nav-gruppo-btn {
+    padding: 8px 5px;
+  }
+  .nav-tabs {
+    margin-bottom: 12px;
+  }
+  .piano-tabs {
+    padding: 3px 6px;
+  }
+  .piano-tab {
+    padding: 4px 7px;
+  }
+  .piano-tabsep {
+    margin: 4px 2px;
+  }
+}
+@media (max-width: 700px) {
+  /* al telefono restano separati, nell ordine deciso dalla barra del telefono */
+  .barra-cerca {
+    display: contents;
+  }
+  .barra-cerca .ricerca-globale-wrap {
+    flex: none;
+    width: 100%;
+    margin-bottom: 10px;
+  }
+  .barra-cerca .reparto-switch {
+    margin-bottom: 10px;
+  }
+  .hamburger-pagina {
+    display: block;
+    min-width: 0;
+  }
+  #dash-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+  .scheda-kpi-grid.org-numeri {
+    grid-template-columns: 1fr 1fr;
+  }
+  .pwd-modal-box .pwd-modal-btns,
+  .pwd-modal-box.pwd-largo .pwd-modal-btns {
+    bottom: -24px;
+    flex-wrap: wrap;
+  }
+  .avv-card .avv-strumenti {
+    display: flex;
+    flex-wrap: wrap;
+    width: 100%;
+  }
+  .avv-card #avv-cerca {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  /* tavolozza del menu Colora: dentro lo schermo, a capo se serve */
+  #piano-colori-pop {
+    position: fixed !important;
+    left: 12px !important;
+    right: 12px !important;
+    top: 90px !important;
+    white-space: normal !important;
+    max-height: calc(100dvh - 180px);
+    overflow-y: auto;
+  }
+}
+/* Piano: scheda in arrivo */
+#piano-content.piano-attesa {
+  opacity: 1 !important;
+}
+#piano-content.piano-attesa > :not(.piano-tabs):not(.piano-attesa-msg) {
+  display: none !important;
+}
+.piano-attesa-msg {
+  padding: 24px 16px;
+  color: var(--muted);
+}
+#page-piano.piano-carica:not(:has(.piano-attesa))::after {
+  content: 'Caricamento\2026';
+  position: fixed;
+  left: 50%;
+  top: 45%;
+  transform: translateX(-50%);
+  z-index: 40;
+  padding: 10px 20px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line-forte);
+  border-radius: var(--r-2);
+  box-shadow: var(--ombra-2);
+  font-weight: 600;
+}
+/* sessione scaduta, «Piu tardi»: resta il modo di rientrare */
+#rientro-barra {
+  position: fixed;
+  left: 50%;
+  top: 12px;
+  transform: translateX(-50%);
+  z-index: 10040;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: calc(100vw - 24px);
+  padding: 10px 14px;
+  background: var(--paper);
+  color: var(--c-rosso);
+  border: 1px solid var(--line-forte);
+  border-left: 4px solid var(--c-rosso);
+  border-radius: var(--r-1);
+  box-shadow: var(--ombra-2);
+  font-weight: 600;
+}
+/* reazioni della chat: icona e parola */
+.reaction-picker {
+  white-space: normal;
+  flex-wrap: wrap;
+  width: max-content;
+  max-width: min(340px, 78vw);
+  border-radius: var(--r-2);
+}
+.reaction-picker button {
+  font-size: var(--fs-sm);
+  color: var(--ink);
+  border-radius: var(--r-1);
+  padding: 6px 8px;
+}
+.reaction-badge .r-emoji {
+  font-size: var(--fs-sm);
+  color: var(--ink);
+}
+/* Regole: il testo della regola ha lo spazio che serve (prima una riga per parola) */
+.tab-regole {
+  width: 100%;
+  min-width: 900px;
+  table-layout: fixed;
+}
+.piano-table.tab-regole th,
+.piano-table.tab-regole td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 6px 8px;
+}
+.piano-table.tab-regole th:nth-child(1) {
+  width: 52%;
+}
+.piano-table.tab-regole th:nth-child(2) {
+  width: 11%;
+}
+.piano-table.tab-regole th:nth-child(3) {
+  width: 14%;
+}
+.piano-table.tab-regole th:nth-child(4) {
+  width: 6%;
+}
+.piano-table.tab-regole td.regola-testo {
+  text-align: left;
+}
+@media (max-width: 700px) {
+  /* filtri al telefono: una colonna, stessa partenza e stessa larghezza */
+  .filters .filter-group,
+  .filters .filter-group.filter-cerca {
+    width: 100%;
+    margin-left: 0;
+  }
+  .filters .filter-label {
+    flex: 0 0 6.4rem;
+  }
+  .filters .filter-group > input:not([type='checkbox']):not([type='hidden']),
+  .filters .filter-group > select,
+  .filters .filter-cerca .campo-cerca,
+  .filters .filter-cerca .ac-wrap {
+    flex: 1 1 0;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none;
+    margin-left: 0;
+  }
+  .filters > .btn-export {
+    width: 100%;
+  }
+  /* registro al telefono: una scheda per riga, il dettaglio a tutta larghezza */
+  .reg-tab,
+  .reg-tab tbody {
+    display: block;
+    min-width: 0;
+  }
+  .reg-tab thead {
+    display: none;
+  }
+  .reg-tab tr {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 2px 12px;
+    padding: 10px 2px;
+    border-bottom: 1px solid var(--line);
+  }
+  .reg-tab td {
+    display: block;
+    border: 0 !important;
+    padding: 0 !important;
+    width: auto !important;
+    white-space: normal;
+  }
+  .reg-tab td:nth-child(1) br {
+    display: none;
+  }
+  .reg-tab td:nth-child(2) {
+    text-align: right;
+  }
+  .reg-tab td:nth-child(3),
+  .reg-tab td:nth-child(4) {
+    grid-column: 1 / -1;
+  }
+  .reg-tab td:nth-child(3) {
+    font-weight: 600;
+  }
+}
+@media (max-width: 700px) {
+  .form-row > .field:has(#maison-man-nome) {
+    grid-column: 1 / -1;
+  }
+}
+/* Rapporto: turno e stato del salvataggio restano in vista mentre si scrive */
+.turno-header {
+  position: sticky;
+  top: 46px;
+  z-index: 3;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+}
+.turno-col {
+  overflow: visible;
+}
+.turno-header .autosave-status {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.turno-header .autosave-status:empty {
+  display: none;
+}
+@media (max-width: 700px) {
+  .turno-header {
+    top: 0;
+  }
+}

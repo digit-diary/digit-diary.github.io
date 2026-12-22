@@ -1108,7 +1108,7 @@ async function _pianoNdChiamataNota(nome, dstr, prima) {
     if (typeof ndSincronizzaPersona === 'function') await ndSincronizzaPersona(nome, dstr.substring(0, 7));
     renderPiano();
   } catch (e) {
-    toastErrore('ND scritto, ma il commento non e stato salvato: ' + (e.message || e));
+    toastErrore('ND scritto, ma il commento non è stato salvato: ' + (e.message || e));
   }
   return true;
 }
@@ -1166,7 +1166,7 @@ async function _pianoSalvaCellaBaseEsegui(nome, dstr, codice) {
   if (attuale === 'ASS' && (codice === 'M' || codice === 'M1')) {
     toastErrore(
       nome +
-        ': l ASS diventa malattia con «Certificato ricevuto» (tasto destro sulla cella, permesso Storico HR · modificare), che aggiorna anche Diario e Rapporto.',
+        ': l’ASS diventa malattia con «Certificato ricevuto» (tasto destro sulla cella, permesso Storico HR · modificare), che aggiorna anche Diario e Rapporto.',
       9000,
     );
     return false;
@@ -1223,7 +1223,7 @@ async function _pianoSalvaCellaBaseEsegui(nome, dstr, codice) {
       // SCRITTURA SU PIU CELLE: la conferma e una sola, data prima (con le protette
       // contate); le segnalazioni restano nel commento e si elencano alla fine
       if (avvisi.length) {
-        commentoRegole = '\u26a0 ' + avvisi.join(' \u00b7 ');
+        commentoRegole = 'ATTENZIONE: ' + avvisi.join(' \u00b7 ');
         blocco.avvisi.push(nome + ' ' + dstr.split('-').reverse().join('.') + ': ' + avvisi.join(' \u00b7 '));
       }
     } else if (avvisi.length || protetta) {
@@ -1248,7 +1248,7 @@ async function _pianoSalvaCellaBaseEsegui(nome, dstr, codice) {
         ))
       )
         return false;
-      if (avvisi.length) commentoRegole = '\u26a0 ' + avvisi.join(' \u00b7 ');
+      if (avvisi.length) commentoRegole = 'ATTENZIONE: ' + avvisi.join(' \u00b7 ');
     }
   }
   // la fotografia per Annulla si prende solo ora, dopo le conferme: una rinuncia
@@ -1327,7 +1327,7 @@ async function _pianoSalvaCellaBaseEsegui(nome, dstr, codice) {
         _pianoTestoTogliCopertura(nome, ritorno ? [{ data: dstr, codice: ritorno }] : [], cop),
         {
           titolo: (attuale === 'ASS' ? 'Assenza' : 'Malattia') + ' tolta: copertura',
-          ok: 'Sì, rimetti com era',
+          ok: 'Sì, rimetti com’era',
           annulla: 'No, resta la copertura',
         },
       );
@@ -1432,7 +1432,7 @@ async function _pianoSalvaCellaBaseEsegui(nome, dstr, codice) {
   } catch (e) {
     // la cella e scritta: qui si ferma solo il seguito (Diario, festivi, formazione)
     console.error(e);
-    toastErrore('Turno salvato, ma il seguito non e riuscito: ' + ((e && e.message) || e));
+    toastErrore('Turno salvato, ma il seguito non è riuscito: ' + ((e && e.message) || e));
   }
 }
 async function pianoCellaPrompt(nome, dstr) {

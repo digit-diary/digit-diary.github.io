@@ -291,6 +291,13 @@ function _unaVoltaAlGiorno(chiave) {
   } catch (e) {}
   return true;
 }
+// '2026-12' -> 'Dicembre 2026' (dentro una frase: 'dicembre 2026'). Per i testi a schermo.
+function meseInParole(ym, inFrase) {
+  const m = /^(\d{4})-(\d{2})/.exec(String(ym || ''));
+  if (!m || !MESI_FULL[parseInt(m[2]) - 1]) return String(ym || '');
+  const nome = MESI_FULL[parseInt(m[2]) - 1];
+  return (inFrase ? nome.toLowerCase() : nome) + ' ' + m[1];
+}
 function toast(m, durata, tipo) {
   const t = document.getElementById('toast');
   const originale = String(m == null ? '' : m);
@@ -805,7 +812,7 @@ function notifBannerClick() {
 }
 
 // FINESTRE A PROMESSA nel pwd-modal: chi aspetta una risposta dice qui cosa vale
-// "annulla". Chiusa cliccando fuori (maison-helpers.js) o con Esc, la promessa riceve quel
+// "annulla". Chiusa cliccando fuori o con Esc (finestre.js), la promessa riceve quel
 // valore invece di restare appesa: prima restava appesa e unaVoltaSola non liberava piu
 // il Salva del Diario. Il segno sta DENTRO il contenuto: cambiato il contenuto, sparisce.
 function pwdModalSeAnnullata(fn) {
@@ -828,13 +835,6 @@ function pwdModalAnnulla() {
     m._annulla = null;
     f();
   }
-}
-// c e una finestra a promessa aperta nel pwd-modal?
-function pwdModalInAttesa() {
-  const modal = document.getElementById('pwd-modal');
-  const b = document.getElementById('pwd-modal-content');
-  const m = b && b.querySelector('.pwd-modal-annulla');
-  return !!(modal && !modal.classList.contains('hidden') && m && m._annulla);
 }
 // QUANTO DUE NOMI SI SOMIGLIANO (23/10/2026), per la finestra "Nome simile": 0 = uguali,
 // Infinity = da non proporre. Errori di battitura ammessi in proporzione alla lunghezza
@@ -1464,6 +1464,11 @@ function settoreDopoAccesso(nome, scelto) {
       ripristinoT = null;
     }
   };
+  // pagina o scheda nuova: si parte apposta dall alto (navArrivoPagina), non e un salto
+  window._scrollRiparti = () => {
+    annullaRipristino();
+    lastY = 0;
+  };
   ['wheel', 'touchmove'].forEach((ev) => window.addEventListener(ev, annullaRipristino, { passive: true }));
   window.addEventListener(
     'scroll',
@@ -1491,3 +1496,51 @@ function settoreDopoAccesso(nome, scelto) {
     { passive: true },
   );
 })();
+
+// ETICHETTE COLLEGATE AI CAMPI (22/12/2026): molte etichette erano solo scritte vicino al
+// campo; il clic non lo apriva e chi usa un lettore dello schermo non sapeva cosa scrivere.
+// Si collegano da sole, anche nelle parti disegnate dopo.
+let _etichettaN = 0;
+function collegaEtichette(radice) {
+  (radice || document)
+    .querySelectorAll('.field > label, .pwd-field > label, .turno-field > label, .modulo-field > label, .filter-label')
+    .forEach((et) => {
+      if (et.dataset.collegata || et.htmlFor || et.querySelector('input,select,textarea')) return;
+      const campi = [...et.parentElement.querySelectorAll('input,select,textarea')].filter(
+        (x) => x.type !== 'hidden' && x.type !== 'file' && x.type !== 'checkbox' && x.type !== 'radio',
+      );
+      if (!campi.length) return;
+      et.dataset.collegata = '1';
+      const campo = campi[0];
+      // il testo della sola etichetta, senza gli aiuti piccoli accanto
+      const testo = [...et.childNodes]
+        .filter((n) => n.nodeType === 3)
+        .map((n) => n.textContent)
+        .join(' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (et.tagName === 'LABEL') {
+        if (!campo.id) campo.id = 'campo-' + ++_etichettaN;
+        et.htmlFor = campo.id;
+      } else if (testo && !campo.getAttribute('aria-label')) campo.setAttribute('aria-label', testo);
+    });
+  // date: il calendario nasconde il campo vero e ne mostra un altro, che resta senza nome
+  document.querySelectorAll('input.flatpickr-input[type="hidden"]').forEach((vero) => {
+    const visto = vero.nextElementSibling;
+    if (!visto || visto.tagName !== 'INPUT' || visto.getAttribute('aria-label')) return;
+    const et = vero.id && document.querySelector('label[for="' + CSS.escape(vero.id) + '"]');
+    const nome = vero.getAttribute('aria-label') || (et && et.textContent.trim());
+    if (!nome) return;
+    visto.setAttribute('aria-label', nome);
+    if (et) et.addEventListener('click', () => visto.focus());
+  });
+}
+if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined' && document.body) {
+  let attesa = null;
+  const fra = () => {
+    clearTimeout(attesa);
+    attesa = setTimeout(() => collegaEtichette(), 250);
+  };
+  new MutationObserver(fra).observe(document.body, { childList: true, subtree: true });
+  fra();
+}

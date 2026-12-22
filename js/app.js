@@ -41,6 +41,10 @@ function switchPage(name) {
   if (!_pagesAlwaysVisible.includes(name) && typeof isVis === 'function' && !isVis(_visKey)) {
     name = 'dashboard';
   }
+  const _primaPg = document.querySelector('.page.active');
+  const _cambia = !_primaPg || _primaPg.id !== 'page-' + name;
+  // dalla freccia Indietro la posizione e gia stata annotata (con la scheda di partenza)
+  if (_cambia && typeof navLasciaPagina === 'function' && !_navDaStoria) navLasciaPagina();
   // la scheda del collaboratore (o di un cliente Maison) non resta aperta sopra la pagina nuova
   chiudiSchedaProfilo();
   var _epf = document.getElementById('early-page-fix');
@@ -52,6 +56,7 @@ function switchPage(name) {
   const tb = document.querySelector('.nav-tab[data-page="' + name + '"]');
   if (tb) tb.classList.add('active');
   localStorage.setItem('pagina_corrente', name);
+  if (_cambia && typeof navArrivoPagina === 'function') navArrivoPagina();
   // freccia Indietro: la pagina entra nella cronologia (il Piano la registra con la sua scheda)
   if (name !== 'piano' && typeof navRegistra === 'function') navRegistra();
   if (typeof aggiornaMenuMobile === 'function') aggiornaMenuMobile();
@@ -420,7 +425,7 @@ function renderTipiUI() {
       tipoSelezionato === nomeCorrente('Assenza')
         ? 'Assenza in attesa di certificato: nel Piano ASS solo nei giorni con un turno (0 ore, il turno resta da coprire). Quando arriva il certificato, chi ha lo Storico HR usa «Certificato ricevuto».'
         : tipoSelezionato === nomeCorrente('Malattia')
-          ? 'Malattia con il certificato già presente. Se il certificato non c è ancora, scegli «Assenza».'
+          ? 'Malattia con il certificato già presente. Se il certificato non c’è ancora, scegli «Assenza».'
           : '';
     _initMalFlatpickr();
   }

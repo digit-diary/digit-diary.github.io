@@ -92,7 +92,7 @@ function _organicoCostiCardHtml() {
   return (
     '<h4 style="margin:16px 0 8px">Costi per le stime (facoltativo, solo amministratore)</h4>' +
     '<div style="border:1px solid var(--line);border-radius:3px;padding:10px 12px;background:var(--paper2);font-size:var(--fs-sm,.8125rem)">' +
-    '<p style="margin:0 0 8px;color:var(--muted);max-width:900px">Con i costi accesi ogni proposta e il simulatore mostrano quanto costano nei mesi rimasti e quanto costa ogni ora di carenza coperta: si confrontano le soluzioni anche in franchi. Sono costi medi, non stipendi di persone. Li vede solo chi vede questa scheda. Il costo annuo dei fissi comprende gli oneri del datore di lavoro; il costo orario degli ausiliari e il prezzo pagato all ora (nel calcolo si sceglie se e di base o comprensivo di vacanze e tredicesima, RAP Allegato 1) e non comprende gli oneri.</p>' +
+    '<p style="margin:0 0 8px;color:var(--muted);max-width:900px">Con i costi accesi ogni proposta e il simulatore mostrano quanto costano nei mesi rimasti e quanto costa ogni ora di carenza coperta: si confrontano le soluzioni anche in franchi. Sono costi medi, non stipendi di persone. Li vede solo chi vede questa scheda. Il costo annuo dei fissi comprende gli oneri del datore di lavoro; il costo orario degli ausiliari e il prezzo pagato all’ora (nel calcolo si sceglie se è di base o comprensivo di vacanze e tredicesima, RAP Allegato 1) e non comprende gli oneri.</p>' +
     '<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:end">' +
     '<label><input type="checkbox" id="org-costi-on"' +
     (on ? ' checked' : '') +
@@ -100,7 +100,7 @@ function _organicoCostiCardHtml() {
     '<label>Costo annuo di un tempo pieno (CHF, oneri compresi)<br><input id="org-costi-fisso" class="finestra-campo" style="width:140px;margin:0" inputmode="decimal" value="' +
     (c.fissoAnno || '') +
     '"></label>' +
-    '<label>Costo orario di un ausiliario (CHF, prezzo pagato all ora)<br><input id="org-costi-aus" class="finestra-campo" style="width:140px;margin:0" inputmode="decimal" value="' +
+    '<label>Costo orario di un ausiliario (CHF, prezzo pagato all’ora)<br><input id="org-costi-aus" class="finestra-campo" style="width:140px;margin:0" inputmode="decimal" value="' +
     (c.ausiliarioOra || '') +
     '"></label>' +
     '<button class="btn-export" onclick="organicoSalvaCosti()">Salva</button></div></div>'
@@ -361,7 +361,7 @@ function _organicoRicalcolaScenario() {
 // ---------------------------------------------------------------- vista
 async function _renderPianoOrganicoTab() {
   if (!organicoAttivo())
-    return '<div class="main-card"><div class="card-header">Organico</div><p style="padding:14px;color:var(--muted)">L analisi dell organico e disattivata. L amministratore la attiva in Piano &gt; Impostazioni.</p></div>';
+    return '<div class="main-card"><div class="card-header">Organico</div><p style="padding:14px;color:var(--muted)">L’analisi dell’organico è disattivata. L’amministratore la attiva in Piano &gt; Impostazioni.</p></div>';
   let s;
   try {
     s = await _organicoCalcola(false);
@@ -458,18 +458,16 @@ function _organicoVistaSituazione(s, x) {
   if (!x.futuri.length) h += '<b>Nessun mese rimasto con fabbisogno nel ' + anno + '.</b>';
   else if (ok)
     h +=
-      '<b>Il personale basta.</b> Nei ' +
-      x.futuri.length +
-      ' mesi rimasti del ' +
+      '<b>Il personale basta.</b> ' +
+      (x.futuri.length === 1 ? 'Nel mese rimasto del ' : 'Nei ' + x.futuri.length + ' mesi rimasti del ') +
       anno +
-      ' il fabbisogno e coperto, anche contando vacanze, malattie e impegni.';
+      ' il fabbisogno è coperto, anche contando vacanze, malattie e impegni.';
   else
     h +=
       '<b>Manca personale.</b> ' +
       (mesiSotto.length
         ? 'Ore insufficienti in ' +
-          mesiSotto.length +
-          ' mesi: ' +
+          (mesiSotto.length === 1 ? 'un mese: ' : mesiSotto.length + ' mesi: ') +
           mesiSotto.map((m) => _orgMeseNome(m.mese)).join(', ') +
           '. '
         : '') +
@@ -481,7 +479,7 @@ function _organicoVistaSituazione(s, x) {
       ' Sotto, cosa conviene fare.';
   h += '</div>';
   const tile = (val, lbl, sotto, col) =>
-    '<div class="scheda-kpi" style="min-width:170px"><div class="kpi-val" style="color:' +
+    '<div class="scheda-kpi"><div class="kpi-val" style="color:' +
     (col || 'var(--ink)') +
     '">' +
     val +
@@ -492,7 +490,7 @@ function _organicoVistaSituazione(s, x) {
     '</div>';
   const serv = x.media((m) => m.fteNecessari);
   const disp = x.media((m) => m.fteDisponibili);
-  h += '<div class="scheda-kpi-grid" style="margin-bottom:14px">';
+  h += '<div class="scheda-kpi-grid org-numeri">';
   h += tile(
     x.persone.length,
     'Persone in organico',
@@ -518,7 +516,7 @@ function _organicoVistaSituazione(s, x) {
   // COSA CONVIENE FARE (suggerimenti)
   h += '<h4 style="margin:6px 0 8px">Cosa conviene fare</h4>';
   if (!s.sugg.length)
-    h += '<p style="color:var(--muted)">Niente da fare: il fabbisogno e coperto nei mesi rimasti.</p>';
+    h += '<p style="color:var(--muted)">Niente da fare: il fabbisogno è coperto nei mesi rimasti.</p>';
   s.sugg.forEach((g, i) => {
     const colore = g.informativo ? 'var(--line)' : g.tipo === 'margine' ? 'var(--c-verde,#2c6e49)' : 'var(--accent2)';
     h +=
@@ -588,7 +586,7 @@ function _organicoTabellaSemplice(A, B) {
     const parola = st === 'sotto' ? 'manca personale' : st === 'margine' ? 'coperto, con margine' : 'coperto';
     h +=
       '<tr' +
-      (x.passato ? ' style="opacity:.6"' : '') +
+      (x.passato ? ' class="org-passato"' : '') +
       '><td style="text-align:left;font-weight:600">' +
       _orgMeseNome(x.mese) +
       (x.passato ? ' <span style="font-weight:400;color:var(--muted)">passato</span>' : '') +
@@ -647,7 +645,7 @@ function _organicoTabellaMesi(A, B) {
   h += th('Mese') + th('Ore richieste', 'Posti del fabbisogno per la durata dei turni');
   h += th(
     'Ore di contratto',
-    'Somma delle ore di contratto dell organico del mese (ausiliari alla percentuale di pianificazione)',
+    'Somma delle ore di contratto dell’organico del mese (ausiliari alla percentuale di pianificazione)',
   );
   h +=
     th('Vacanze') +
@@ -669,7 +667,7 @@ function _organicoTabellaMesi(A, B) {
     const o = x.offerta;
     h +=
       '<tr' +
-      (x.passato ? ' style="opacity:.75"' : '') +
+      (x.passato ? ' class="org-passato"' : '') +
       '><td style="text-align:left;font-weight:600">' +
       _orgMeseNome(x.mese) +
       (x.passato ? ' <span style="font-weight:400;color:var(--muted)">consuntivo</span>' : '') +
@@ -977,7 +975,7 @@ function _organicoVerificaHtml(s) {
   if (!v.righe.length)
     return h + '<p style="color:var(--muted)">Nessun mese chiuso con fabbisogno nel ' + s.base.anno + '.</p>';
   h +=
-    '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin:0 0 6px;max-width:900px">Per ogni mese chiuso: la carenza di ore che il modello calcola con le assenze vere, accanto a quello che e successo davvero. Ore scoperte = posti del fabbisogno rimasti senza nessuno; ore oltre contratto = ore fatte in più dai fissi; ore non usate = ore di contratto dei fissi rimaste sotto il dovuto. La diagnosi dice da dove venivano i buchi.</p>';
+    '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin:0 0 6px;max-width:900px">Per ogni mese chiuso: la carenza di ore che il modello calcola con le assenze vere, accanto a quello che è successo davvero. Ore scoperte = posti del fabbisogno rimasti senza nessuno; ore oltre contratto = ore fatte in più dai fissi; ore non usate = ore di contratto dei fissi rimaste sotto il dovuto. La diagnosi dice da dove venivano i buchi.</p>';
   const DIAG = {
     organico: [
       'mancavano ore',
@@ -1028,7 +1026,7 @@ function _organicoVerificaHtml(s) {
     (nDist
       ? '<b>' +
         nDist +
-        '</b> mesi con posti scoperti mentre c erano ore libere: li conviene guardare la distribuzione dei turni e le abilitazioni ai gruppi (tabella per reparto interno), prima di aggiungere persone. '
+        '</b> mesi con posti scoperti mentre c’erano ore libere: li conviene guardare la distribuzione dei turni e le abilitazioni ai gruppi (tabella per reparto interno), prima di aggiungere persone. '
       : '') +
     (v.correlazione != null
       ? 'Correlazione tra carenza del modello e pressione reale (ore scoperte + ore oltre contratto): ' +
@@ -1056,7 +1054,7 @@ function _organicoMetodoHtml(s) {
     (52 - P.domenicheLibere) +
     '/52 x quota di presenza), perché ognuno ha ' +
     P.domenicheLibere +
-    ' domeniche libere all anno. Una persona a tempo parziale conta come una persona intera nel giorno in cui lavora.</p>';
+    ' domeniche libere all’anno. Una persona a tempo parziale conta come una persona intera nel giorno in cui lavora.</p>';
   h +=
     '<p style="margin:0 0 6px"><b>3. Affidabilita.</b> Le malattie arrivano a caso: con la distribuzione binomiale (posti del giorno, tasso di malattia del mese) si calcola quante persone a chiamata servono perché nel ' +
     Math.round(P.livelloServizio * 100) +
@@ -1075,18 +1073,18 @@ function _organicoMetodoHtml(s) {
       .join('') +
     '</select></p>';
   h +=
-    '<p style="margin:0 0 6px"><b>Dati.</b> Mesi passati: assenze vere dal piano. Mesi futuri: vacanze, CGF e congedi già nel piano; dove il mese non e ancora pianificato, la quota media del diritto annuo; malattie e impegni dal tasso storico del mese, avvicinato alla media annua quando i giorni osservati sono pochi. I turni fatti in un altro settore contano come impegni. Organico = collaboratori di questo settore (chi copre da un altro resta nel suo).</p>';
+    '<p style="margin:0 0 6px"><b>Dati.</b> Mesi passati: assenze vere dal piano. Mesi futuri: vacanze, CGF e congedi già nel piano; dove il mese non è ancora pianificato, la quota media del diritto annuo; malattie e impegni dal tasso storico del mese, avvicinato alla media annua quando i giorni osservati sono pochi. I turni fatti in un altro settore contano come impegni. Organico = collaboratori di questo settore (chi copre da un altro resta nel suo).</p>';
   h +=
-    '<p style="margin:0 0 6px"><b>Suggerimenti.</b> Una carenza presente in tutti i mesi rimasti diventa un fisso (o percentuali più alte per chi lo desidera); una carenza solo in alcuni mesi un ausiliario per quel periodo; poche persone per domeniche e punte un ausiliario a percentuale bassa. Ogni suggerimento mostra l effetto ricalcolato. Sono proposte da valutare, non decisioni automatiche.</p>' +
-    '<p style="margin:0 0 6px"><b>Per gruppo.</b> Per ogni gruppo dei turni (sala, cassa, accoglienza...) servono abbastanza persone abilitate per il giorno di punta, e le loro ore nette devono bastare per le ore del gruppo (lavorano anche negli altri gruppi, quindi e il minimo). Quando mancano, prima si propone di formare chi c e già, partendo da chi ha più ore libere; se non basta, le proposte di assunzione dicono quale profilo cercare.</p>' +
+    '<p style="margin:0 0 6px"><b>Suggerimenti.</b> Una carenza presente in tutti i mesi rimasti diventa un fisso (o percentuali più alte per chi lo desidera); una carenza solo in alcuni mesi un ausiliario per quel periodo; poche persone per domeniche e punte un ausiliario a percentuale bassa. Ogni suggerimento mostra l’effetto ricalcolato. Sono proposte da valutare, non decisioni automatiche.</p>' +
+    '<p style="margin:0 0 6px"><b>Per gruppo.</b> Per ogni gruppo dei turni (sala, cassa, accoglienza...) servono abbastanza persone abilitate per il giorno di punta, e le loro ore nette devono bastare per le ore del gruppo (lavorano anche negli altri gruppi, quindi è il minimo). Quando mancano, prima si propone di formare chi c’è già, partendo da chi ha più ore libere; se non basta, le proposte di assunzione dicono quale profilo cercare.</p>' +
     (P.costi
       ? '<p style="margin:0 0 6px"><b>Costi.</b> Ore di contratto in più nei mesi rimasti per il costo orario: fisso = ' +
         _orgCHF(P.costi.fissoAnno) +
-        ' all anno / ' +
+        ' all’anno / ' +
         P.oreSett * 52 +
         ' ore; ausiliario = ' +
         _orgCHF(P.costi.ausiliarioOra) +
-        ' all ora sulle ore pianificate. Spostare vacanze e formare chi c e già non aggiungono ore di contratto (la formazione ha costi propri, non calcolati).</p>'
+        ' all’ora sulle ore pianificate. Spostare vacanze e formare chi c’è già non aggiungono ore di contratto (la formazione ha costi propri, non calcolati).</p>'
       : '');
   h += '</div>';
   return h;
@@ -1126,7 +1124,7 @@ function organicoAggiungiIpotesi() {
     return;
   }
   if (dal.substring(0, 4) !== String(anno) || al.substring(0, 4) !== String(anno)) {
-    toast('Le date devono stare nel ' + anno + ' (l anno dell analisi)');
+    toast('Le date devono stare nel ' + anno + ' (l’anno dell’analisi)');
     return;
   }
   // orario dalle / alle: ore al giorno per i giorni a settimana = la percentuale
@@ -1191,7 +1189,7 @@ function organicoAggiungiIpotesi() {
   _orgStato.scenario.aggiunte.push({
     maggiorazioni: maggiorazioni,
     prezzoTipo: jolly ? prezzoTipo : null,
-    // indennita RAP calcolate anche sul supplemento notturno (salario delle ore lavorate)
+    // indennità RAP calcolate anche sul supplemento notturno (salario delle ore lavorate)
     fattoreCosto: fattoreCosto,
     jolly: jolly,
     pct: pct,
@@ -1257,7 +1255,7 @@ async function organicoRapportoPdf() {
   const pw = doc.internal.pageSize.getWidth();
   const repLbl = typeof repartoLabel === 'function' ? repartoLabel(s.dati.reparto) : s.dati.reparto;
   doc.setFontSize(15);
-  doc.text('Analisi dell organico · ' + repLbl + ' · ' + A.anno, 14, 16);
+  doc.text('Analisi dell’organico · ' + repLbl + ' · ' + A.anno, 14, 16);
   doc.setFontSize(9);
   doc.setTextColor(100);
   doc.text(
@@ -1283,7 +1281,7 @@ async function organicoRapportoPdf() {
     y += righe.length * 4.2 + 2;
   };
   testo('Suggerimenti', 11);
-  if (!s.sugg.length) testo('Nessun intervento suggerito: il fabbisogno e coperto nei mesi rimasti.');
+  if (!s.sugg.length) testo('Nessun intervento suggerito: il fabbisogno è coperto nei mesi rimasti.');
   s.sugg.forEach((g) => {
     testo(
       '- ' +
@@ -1403,7 +1401,7 @@ async function organicoRapportoPdf() {
   testo(
     'Ore: ore richieste dal fabbisogno contro ore nette (contratto meno vacanze, CGF, malattie, altri impegni e congedi non pagati). Persone: minimo di presenti per il giorno di punta e per le domeniche (' +
       s.par.domenicheLibere +
-      ' libere all anno a testa). Affidabilita: riserva a chiamata per coprire le malattie improvvise nel ' +
+      ' libere all’anno a testa). Affidabilita: riserva a chiamata per coprire le malattie improvvise nel ' +
       Math.round(s.par.livelloServizio * 100) +
       '% dei giorni (distribuzione binomiale). Mesi passati con i dati veri, mesi futuri con le assenze note più le malattie attese dallo storico. Tasso di malattia osservato: ' +
       _orgUno(A.tassi.media.malattia * 100) +
@@ -1415,7 +1413,7 @@ async function organicoRapportoPdf() {
 }
 
 // MAGGIORAZIONI SECONDO IL RAP (Allegato 1), percentuali dalle Regole:
-//  - ausiliari: indennita vacanze 8.33% (4 settimane) o 10.65% (5) e tredicesima 8.33%
+//  - ausiliari: indennità vacanze 8.33% (4 settimane) o 10.65% (5) e tredicesima 8.33%
 //    sul salario orario, pagate con le ore lavorate. Si aggiungono solo se il prezzo
 //    inserito e il SALARIO DI BASE; con il prezzo COMPRENSIVO sono gia dentro;
 //  - notturno: 10% delle ore fra notte_inizio e notte_fine (tempo libero pagato);
@@ -1441,9 +1439,9 @@ function _orgSelPrezzo(id, val) {
   return (
     '<select id="' +
     id +
-    '" title="RAP Allegato 1: con il salario di base si aggiungono indennita vacanze e tredicesima; il prezzo comprensivo le contiene già"><option value="base"' +
+    '" title="RAP Allegato 1: con il salario di base si aggiungono indennità vacanze e tredicesima; il prezzo comprensivo le contiene già"><option value="base"' +
     (val !== 'comprensivo' ? ' selected' : '') +
-    '>Salario di base (+ indennita RAP)</option><option value="comprensivo"' +
+    '>Salario di base (+ indennità RAP)</option><option value="comprensivo"' +
     (val === 'comprensivo' ? ' selected' : '') +
     '>Comprensivo di vacanze e 13a</option></select>'
   );
@@ -1708,7 +1706,7 @@ function organicoCalcola() {
   const base = ore * prezzo;
   const cNotte = oreNotte * prezzo * (pNotte / 100);
   const cFest = oreFestivi * prezzo * (rap.festivo / 100);
-  // indennita RAP sul salario delle ore lavorate (con supplementi), solo con il salario di base
+  // indennità RAP sul salario delle ore lavorate (con supplementi), solo con il salario di base
   const cInd = (base + cNotte + cFest) * ((pVac + p13) / 100);
   const tot = base + cNotte + cFest + cInd;
   const f1 = (x) => (Math.round(x * 10) / 10).toLocaleString('it-CH');
@@ -1843,13 +1841,13 @@ function organicoCalcStampa() {
         ? ' · prezzo ' +
           (c.prezzoTipo === 'comprensivo'
             ? 'comprensivo di vacanze e tredicesima'
-            : 'salario di base (+ indennita RAP, vacanze ' + (c.vac5 ? '5' : '4') + ' settimane)')
+            : 'salario di base (+ indennità RAP, vacanze ' + (c.vac5 ? '5' : '4') + ' settimane)')
         : '') +
       '</p><table><thead><tr><th>Dalle</th><th>Alle</th><th>Giorni</th><th>Persone insieme</th></tr></thead><tbody>' +
       postazioni +
       '</tbody></table><h2>Risultato</h2>' +
       c.stampa.replace(/ style="[^"]*"/g, '').replace(/<button[^>]*>.*?<\/button>/g, '') +
-      '<h2>Come si legge</h2><p class="nota">Le persone necessarie sono il più alto di due conti: le ore delle postazioni divise per le ore nette di una persona (giorni del periodo x ore settimanali di un tempo pieno / 7 x percentuale, meno le assenze medie dello storico del settore: malattie, impegni, vacanze), e le persone che devono essere presenti insieme nelle ore più cariche, sempre con le assenze. Riposi settimanali, malattie e vacanze sono quindi già compresi. Costi secondo il RAP (Allegato 1): notturno 10% sulle ore fra le 23 e le 6; per gli ausiliari 50% nei festivi parificati alle domeniche e, con il salario di base, indennita vacanze e tredicesima. Per gli ausiliari non comprende gli oneri sociali del datore di lavoro. E un calcolo su ore e presenze: il rispetto di riposi minimi e giorni di fila persona per persona si verifica con il piano.</p></body></html>',
+      '<h2>Come si legge</h2><p class="nota">Le persone necessarie sono il più alto di due conti: le ore delle postazioni divise per le ore nette di una persona (giorni del periodo x ore settimanali di un tempo pieno / 7 x percentuale, meno le assenze medie dello storico del settore: malattie, impegni, vacanze), e le persone che devono essere presenti insieme nelle ore più cariche, sempre con le assenze. Riposi settimanali, malattie e vacanze sono quindi già compresi. Costi secondo il RAP (Allegato 1): notturno 10% sulle ore fra le 23 e le 6; per gli ausiliari 50% nei festivi parificati alle domeniche e, con il salario di base, indennità vacanze e tredicesima. Per gli ausiliari non comprende gli oneri sociali del datore di lavoro. E un calcolo su ore e presenze: il rispetto di riposi minimi e giorni di fila persona per persona si verifica con il piano.</p></body></html>',
   );
   w.document.close();
   setTimeout(() => w.print(), 300);

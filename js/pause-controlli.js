@@ -24,7 +24,7 @@
  * Le righe C8 sono rotazioni tra i cassieri, non cambi per la pausa: chi e
  * su C8 senza colonna propria non si controlla. Chi e su C8 e ha una colonna
  * propria solo per una parte della notte (es. CD 07 dalle 01.45) riceve le altre
- * pause da chi da le pause in cassa (righe C8 di CD 03 fuori dalla sua colonna):
+ * pause da chi dà le pause in cassa (righe C8 di CD 03 fuori dalla sua colonna):
  * quelle righe sono sue finche aspetta una pausa di quella durata.
  */
 (function (root, factory) {
@@ -449,7 +449,7 @@
         if (x.ini < p.ini || x.fin > p.fin)
           out.push({
             tipo: 'turno',
-            testo: 'la pausa ' + fascia(x) + ' e fuori dal turno ' + ora(p.ini) + '-' + ora(p.fin),
+            testo: 'la pausa ' + fascia(x) + ' è fuori dal turno ' + ora(p.ini) + '-' + ora(p.fin),
           });
       });
     return out;
@@ -557,7 +557,7 @@
       const chi = p.nome + ' (' + norm(p.turno) + (p.ini != null ? ', ' + ora(p.ini) + '-' + ora(p.fin) : '') + ')';
       e.prob.forEach((x) => avvisi.push({ tipo: x.tipo, nome: p.nome, testo: chi + ': ' + x.testo, celle: celle }));
     });
-    // VENERDI E SABATO chi da le pause in cassa (colonne CD, C8...) resta in cassa: una
+    // VENERDI E SABATO chi dà le pause in cassa (colonne CD, C8...) resta in cassa: una
     // riga di una postazione di sala nella sua colonna si segnala (decisione del titolare
     // 05.10). Prima la regola valeva solo quando le pause si generavano: una riga scritta
     // a mano o un foglio vecchio non dava avviso.
@@ -579,7 +579,7 @@
                 x.pos +
                 ' in sala alle ' +
                 ora(x.ini) +
-                ': il venerdì e il sabato chi da le pause in cassa resta in cassa',
+                ': il venerdì e il sabato chi dà le pause in cassa resta in cassa',
               celle: [x.r + '|' + b.base],
             });
           }),

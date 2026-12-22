@@ -92,7 +92,16 @@ function _finestraMostra(tipo, testo, predefinito, opz) {
       '</div></div>';
     // testi inseriti come testo, mai come HTML
     velo.querySelector('h3').textContent = titolo;
-    velo.querySelector('.finestra-testo').textContent = t;
+    // il segnale di attenzione resta nel testo (decide il comportamento), a schermo e un icona
+    const corpo = velo.querySelector('.finestra-testo');
+    t.split(/\u26a0\ufe0f?\s?/).forEach((pezzo, i) => {
+      if (i) {
+        const ic = document.createElement('i');
+        ic.className = 'icx icx-avviso';
+        corpo.append(ic, ' ');
+      }
+      corpo.append(pezzo);
+    });
     if (tipo === 'scelta')
       velo.querySelectorAll('[data-i]').forEach((b) => (b.textContent = opz.scelte[b.dataset.i].etichetta));
     else velo.querySelector('.finestra-ok').textContent = okLbl;
@@ -358,3 +367,233 @@ function _finestraModulo(testo, gruppi, opz) {
     primo.focus();
   });
 }
+
+// FINESTRE GRANDI DELLA PAGINA (modifica, coperture, report, cambio tipo...): stesso
+// comportamento delle altre (controllo del 22/12/2026). All apertura il fuoco entra nella
+// finestra e Tab ci resta dentro; Esc e il clic fuori valgono come Annulla, ma se qualcosa e
+// cambiato prima si chiede: un clic fuori posto buttava via tutto il testo scritto.
+const FINESTRE_PAGINA = ['pwd-modal', 'modal-overlay', 'operatore-modal', 'note-modal', 'profilo-modal'];
+// valori dei campi e pulsanti a scelta (tipo evento, giorni...), per sapere se e cambiato qualcosa
+function _finestraFoto(radice) {
+  const out = new Map();
+  if (!radice) return out;
+  radice.querySelectorAll('input,select,textarea,.tipo-tag,[aria-pressed]').forEach((el) => {
+    if (el.type === 'search' || el.type === 'file' || el.closest('[data-solo-filtro]')) return;
+    out.set(el, _finestraValore(el));
+  });
+  return out;
+}
+function _finestraValore(el) {
+  if (el.type === 'checkbox' || el.type === 'radio') return el.checked ? '1' : '0';
+  if (el.matches('input,select,textarea')) return String(el.value);
+  return el.className + '|' + (el.getAttribute('aria-pressed') || '');
+}
+function _finestraCambiata(foto) {
+  if (!foto) return false;
+  for (const [el, v] of foto) if (_finestraValore(el) !== v) return true;
+  return false;
+}
+// finestre da cui non si esce senza rispondere: la prima password, un codice da salvare
+function _finestraObbligatoria(box) {
+  if (!box) return false;
+  if (box.querySelector('.recovery-code-box')) return true;
+  const t = box.textContent || '';
+  return ['predefinita', 'Password impostata', 'Reimpostata', 'Benvenuto', 'scegli una nuova'].some((x) =>
+    t.includes(x),
+  );
+}
+(function () {
+  if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return;
+  const stato = {}; // id -> { foto, titolo, sporca, prima }
+  const aperta = (el) => !!el && !el.classList.contains('hidden');
+  const contenuto = (el) => el.querySelector('.pwd-modal-box,.modal-box,.profilo-box') || el.firstElementChild;
+  // quella piu in alto fra quelle aperte (la modifica si apre anche sopra la scheda)
+  const inCima = () => {
+    const ap = FINESTRE_PAGINA.map((id) => document.getElementById(id)).filter(aperta);
+    return ap.sort((a, b) => (+getComputedStyle(b).zIndex || 0) - (+getComputedStyle(a).zIndex || 0))[0] || null;
+  };
+  const altraSopra = () =>
+    [...document.querySelectorAll('.finestra-velo, .fz-velo, .flatpickr-calendar.open, #pdf-preview-modal')].some(
+      (x) => !x.hidden && !x.classList.contains('hidden') && x.getClientRects().length,
+    );
+  const titoloDi = (box) => ((box.querySelector('h3,h2') || {}).textContent || '').trim();
+  // fotografia al primo gesto: i valori di partenza sono gia tutti a posto
+  const controlla = (el) => {
+    const box = contenuto(el);
+    const s = (stato[el.id] = stato[el.id] || {});
+    if (!box) return s;
+    const campi = s.foto ? [...s.foto.keys()] : [];
+    const ridisegnata = !s.foto || (campi.length && !campi.some((c) => box.contains(c)));
+    if (ridisegnata) {
+      // stesso titolo = la finestra si e ridisegnata mentre si lavorava: cio che era cambiato resta cambiato
+      s.sporca = !!s.foto && s.titolo === titoloDi(box) && (s.sporca || _finestraCambiata(s.foto));
+      s.foto = _finestraFoto(box);
+      s.titolo = titoloDi(box);
+    }
+    return s;
+  };
+  const annulla = (el) => {
+    const box = contenuto(el);
+    // il pulsante Annulla (o Chiudi) della finestra: cosi si chiude sempre nello stesso modo
+    const b = [...box.querySelectorAll('.btn-modal-cancel,.pwd-modal-btns button,.modal-btns button')].find(
+      (x) => /^(annulla|chiudi)$/i.test(x.textContent.trim()) && !x.disabled && x.getClientRects().length,
+    );
+    if (b) b.click();
+    if (!aperta(el)) return;
+    if (b) return; // il suo Annulla ha chiesto conferma o torna a un passo prima
+    if (el.id === 'pwd-modal' && typeof pwdModalAnnulla === 'function') pwdModalAnnulla();
+    else if (el.id === 'modal-overlay' && typeof chiudiModal === 'function') chiudiModal();
+    else if (el.id === 'profilo-modal' && typeof chiudiSchedaProfilo === 'function') chiudiSchedaProfilo();
+    else el.classList.add('hidden');
+  };
+  let chiedo = false;
+  const _domandaCambi = () =>
+    chiediConferma('Hai cambiato qualcosa in questa finestra: chiudere senza salvare?', {
+      titolo: 'Modifiche non salvate',
+      ok: 'Chiudi senza salvare',
+      annulla: 'Continua a scrivere',
+      pericolo: true,
+      attenzione: true, // un Invio dato per abitudine non deve buttare via il testo
+    });
+  const chiudi = async (el) => {
+    if (chiedo || _finestraObbligatoria(contenuto(el))) return;
+    const s = controlla(el);
+    if (el.id !== 'profilo-modal' && (s.sporca || _finestraCambiata(s.foto))) {
+      chiedo = true;
+      const si = await _domandaCambi().finally(() => (chiedo = false));
+      if (!si || !aperta(el)) return;
+    }
+    annulla(el);
+  };
+  FINESTRE_PAGINA.forEach((id) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-modal', 'true');
+    // si chiude solo se il clic comincia e finisce fuori: selezionando un testo e lasciando
+    // il mouse oltre il bordo la finestra spariva
+    let giuFuori = false;
+    el.addEventListener('mousedown', (e) => (giuFuori = e.target === el));
+    el.addEventListener('click', (e) => {
+      if (e.target === el && giuFuori && id !== 'operatore-modal') chiudi(el);
+    });
+    let era = aperta(el);
+    new MutationObserver(() => {
+      const ora = aperta(el);
+      if (ora === era) return;
+      era = ora;
+      if (!ora) {
+        const p = stato[id] && stato[id].prima;
+        delete stato[id];
+        // il fuoco torna dove era, se nel frattempo non e gia andato altrove
+        if (p && p.isConnected && (!document.activeElement || document.activeElement === document.body)) {
+          try {
+            p.focus({ preventScroll: true });
+          } catch (e) {}
+        }
+        return;
+      }
+      stato[id] = { prima: document.activeElement };
+      const box = contenuto(el);
+      if (!box) return;
+      el.setAttribute('aria-label', titoloDi(box) || 'Finestra');
+      if (el.contains(document.activeElement)) return;
+      // col dito niente tastiera che si apre da sola: il fuoco va al riquadro
+      const dito = window.matchMedia && matchMedia('(pointer: coarse)').matches;
+      const campo =
+        !dito &&
+        id !== 'profilo-modal' &&
+        [...box.querySelectorAll('input,select,textarea')].find(
+          (x) => !x.disabled && !x.readOnly && x.type !== 'hidden' && x.getClientRects().length,
+        );
+      if (!campo) box.tabIndex = -1;
+      (campo || box).focus({ preventScroll: true });
+      // l elenco dei nomi si apre quando si scrive, non da solo sopra il resto
+      box.querySelectorAll('.ac-drop.show').forEach((x) => x.classList.remove('show'));
+    }).observe(el, { attributes: true, attributeFilter: ['class'] });
+  });
+  ['pointerdown', 'keydown'].forEach((ev) =>
+    document.addEventListener(
+      ev,
+      () => {
+        const el = inCima();
+        if (el) controlla(el);
+      },
+      true,
+    ),
+  );
+  // LE ALTRE FINESTRE (.finestra-velo fatte dalle singole schede: Nuovo affiancamento,
+  // incolla, blocchi...): il fuoco entra e Esc preme il loro Annulla o Chiudi. Quelle che
+  // gestiscono gia Esc da sole fanno prima: qui si guarda se sono rimaste aperte. Le finestre
+  // di avanzamento (solo «Ferma») non si toccano.
+  const fotoVeli = new WeakMap();
+  const veloInCima = () => [...document.querySelectorAll('.finestra-velo')].filter((v) => !v.hidden).pop();
+  const annullaDi = (velo) =>
+    [...velo.querySelectorAll('.finestra-pulsanti button, .finestra-no')].find(
+      (b) => /^(annulla|chiudi)$/i.test(b.textContent.trim()) && !b.disabled,
+    );
+  const fotografa = () => {
+    const v = veloInCima();
+    if (v && !fotoVeli.has(v)) fotoVeli.set(v, _finestraFoto(v));
+  };
+  document.addEventListener('pointerdown', fotografa, true);
+  document.addEventListener('keydown', fotografa, true);
+  new MutationObserver((mm) => {
+    mm.forEach((m) =>
+      m.addedNodes.forEach((v) => {
+        if (!v.classList || !v.classList.contains('finestra-velo') || v.contains(document.activeElement)) return;
+        const box = v.firstElementChild;
+        if (!box || !annullaDi(v)) return;
+        if (!v.querySelector('[role="dialog"]')) {
+          box.setAttribute('role', 'dialog');
+          box.setAttribute('aria-modal', 'true');
+        }
+        box.tabIndex = -1;
+        box.focus({ preventScroll: true });
+      }),
+    );
+  }).observe(document.body, { childList: true });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || e.defaultPrevented || chiedo) return;
+    const velo = veloInCima();
+    if (!velo || document.querySelector('.flatpickr-calendar.open')) return;
+    setTimeout(async () => {
+      if (!velo.isConnected || velo !== veloInCima() || e.defaultPrevented) return;
+      const b = annullaDi(velo);
+      if (!b) return;
+      if (_finestraCambiata(fotoVeli.get(velo))) {
+        chiedo = true;
+        const si = await _domandaCambi().finally(() => (chiedo = false));
+        if (!si || !velo.isConnected) return;
+      }
+      b.click();
+    }, 0);
+  });
+  document.addEventListener('keydown', (e) => {
+    if ((e.key !== 'Escape' && e.key !== 'Tab') || e.defaultPrevented) return;
+    const el = inCima();
+    if (!el || altraSopra()) return;
+    if (e.key === 'Escape') {
+      // Esc chiude una finestra sola: quelle sotto non lo ricevono
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const elenco = el.querySelector('.ac-drop.show');
+      if (elenco) elenco.classList.remove('show');
+      else chiudi(el);
+      return;
+    }
+    const f = [...el.querySelectorAll('a[href],button,input,select,textarea,[tabindex]:not([tabindex="-1"])')].filter(
+      (x) => !x.disabled && x.getClientRects().length,
+    );
+    if (!f.length) return;
+    const dentro = el.contains(document.activeElement);
+    const ultimo = f[f.length - 1];
+    if (!dentro || (!e.shiftKey && document.activeElement === ultimo)) {
+      e.preventDefault();
+      f[0].focus();
+    } else if (e.shiftKey && (document.activeElement === f[0] || document.activeElement === contenuto(el))) {
+      e.preventDefault();
+      ultimo.focus();
+    }
+  });
+})();

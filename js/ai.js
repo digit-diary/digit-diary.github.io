@@ -310,7 +310,7 @@ async function aiUsa(id) {
   if (_aiConf.riserva === id) _aiConf.riserva = '';
   if ((AI_TIPI[f.tipo] || {}).chiave) await _aiLeggiChiave(id);
   await _aiSalvaConfig('fornitore in uso: ' + f.nome);
-  toast('Ora l intelligenza artificiale usa ' + f.nome);
+  toast('Ora l’intelligenza artificiale usa ' + f.nome);
 }
 async function aiImpostaRiserva(id) {
   _aiConf.riserva = id || '';
@@ -409,7 +409,7 @@ function _aiPreset(tipo, soloVista) {
         : tipo === 'lmstudio'
           ? 'Avviare il server di LM Studio e scrivere il nome del modello caricato.'
           : tipo === 'groq'
-            ? 'Servizio esterno: i nomi dei collaboratori vengono sostituiti prima dell invio.'
+            ? 'Servizio esterno: i nomi dei collaboratori vengono sostituiti prima dell’invio.'
             : 'Qualsiasi servizio con interfaccia chat/completions standard.';
 }
 async function aiSalvaFornitore(id) {

@@ -25,7 +25,7 @@ async function pianoCaricaDomenicheAnno() {
   const anno = parseInt(_pianoMeseSel.split('-')[0]);
   const el = document.getElementById('piano-domeniche-body');
   if (el)
-    el.innerHTML = '<p style="color:var(--muted);font-size:var(--fs-md,.875rem)">Conto le domeniche dell anno...</p>';
+    el.innerHTML = '<p style="color:var(--muted);font-size:var(--fs-md,.875rem)">Conto le domeniche dell’anno...</p>';
   const rep = _pianoReparto();
   const righe =
     (await secGet(
@@ -84,9 +84,9 @@ function _renderPianoDomenicheBody() {
   let h =
     '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-bottom:8px">Diritto: ' +
     diritto +
-    ' domeniche libere all anno (regola "Domeniche libere garantite in un anno") contate sulle settimane di lavoro: si tolgono le settimane di vacanza (indicazioni SECO all OLL 2, art. 12), con 5 settimane 12 x 47 / 52 = 10,85, cioè <b>11</b>; anche gli ausiliari, che per legge hanno almeno 4 settimane di vacanza pagate in percentuale (12 x 48 / 52 = 11,08, cioè 11). In proporzione ai mesi di contratto, dalla data di inizio (o fino alla fine del rapporto); un mese conta se il contratto ne copre almeno metà (inizio il 16.8: agosto conta, il 20.8 no). Si arrotonda da mezzo in su: inizio il 1.7 = 6 (primo anno: 4 settimane di vacanza), inizio a metà dicembre = 1. Senza data di inizio si contano i mesi con il piano e quelli che restano (segno *). Vacanza e malattia non contano né tra le libere né tra le lavorate (stesso criterio di Controlla le regole e di Benessere)' +
+    ' domeniche libere all’anno (regola "Domeniche libere garantite in un anno") contate sulle settimane di lavoro: si tolgono le settimane di vacanza (indicazioni SECO all’OLL 2, art. 12), con 5 settimane 12 x 47 / 52 = 10,85, cioè <b>11</b>; anche gli ausiliari, che per legge hanno almeno 4 settimane di vacanza pagate in percentuale (12 x 48 / 52 = 11,08, cioè 11). In proporzione ai mesi di contratto, dalla data di inizio (o fino alla fine del rapporto); un mese conta se il contratto ne copre almeno metà (inizio il 16.8: agosto conta, il 20.8 no). Si arrotonda da mezzo in su: inizio il 1.7 = 6 (primo anno: 4 settimane di vacanza), inizio a metà dicembre = 1. Senza data di inizio si contano i mesi con il piano e quelli che restano (segno *). Vacanza e malattia non contano né tra le libere né tra le lavorate (stesso criterio di Controlla le regole e di Benessere)' +
     (chkSab ? '; il sabato deve finire entro le 23, come in Controlla le regole' : '') +
-    '. Nei mesi senza piano non si conta nulla. Rosso = le domeniche rimaste nell anno non bastano più per arrivare al diritto: da li in poi vanno restituite per prime.</p>';
+    '. Nei mesi senza piano non si conta nulla. Rosso = le domeniche rimaste nell’anno non bastano più per arrivare al diritto: da li in poi vanno restituite per prime.</p>';
   h +=
     '<div style="overflow:auto;max-height:66vh"><table id="piano-domeniche-table" class="piano-table piano-fisse3" style="min-width:1050px;font-size:var(--fs-sm,.8125rem)"><thead><tr><th style="text-align:left">Collaboratore</th><th>Fun</th><th>%</th>';
   for (let m = 1; m <= 12; m++) h += '<th title="Domeniche libere nel mese">' + (MESI[m - 1] || m) + '</th>';
@@ -218,8 +218,8 @@ function _renderPianoDomenicheBody() {
       (critico
         ? ' title="Restano ' +
           restano +
-          ' da dare ma nell anno ' +
-          (futureP === 1 ? 'c è solo 1 domenica futura' : 'ci sono solo ' + futureP + ' domeniche future') +
+          ' da dare ma nell’anno ' +
+          (futureP === 1 ? 'c’è solo 1 domenica futura' : 'ci sono solo ' + futureP + ' domeniche future') +
           '"'
         : notaSosp
           ? ' title="' + escP(notaSosp) + '"'
@@ -380,7 +380,7 @@ async function caricaBenesserePiano() {
       (typeof PianoRegole !== 'undefined' && PianoRegole.quotaDomeniche
         ? PianoRegole.quotaDomeniche(sog.domenicheAnno, 12, PianoRegole.fattoreVacanzeDomeniche(sog.vacBase2))
         : sog.domenicheAnno) +
-      ' domeniche libere all anno, tolte le vacanze) valgono per tutti. I turni del mattino e le malattie non pesano. Passa il mouse su una riga per tutte le voci; le soglie si cambiano in Regole, gruppo Benessere.</p>';
+      ' domeniche libere all’anno, tolte le vacanze) valgono per tutti. I turni del mattino e le malattie non pesano. Passa il mouse su una riga per tutte le voci; le soglie si cambiano in Regole, gruppo Benessere.</p>';
     h +=
       '<p style="font-size:var(--fs-base,.9375rem);margin:6px 0 8px">' +
       '<b style="color:' +
@@ -505,7 +505,7 @@ function _benTabella(lista, titolo) {
     '<div style="overflow-x:auto"><table class="piano-table benessere-tab" style="min-width:980px;font-size:var(--fs-base,.9375rem)"><thead><tr>' +
     th('nome', 'Collaboratore', '', true) +
     th('stato', 'Stato', 'Il livello più alto fra le voci; le note sulle scelte non contano') +
-    '<th style="text-align:left;min-width:320px">Perché</th>' +
+    '<th style="text-align:left;min-width:320px;width:50%">Perché</th>' +
     th('notti', 'Notti', 'Turni con almeno 3 ore nella fascia notturna, sui giorni lavorati') +
     th('we', 'Weekend', 'Weekend (sabato o domenica) lavorati su quelli del periodo') +
     th('domLib', 'Dom. libere', 'Domeniche libere valide da gennaio alla fine del periodo') +
@@ -659,7 +659,7 @@ function _benesserePeriodoLbl(ris) {
     ris.a.substring(0, 4) +
     '</b> (' +
     giorni +
-    ' giorni con piano). I giorni senza piano restano fuori dai conti, e così i giorni prima dell assunzione e dopo la fine del rapporto (anche nelle medie dei colleghi); le domeniche libere si contano da gennaio, perché il minimo è annuale.'
+    ' giorni con piano). I giorni senza piano restano fuori dai conti, e così i giorni prima dell’assunzione e dopo la fine del rapporto (anche nelle medie dei colleghi); le domeniche libere si contano da gennaio, perché il minimo è annuale.'
   );
 }
 // Ordina senza ricalcolare: si riusa l ultimo risultato
@@ -827,7 +827,7 @@ function _renderPianoTurniCard() {
         (t.attivo !== false ? ' checked' : '') +
         ' onchange="salvaPianoTurno(' +
         t.id +
-        ',\'attivo\',this.checked)"></td><td style="white-space:nowrap"><button class="btn-add-tipo" style="padding:3px 8px;font-size:var(--fs-sm,.8125rem)" title="Nuovo orario e nuove ore da una data: i giorni prima restano con l orario di prima (ore dei mesi passati invariate)" onclick="pianoTurnoOrarioDa(' +
+        ',\'attivo\',this.checked)"></td><td style="white-space:nowrap"><button class="btn-add-tipo" style="padding:3px 8px;font-size:var(--fs-sm,.8125rem)" title="Nuovo orario e nuove ore da una data: i giorni prima restano con l’orario di prima (ore dei mesi passati invariate)" onclick="pianoTurnoOrarioDa(' +
         t.id +
         ')">Orario da una data</button>' +
         (_pianoTurnoVersioni(t).length
@@ -920,7 +920,7 @@ function _pianoModificheHtml() {
       )
       .join('') +
     '</ul>' +
-    '<button class="btn-export" style="font-size:var(--fs-sm,.8125rem);padding:4px 10px" onclick="window._pianoModifiche=[];renderPiano()">Ho visto, chiudi l elenco</button>' +
+    '<button class="btn-export" style="font-size:var(--fs-sm,.8125rem);padding:4px 10px" onclick="window._pianoModifiche=[];renderPiano()">Ho visto, chiudi l’elenco</button>' +
     '</div>'
   );
 }
@@ -943,7 +943,7 @@ function _pianoValidaTurno(campo, valore, t) {
     if (!/^[A-Z0-9]{1,6}$/i.test(v))
       return 'La sigla deve avere da 1 a 6 lettere o cifre, senza spazi (es. C0, Z8, L1)';
     if (pianoCodiciCache.some((c) => String(c.codice).toUpperCase() === v.toUpperCase()))
-      return 'La sigla ' + v.toUpperCase() + ' e già un codice speciale (V, M, C, CGF...): scegline un altra';
+      return 'La sigla ' + v.toUpperCase() + ' è già un codice speciale (V, M, C, CGF...): scegline un’altra';
     if (
       pianoTurniCache.some(
         (x) =>
@@ -990,9 +990,9 @@ async function salvaPianoTurno(id, campo, valore) {
         (campo === 'gruppo'
           ? 'Spostare ' +
             tV.codice +
-            ' dall area ' +
+            ' dall’area ' +
             (tV.gruppo || '-') +
-            ' all area ' +
+            ' all’area ' +
             String(valore).trim().toUpperCase() +
             '?'
           : campo === 'tipo'
@@ -1082,7 +1082,7 @@ async function pianoTurnoOrarioDa(id) {
   const oggi = new Date();
   const primo = new Date(oggi.getFullYear(), oggi.getMonth() + 1, 1);
   const dalT = await chiediTesto(
-    'Da quale giorno vale? (gg.mm.aaaa) I giorni prima restano con l orario di adesso.',
+    'Da quale giorno vale? (gg.mm.aaaa) I giorni prima restano con l’orario di adesso.',
     String(primo.getDate()).padStart(2, '0') +
       '.' +
       String(primo.getMonth() + 1).padStart(2, '0') +
@@ -1193,14 +1193,14 @@ async function _pianoDipendenzeTurno(t, campo, valore) {
   );
   const gruppoSparisce = !!gr && t.attivo !== false && !altriDelGruppo.length;
   if (gruppoSparisce) {
-    out.push('l area ' + gr + ' resta senza turni attivi');
+    out.push('l’area ' + gr + ' resta senza turni attivi');
     const regG = pianoRegoleGruppoCache.filter(
       (r) => r.attivo !== false && (r.reparto_dip || 'slots') === rep && String(r.gruppo || '').toUpperCase() === gr,
     );
     if (regG.length)
       out.push(
         plur(regG.length, 'regola di gruppo', 'regole di gruppo') +
-          ' dell area ' +
+          ' dell’area ' +
           gr +
           ': ' +
           regG.map(frase).join('; '),
@@ -1208,7 +1208,7 @@ async function _pianoDipendenzeTurno(t, campo, valore) {
     const comp = Object.entries(_pianoCompetenzeGruppiGrezze()).filter(([, g]) => String(g || '').toUpperCase() === gr);
     if (comp.length)
       out.push(
-        'competenze di Formazione collegate all area ' +
+        'competenze di Formazione collegate all’area ' +
           gr +
           ': ' +
           comp
@@ -1239,7 +1239,7 @@ async function _pianoDipendenzeTurno(t, campo, valore) {
         String(r.tipo_regola || '').toLowerCase() === 'blocca_tipo_turno' &&
         lista(r.valore).includes(nuovoT),
     );
-    if (vieta.length) out.push('nell area ' + gr + ' una regola vieta i turni ' + nuovoT.toLowerCase());
+    if (vieta.length) out.push('nell’area ' + gr + ' una regola vieta i turni ' + nuovoT.toLowerCase());
     return out;
   }
   if (campo === 'gruppo') {
@@ -1251,9 +1251,9 @@ async function _pianoDipendenzeTurno(t, campo, valore) {
     );
     if (!nuovoEsiste)
       out.push(
-        'l area ' +
+        'l’area ' +
           nuovo +
-          ' e nuova: nessuno vi e abilitato finché non la colleghi a una competenza di Formazione o a "Turni riservati"',
+          ' è nuova: nessuno vi è abilitato finché non la colleghi a una competenza di Formazione o a "Turni riservati"',
       );
     // chi perde o guadagna davvero il turno (stesso controllo della bozza, senza giorno)
     try {
@@ -1281,7 +1281,7 @@ async function _pianoDipendenzeTurno(t, campo, valore) {
     );
     if (regNuovo.length)
       out.push(
-        'nell area ' +
+        'nell’area ' +
           nuovo +
           ' valgono ' +
           plur(regNuovo.length, 'regola', 'regole') +
@@ -1595,7 +1595,7 @@ function _pianoValidaCodice(campo, valore, c) {
       return 'Il codice ' + v.toUpperCase() + ' esiste già';
     const turnoUguale = pianoTurniCache.find((x) => String(x.codice).toUpperCase() === v.toUpperCase());
     if (turnoUguale)
-      return 'La sigla ' + v.toUpperCase() + ' e già un turno di ' + repartoLabel(turnoUguale.reparto_dip || 'slots');
+      return 'La sigla ' + v.toUpperCase() + ' è già un turno di ' + repartoLabel(turnoUguale.reparto_dip || 'slots');
   }
   if (campo === 'ore') {
     const n = parseFloat(v.replace(',', '.'));
@@ -1754,14 +1754,14 @@ async function pianoElencoCgfDaDare() {
     '<h3>Recuperi festivi (CGF) · ' +
     escP(_pianoMeseSel.split('-')[0]) +
     '</h3><p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-bottom:8px">Conteggio fino alla fine di ' +
-    escP(_pianoMeseSel) +
+    escP(meseInParole(_pianoMeseSel, true)) +
     " (i mesi futuri non contano). Riporto dall'anno prima + festivi con diritto lavorati (non in malattia) - recuperi goduti. Senza riporto registrato si conta anche l'anno precedente. Un CGF caduto in malattia non è goduto: resta a credito. Solo personale fisso" +
     (_pianoCgfSoloParificati() ? ', solo festivi parificati alla domenica (regola cgf_solo_parificati)' : '') +
     '.</p>';
   if (!righe.length) h += '<p style="font-size:var(--fs-md,.875rem)">Nessun festivo lavorato quest\'anno.</p>';
   else {
     h +=
-      '<div style="max-height:52vh;overflow:auto"><table class="piano-table" style="min-width:100%;font-size:var(--fs-md,.875rem)"><thead><tr><th style="text-align:left">Collaboratore</th><th title="Recuperi con cui entra nell anno (scheda Festivi, Riporto CGF)">Riporto</th><th>Maturati</th><th>Goduti</th><th title="CGF caduti in malattia: non goduti, restano a credito">In malattia</th><th>Da dare</th></tr></thead><tbody>';
+      '<div style="max-height:52vh;overflow:auto"><table class="piano-table" style="min-width:100%;font-size:var(--fs-md,.875rem)"><thead><tr><th style="text-align:left">Collaboratore</th><th title="Recuperi con cui entra nell’anno (scheda Festivi, Riporto CGF)">Riporto</th><th>Maturati</th><th>Goduti</th><th title="CGF caduti in malattia: non goduti, restano a credito">In malattia</th><th>Da dare</th></tr></thead><tbody>';
     righe.forEach((r) => {
       h +=
         '<tr><td style="text-align:left;font-weight:600">' +
@@ -2006,7 +2006,7 @@ function _renderPianoFestiviCard() {
     '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin:4px 0 8px">Per chi compila il piano a mano: assegna i giorni di recupero ai <b>fissi</b> che hanno lavorato nei festivi, senza rigenerare nulla. Gli ausiliari non ricevono CGF: per loro vale il supplemento del 50% (RAP Allegato 1), che si legge nelle Statistiche.</p>' +
     (puoAzioniAutoPiano('vacanze')
       ? '<button class="btn-export" style="font-size:var(--fs-sm,.8125rem);padding:5px 12px" onclick="pianoAssegnaCgfMese()">Assegna i CGF del mese di ' +
-        escP(_pianoMeseSel) +
+        escP(meseInParole(_pianoMeseSel, true)) +
         '</button> '
       : '') +
     '<button class="btn-export" style="font-size:var(--fs-sm,.8125rem);padding:5px 12px" onclick="pianoElencoCgfDaDare()">Chi ha diritto a un recupero</button> ' +
@@ -2065,7 +2065,7 @@ async function aggiungiPianoFestivo() {
     return;
   }
   if (pianoFestiviCache.some((f) => String(f.data).substring(0, 10) === data)) {
-    toastErrore('Il ' + data.split('-').reverse().join('.') + ' e già in elenco');
+    toastErrore('Il ' + data.split('-').reverse().join('.') + ' è già in elenco');
     return;
   }
   try {
@@ -2242,7 +2242,7 @@ function _pianoOreAnalizza(valore) {
     return { ore: segno * tondo(parseInt(m[2]) + parseInt(m[3]) / 60) };
   }
   const d = t.match(/^([+-]?)(\d{0,3})(?:[.,](\d{1,2}))?$/);
-  if (!d || (d[2] === '' && d[3] == null)) return { errore: 'Scrivi le ore come 1:30 (un ora e mezza) o 1.5' };
+  if (!d || (d[2] === '' && d[3] == null)) return { errore: 'Scrivi le ore come 1:30 (un’ora e mezza) o 1.5' };
   const segno = d[1] === '-' ? -1 : 1;
   const intero = parseInt(d[2] || '0');
   const dec = d[3];
@@ -2764,7 +2764,7 @@ async function _renderPianoRecuperoTab() {
     '</span>' +
     '<span id="piano-recupero-riepilogo" style="margin-left:auto;font-size:var(--fs-md,.875rem);font-weight:400"></span></div><div style="padding:10px 14px">';
   h +=
-    '<p style="font-size:var(--fs-md,.875rem);color:var(--muted);line-height:1.55;margin-bottom:10px">Si aggiorna <b>ogni giorno</b>: nella casella del giorno si scrive quanto il collaboratore ha lavorato in più o in meno rispetto al turno previsto. <b>-1</b> significa un ora in meno (rosso), <b>+3</b> tre ore in più (verde). Casella vuota = ha fatto esattamente il suo turno. Il totale del mese entra nel <b>saldo ore</b>, quindi il conteggio resta aggiornato senza aspettare la fine del mese.</p>';
+    '<p style="font-size:var(--fs-md,.875rem);color:var(--muted);line-height:1.55;margin-bottom:10px">Si aggiorna <b>ogni giorno</b>: nella casella del giorno si scrive quanto il collaboratore ha lavorato in più o in meno rispetto al turno previsto. <b>-1</b> significa un’ora in meno (rosso), <b>+3</b> tre ore in più (verde). Casella vuota = ha fatto esattamente il suo turno. Il totale del mese entra nel <b>saldo ore</b>, quindi il conteggio resta aggiornato senza aspettare la fine del mese.</p>';
   if (!nomi.length) {
     h += '<p style="color:var(--muted);padding:10px 0">Nessun collaboratore in questo settore.</p></div></div>';
     return h;
@@ -2806,7 +2806,7 @@ async function _renderPianoRecuperoTab() {
     // alto e la colonna dei collaboratori resta fissa a sinistra
     '<div style="overflow:auto;max-height:72vh"><table id="piano-recupero-table" class="piano-table" style="width:' +
     (270 + 46 * nGiorni + 90) +
-    'px"><thead><tr><th class="piano-nome" style="width:210px">Collaboratore</th><th style="width:60px" title="Percentuale d impiego: le ore dovute si calcolano su questa">%</th>';
+    'px"><thead><tr><th class="piano-nome" style="width:210px">Collaboratore</th><th style="width:60px" title="Percentuale d’impiego: le ore dovute si calcolano su questa">%</th>';
   for (let g = 1; g <= nGiorni; g++) {
     const dstr = ym + '-' + String(g).padStart(2, '0');
     const dow = new Date(dstr + 'T12:00:00').getDay();
@@ -3063,7 +3063,7 @@ async function pianoFestivitaAggiungi() {
     return;
   }
   if (ora !== '' && ora != null && (isNaN(parseFloat(ora)) || parseFloat(ora) < 0 || parseFloat(ora) > 12)) {
-    toastErrore('L ora di chiusura va da 0 a 12 (es. 5 per le cinque del mattino)');
+    toastErrore('L’ora di chiusura va da 0 a 12 (es. 5 per le cinque del mattino)');
     return;
   }
   try {
@@ -3090,7 +3090,7 @@ function _renderPianoFestivitaCard() {
   if (!puoGestireFestivi()) return '';
   const anno = window._pianoFestiviAnnoSel || parseInt(_pianoMeseSel.split('-')[0]);
   const cfg = _pianoChiusuraCfg();
-  const GG = ['domenica', 'lunedi', 'martedi', 'mercoledi', 'giovedi', 'venerdi', 'sabato'];
+  const GG = ['domenica', 'lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato'];
   const righe = (pianoFestivitaCache || [])
     .filter((f) => parseInt(String(f.data).substring(0, 4)) === anno)
     .sort((a, b) => String(a.data).localeCompare(String(b.data)));
@@ -3104,10 +3104,10 @@ function _renderPianoFestivitaCard() {
     ':00</b> nei giorni feriali e alle <b>' +
     cfg.oraTardi +
     ':00</b> il ' +
-    cfg.giorniTardi.map((g) => GG[g]).join(' e il ') +
+    cfg.giorniTardi.map((g) => GG[g]).join(' è il ') +
     '. <b>La notte prima di un giorno di festa</b> si chiude alle <b>' +
     cfg.oraTardi +
-    ':00</b> anche in mezzo alla settimana, perché e quella la sera in cui la gente esce; il <b>31 dicembre</b> si chiude alle <b>' +
+    ':00</b> anche in mezzo alla settimana, perché è quella la sera in cui la gente esce; il <b>31 dicembre</b> si chiude alle <b>' +
     cfg.oraFineAnno +
     ':00</b>. Quei giorni compaiono nel calendario con il marcatore <b>CH' +
     cfg.oraTardi +
@@ -3129,7 +3129,7 @@ function _renderPianoFestivitaCard() {
   } else {
     h +=
       '<div style="overflow-x:auto"><table class="piano-table" style="min-width:560px"><thead><tr>' +
-      '<th style="text-align:left">Data</th><th>Giorno</th><th style="text-align:left">Festività</th><th title="Il giorno prima della festa: e quella la notte in cui si chiude più tardi">Si chiude tardi il</th><th title="Cosa compare in cima alla colonna del calendario, quel giorno">Nel piano</th><th></th></tr></thead><tbody>';
+      '<th style="text-align:left">Data</th><th>Giorno</th><th style="text-align:left">Festività</th><th title="Il giorno prima della festa: è quella la notte in cui si chiude più tardi">Si chiude tardi il</th><th title="Cosa compare in cima alla colonna del calendario, quel giorno">Nel piano</th><th></th></tr></thead><tbody>';
     righe.forEach((f) => {
       const d = String(f.data).substring(0, 10);
       // il marcatore si mette la VIGILIA, cioe' il giorno prima della festa
@@ -3157,7 +3157,7 @@ function _renderPianoFestivitaCard() {
           ? ''
           : ' title="notte fra il ' +
             dVig.split('-').reverse().join('.') +
-            ' e il ' +
+            ' è il ' +
             d.split('-').reverse().join('.') +
             '"') +
         '>' +
@@ -3413,7 +3413,7 @@ async function _pianoRimettiCgf(nome, dstr) {
           gg(dstr) +
           ' di ' +
           nome.split(' ')[0] +
-          ' e caduto in malattia: nel mese non c e un giorno per rimetterlo, resta da dare',
+          ' è caduto in malattia: nel mese non c’è un giorno per rimetterlo, resta da dare',
       );
       return 0;
     }
@@ -3426,11 +3426,11 @@ async function _pianoRimettiCgf(nome, dstr) {
           gg(dstr) +
           ' di ' +
           nome +
-          ' e caduto in malattia: il recupero non e stato goduto.\n\nLo rimetto il ' +
+          ' è caduto in malattia: il recupero non è stato goduto.\n\nLo rimetto il ' +
           gg(d) +
           (r ? ' (oggi ' + r.codice + ')' : '') +
           '?',
-        { titolo: 'Recupero festivo da rimettere', ok: 'Si, rimetti il CGF', annulla: 'No, lo metto io' },
+        { titolo: 'Recupero festivo da rimettere', ok: 'Sì, rimetti il CGF', annulla: 'No, lo metto io' },
       ))
     )
       return 0;
@@ -3552,8 +3552,8 @@ async function _pianoRiconciliaCgf(nome, ym, opz) {
           (candidati.length === 1 ? 'il recupero CGF del ' : 'i recuperi CGF del ') +
           candidati.map((r) => String(r.data).substring(8, 10) + '.' + String(r.data).substring(5, 7)).join(', ') +
           (candidati.length === 1 ? ' non spetta più.' : ' non spettano più.') +
-          '\n\nLo trasformo in congedo C? (se no resta CGF e nell elenco dei recuperi risulta "in più")',
-        { titolo: 'Recupero festivo non più dovuto', ok: 'Si, diventa C', annulla: 'No, lascia CGF' },
+          '\n\nLo trasformo in congedo C? (se no resta CGF e nell’elenco dei recuperi risulta "in più")',
+        { titolo: 'Recupero festivo non più dovuto', ok: 'Sì, diventa C', annulla: 'No, lascia CGF' },
       ))
     )
       return 0;

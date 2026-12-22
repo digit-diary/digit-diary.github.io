@@ -146,7 +146,7 @@ eq(ctx._pePauseSplit(orari, 'S3', 'slots', 3), [30, 15], 'mercoledi: regola senz
 eq(ctx._pePauseSplit(orari, 'S3', 'slots', 6), [30, 15, 15], 'sabato: vince la regola ven-sab');
 eq(ctx._pePauseSplit(orari, 'S3', 'slots', 0), [15, 15], 'domenica: vince la regola del turno');
 ok(
-  ctx._peRegolaDescr({ tipo: 'durata', da: 7, a: 9, pause: '30+15+15', giorni: [5, 6] }).includes('venerdi-sabato'),
+  ctx._peRegolaDescr({ tipo: 'durata', da: 7, a: 9, pause: '30+15+15', giorni: [5, 6] }).includes('venerdì-sabato'),
   'descrizione con giorni',
 );
 

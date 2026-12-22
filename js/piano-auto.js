@@ -201,7 +201,7 @@ async function _pianoAutoEsegui(rep, ym, minuti) {
           repL +
           ') ha già una bozza (' +
           generate.length +
-          ' turni generati): la generazione automatica non l ha toccata.',
+          ' turni generati): la generazione automatica non l’ha toccata.',
       );
     } else {
       _pianoAutoFase('Genero la bozza: vacanze, congedi, CGF e turni sul fabbisogno...');
@@ -258,7 +258,7 @@ async function _pianoAutoEsegui(rep, ym, minuti) {
           );
         }
         if (b.volute > b.celle)
-          righe.push('• ' + (b.volute - b.celle) + ' celle non scritte perché in quei giorni c era già una cella');
+          righe.push('• ' + (b.volute - b.celle) + ' celle non scritte perché in quei giorni c’era già una cella');
         // MIGLIORA LA BOZZA per i minuti scelti
         if (minuti > 0 && (b.celle || 0) > 0) {
           const secondi = Math.min(10, minuti) * 60;
@@ -346,7 +346,7 @@ async function _pianoAutoEsegui(rep, ym, minuti) {
           righe.push(
             '• Sistema le ore: ' +
               mo.scambi +
-              ' turni spostati da chi e sopra a chi e sotto le ore (scarto medio ' +
+              ' turni spostati da chi è sopra a chi è sotto le ore (scarto medio ' +
               mo.prima +
               ' → ' +
               mo.dopo +
@@ -400,7 +400,15 @@ async function _pianoAutoEsegui(rep, ym, minuti) {
     // la prenotazione scade da sola dopo 30 minuti
     console.warn('[piano-auto] chiusura non riuscita', e && e.message);
   }
-  logAzione('Piano: generazione automatica', ym + ' ' + rep + ' · ' + stato + ' · ' + esito.secondi + 's');
+  logAzione(
+    'Piano: generazione automatica',
+    meseInParole(ym) +
+      ' · ' +
+      repartoLabel(rep) +
+      ' · ' +
+      (_PIANO_AUTO_STATI[stato] || stato) +
+      (esito.secondi ? ' · durata ' + esito.secondi + ' secondi' : ''),
+  );
   try {
     if ((localStorage.getItem('pagina_corrente') || '') === 'piano') renderPiano();
   } catch (e) {}
@@ -451,7 +459,7 @@ async function _pianoAutoCoperture(repT, ym, righe) {
         nomi +
         '): rimandate, il piano di ' +
         mancano.join(', ') +
-        ' non c e ancora. Si fanno quando viene generato (anche a mano: "Copri i buchi con altri settori", menu Sistema).',
+        ' non c’è ancora. Si fanno quando viene generato (anche a mano: "Copri i buchi con altri settori", menu Sistema).',
     );
     return;
   }
@@ -492,7 +500,7 @@ async function pianoAutoRenderCard() {
   } catch (e) {
     el.innerHTML =
       '<div class="main-card" style="margin-top:16px"><div class="card-header">Generazione automatica del piano</div>' +
-      '<div style="padding:10px 14px;color:var(--muted)">Non disponibile: manca l aggiornamento del database 20260894 (vedi cartella IT).</div></div>';
+      '<div style="padding:10px 14px;color:var(--muted)">Non disponibile: manca l’aggiornamento del database 20260894 (vedi cartella IT).</div></div>';
     return;
   }
   const cfg = (st && st.config) || {};
@@ -501,7 +509,7 @@ async function pianoAutoRenderCard() {
   const sel = 'padding:4px;border:1px solid var(--line);border-radius:2px;background:var(--paper);color:var(--ink)';
   let h =
     '<div class="main-card" style="margin-top:16px"><div class="card-header">Generazione automatica del piano</div><div style="padding:10px 14px">' +
-    '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-bottom:8px;line-height:1.5">Dal giorno scelto in poi il primo PC con il programma aperto genera il piano del mese dopo (vacanze, congedi, CGF, turni) e lo migliora per i minuti indicati. Se il PC si accende più tardi, la fa appena acceso. Una sola volta per mese e settore, anche con più PC accesi. Serve che le vacanze dell anno siano importate: se mancano aspetta e avvisa. Non tocca mai gli inserimenti a mano; se il mese ha già una bozza non la rifa. Alla fine avvisa con una nota chi ha il permesso "Piano: preparare il mese (bozza)". Prossimo mese da generare: <b>' +
+    '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-bottom:8px;line-height:1.5">Dal giorno scelto in poi il primo PC con il programma aperto genera il piano del mese dopo (vacanze, congedi, CGF, turni) e lo migliora per i minuti indicati. Se il PC si accende più tardi, la fa appena acceso. Una sola volta per mese e settore, anche con più PC accesi. Serve che le vacanze dell’anno siano importate: se mancano aspetta e avvisa. Non tocca mai gli inserimenti a mano; se il mese ha già una bozza non la rifa. Alla fine avvisa con una nota chi ha il permesso "Piano: preparare il mese (bozza)". Prossimo mese da generare: <b>' +
     escP(_pianoAutoMeseLabel(mese || '')) +
     '</b>.</p>' +
     '<div style="overflow-x:auto"><table class="tbl-semplice" style="border-collapse:collapse;font-size:var(--fs-sm,.8125rem)"><thead><tr>' +
@@ -647,7 +655,7 @@ async function pianoAutoRiprova(rep, mese) {
         _pianoAutoMeseLabel(mese) +
         ' (' +
         rep +
-        ')?\n\nParte subito su questo PC se il giorno e arrivato. Se il mese ha già una bozza non la rifa: per rigenerarlo prima "Svuota il mese".',
+        ')?\n\nParte subito su questo PC se il giorno è arrivato. Se il mese ha già una bozza non la rifa: per rigenerarlo prima "Svuota il mese".',
     ))
   )
     return;

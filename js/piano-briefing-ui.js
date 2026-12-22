@@ -2138,7 +2138,7 @@ function _corsiModificabili() {
 async function corsoOrarioRapido(cod, inizio, fine) {
   // controllo QA 23/10/2026 (D36): l operatore con la scheda in sola lettura cambiava l orario
   if (!_corsiModificabili()) {
-    toast('Sola lettura: l orario dei corsi lo cambia chi gestisce il piano o i corsi');
+    toast('Sola lettura: l’orario dei corsi lo cambia chi gestisce il piano o i corsi');
     return;
   }
   const cur = ((window._pianoCorsiOrari || {})[cod] || '').split('-');
@@ -2681,7 +2681,7 @@ async function _pianoInserisciCorsoEsegui() {
   }
   if (!inizio || !fine) {
     // senza orario il riposo prima e dopo il corso non si puo controllare
-    toast('Scrivi l orario del corso (inizio e fine): serve per il riposo e le ore');
+    toast('Scrivi l’orario del corso (inizio e fine): serve per il riposo e le ore');
     return;
   }
   if (!(await _pianoConsentiScrittura(data))) return; // giorno chiuso: stessa regola del piano
@@ -2853,7 +2853,7 @@ async function _pianoInserisciCorsoEsegui() {
     const forza = await chiediConferma(
       'FORZARE LE REGOLE? Il corso va scritto anche a:' +
         elenco +
-        '\n\nSolo se il corso è obbligatorio quel giorno e la violazione è decisa dal responsabile: resta scritta nel commento della cella (⚠) e nel registro. Annulla = il corso va solo a chi rispetta le regole.',
+        '\n\nSolo se il corso è obbligatorio quel giorno e la violazione è decisa dal responsabile: resta scritta nel commento della cella (ATTENZIONE) e nel registro. Annulla = il corso va solo a chi rispetta le regole.',
       { titolo: 'Forzare le regole', ok: 'Forza le regole', annulla: 'No, solo gli altri' },
     );
     if (forza) forzati = daForzare;
@@ -2870,7 +2870,7 @@ async function _pianoInserisciCorsoEsegui() {
       protetto: true,
       generato: false,
       commento: (
-        (nota ? '⚠ ' + nota + ' · ' : '') +
+        (nota ? 'ATTENZIONE: ' + nota + ' · ' : '') +
         (exTurno ? 'Ex ' + exTurno + ' - ' : '') +
         etichettaCorso +
         ' - ' +
@@ -2890,7 +2890,7 @@ async function _pianoInserisciCorsoEsegui() {
       atteso: _pianoAttesoDi(x.ex),
       dati: {
         commento: (
-          (nota ? '⚠ ' + nota + ' · ' : '') +
+          (nota ? 'ATTENZIONE: ' + nota + ' · ' : '') +
           etichettaCorso +
           ' e poi ' +
           x.ex.codice +

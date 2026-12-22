@@ -1316,7 +1316,13 @@ function renderNoteChat(partner) {
       _REACTION_EMOJIS
         .map(
           (e) =>
-            '<button onclick="event.stopPropagation();toggleReazione(' + n.id + ",'" + e + '\')">' + e + '</button>',
+            '<button onclick="event.stopPropagation();toggleReazione(' +
+            n.id +
+            ",'" +
+            e +
+            '\')">' +
+            _reazioneHtml(e) +
+            '</button>',
         )
         .join('') +
       '</div>';
@@ -1389,7 +1395,21 @@ function scrollToNote(noteId) {
   }
 }
 // ===== EMOJI REACTIONS =====
-const _REACTION_EMOJIS = ['👍', '✅', '❤️', '😂', '😮', '🙏'];
+// nel database la chiave resta quella di sempre (le reazioni gia date restano valide);
+// a schermo icona e parola, come nel resto del programma
+const _REACTION_EMOJIS = ['\u{1F44D}', '\u2705', '\u2764\uFE0F', '\u{1F602}', '\u{1F62E}', '\u{1F64F}'];
+const _REAZIONI_ASPETTO = [
+  ['icx-check', 'Va bene'],
+  ['icx-clipboard', 'Fatto'],
+  ['icx-stella-piena', 'Mi piace'],
+  ['icx-sole', 'Divertente'],
+  ['icx-avviso', 'Sorpresa'],
+  ['icx-premio', 'Grazie'],
+];
+function _reazioneHtml(chiave) {
+  const a = _REAZIONI_ASPETTO[_REACTION_EMOJIS.indexOf(chiave)] || ['icx-stella', 'Reazione'];
+  return '<i class="icx ' + a[0] + '"></i> ' + a[1];
+}
 let _reactionTimers = {};
 function _reactionTouchStart(e, noteId) {
   if (
@@ -1512,7 +1532,7 @@ function renderReazioni(note) {
       _jsArg(emoji) +
       '\')">';
     html += '<span class="reaction-tooltip">' + escP(tooltipText) + '</span>';
-    html += '<span class="r-emoji">' + escP(emoji) + '</span>';
+    html += '<span class="r-emoji">' + _reazioneHtml(emoji) + '</span>';
     if (nomi.length > 1) html += '<span class="r-count">' + nomi.length + '</span>';
     html += '</span>';
   });
@@ -3588,10 +3608,7 @@ function apriVoceTimeline(source, id) {
   }
   html += '<div class="pwd-modal-btns" style="margin-top:14px">';
   if (source === 'mod')
-    html +=
-      '<button class="btn-modal-ok" style="background:var(--accent2)" onclick="apriPdfModuloDaScheda(' +
-      id +
-      ')">Apri PDF modulo</button>';
+    html += '<button class="btn-modal-ok" onclick="apriPdfModuloDaScheda(' + id + ')">Apri PDF modulo</button>';
   html +=
     '<button class="btn-modal-ok" onclick="document.getElementById(\'pwd-modal\').classList.add(\'hidden\')">Chiudi</button></div>';
   b.innerHTML = html;
