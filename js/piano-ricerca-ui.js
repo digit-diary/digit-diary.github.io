@@ -240,7 +240,7 @@ function _ricercaVincoliRotti(prima, dopo, eccesso) {
     legge_sett: 'riposo attorno alla domenica',
     legge_altre: 'altre regole di legge',
     sabato_tardi: 'sabati oltre le 23 a chi è indietro con le domeniche',
-    limite_gruppo: 'limiti di una funzione in un area (al giorno, al mese a testa)',
+    limite_gruppo: 'limiti di una funzione in un’area (al giorno, al mese a testa)',
     oreSopra: 'persone oltre il massimo di ore del mese',
   };
   _ricercaVincoli().forEach((g) => {
@@ -1072,7 +1072,7 @@ async function pianoMigliora(opz) {
     // il tempo e indicativo: la ricerca conta le prove (RICERCA_ITER_MINUTO), non i secondi
     const scelta = await chiediModulo(
       'Il programma prova scambi e spostamenti fra le celle della bozza di ' +
-        _pianoMeseSel +
+        meseInParole(_pianoMeseSel, true) +
         ' e tiene solo quelli che migliorano: prima le regole (riposi, giorni di fila, ore della settimana, domeniche), poi i posti scoperti, poi le ore di ognuno.\n\nNon tocca vacanze, malattie, celle protette o bloccate, inserimenti a mano, giorni chiusi. Più tempo ha, più combinazioni prova.\n\nIl tempo è indicativo: il programma fa sempre lo stesso numero di prove, così lo stesso piano dà sempre lo stesso risultato. Su un computer lento ci mette di più (al massimo il doppio, poi si ferma).',
       [
         {
@@ -1393,7 +1393,7 @@ async function _ricercaScrivi(res) {
               ' che Migliora voleva modificare:\n\n• ' +
               conf.slice(0, 12).map(_pianoConflittoTesto).join('\n• ') +
               (conf.length > 12 ? '\n... e altre ' + (conf.length - 12) : '') +
-              '\n\nNon ho scritto niente. Conferma = applico gli altri cambi e le sue celle restano come le ha scritte (poi conviene ricontrollare le regole). Annulla = lascio il piano com era (puoi rifare Migliora).',
+              '\n\nNon ho scritto niente. Conferma = applico gli altri cambi e le sue celle restano come le ha scritte (poi conviene ricontrollare le regole). Annulla = lascio il piano com’era (puoi rifare Migliora).',
             { titolo: 'Piano cambiato da un collega' },
           ));
         if (!applica) {

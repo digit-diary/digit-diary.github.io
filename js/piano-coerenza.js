@@ -390,7 +390,7 @@ function _coerenzaDisegna() {
   );
   h += tab(
     'Nel Diario ma non nel piano',
-    'Malattie e assenze registrate nel Diario che il piano non segna (sulla cella c è un turno o un altra sigla). Correggi = il piano si riallinea alla registrazione (la sigla di prima resta nella nota e torna se la registrazione si toglie).',
+    'Malattie e assenze registrate nel Diario che il piano non segna (sulla cella c’è un turno o un’altra sigla). Correggi = il piano si riallinea alla registrazione (la sigla di prima resta nella nota e torna se la registrazione si toglie).',
     ['Collaboratore', 'Registrazione', 'Giorni nel piano', ''],
     c.senzaPiano.map(
       (x, i) =>
@@ -432,7 +432,7 @@ function _coerenzaDisegna() {
   );
   h += tab(
     'Ex collaboratori senza fine rapporto',
-    'Schede disattivate con turni nel piano ma senza la data di fine rapporto: ore, saldo e conteggi non sanno quando il rapporto è finito. Correggi = scrivi la data di fine (proposta: l ultimo giorno con una cella). La scheda resta: è una persona vera, non si cancella.',
+    'Schede disattivate con turni nel piano ma senza la data di fine rapporto: ore, saldo e conteggi non sanno quando il rapporto è finito. Correggi = scrivi la data di fine (proposta: l’ultimo giorno con una cella). La scheda resta: è una persona vera, non si cancella.',
     ['Collaboratore', 'Ultimo giorno nel piano', 'Celle', ''],
     c.ex.map(
       (x, i) =>
@@ -463,7 +463,7 @@ function _coerenzaDisegna() {
   // UNISCI SCHEDE: solo amministratore (il database fa lo stesso controllo)
   if (adm)
     h +=
-      '<h4 style="margin:14px 0 4px">Due schede della stessa persona</h4><p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-bottom:6px">Se una persona ha due schede (es. scritta una volta con il nome e una senza), uniscile: scegli quella da tenere, guarda l anteprima, poi tutto passa a quella scheda in un unica operazione. La scheda tolta va nel Cestino.</p><button class="btn-act" onclick="coerenzaUnisciApri()">Unisci schede…</button>';
+      '<h4 style="margin:14px 0 4px">Due schede della stessa persona</h4><p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-bottom:6px">Se una persona ha due schede (es. scritta una volta con il nome e una senza), uniscile: scegli quella da tenere, guarda l’anteprima, poi tutto passa a quella scheda in un’unica operazione. La scheda tolta va nel Cestino.</p><button class="btn-act" onclick="coerenzaUnisciApri()">Unisci schede…</button>';
   el.innerHTML = h;
 }
 function coerenzaSalta(chiave) {
@@ -482,7 +482,7 @@ async function _coerenzaCorreggiEsegui(chiave) {
   try {
     if (tipo === 'd') {
       const x = c.senzaDiario[i];
-      const cosa = x.codice === 'ASS' ? 'l assenza (attesa certificato)' : 'la malattia';
+      const cosa = x.codice === 'ASS' ? 'l’assenza (attesa certificato)' : 'la malattia';
       if (
         !(await chiediConferma(
           'Registrare nel Diario ' +
@@ -549,7 +549,7 @@ async function _coerenzaCorreggiEsegui(chiave) {
       const x = c.ex[i];
       const v = await chiediTesto(
         x.nome +
-          ': scheda disattivata senza data di fine rapporto. L ultimo giorno con una cella nel piano è il ' +
+          ': scheda disattivata senza data di fine rapporto. L’ultimo giorno con una cella nel piano è il ' +
           _coerenzaGg(x.ultimo) +
           '.\n\nData di fine rapporto (gg.mm.aaaa):',
         _coerenzaGg(x.ultimo),
@@ -680,7 +680,7 @@ function _coerenzaUnisciRiepilogo(a) {
       doppie: 0,
     });
   if (a && a.operatore)
-    add('permessi', { tab: 'operatore', etichetta: 'accesso al programma (resta com e)', righe: 1, doppie: 0 });
+    add('permessi', { tab: 'operatore', etichetta: 'accesso al programma (resta com’è)', righe: 1, doppie: 0 });
   const gruppi = COERENZA_UNISCI_GRUPPI.filter(([g]) => per[g]).map(([g, nome]) => ({
     gruppo: g,
     nome: nome,
@@ -758,7 +758,7 @@ function _coerenzaUnisciDisegna() {
       .join('');
   let h =
     '<p style="font-size:var(--fs-md,.875rem);margin-bottom:6px"><b>Unisci due schede della stessa persona</b></p>' +
-    '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-bottom:8px">Tutto quello che ha la scheda da togliere (piano, Diario, moduli, punti, HR, storico, preferenze, regole) passa alla scheda da tenere, in un unica operazione: o tutto o niente. Le righe doppie nello stesso giorno non si sovrascrivono: resta quella della scheda da tenere, l altra va nel Cestino con la scheda tolta (da lì si ripristina).</p>' +
+    '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-bottom:8px">Tutto quello che ha la scheda da togliere (piano, Diario, moduli, punti, HR, storico, preferenze, regole) passa alla scheda da tenere, in un’unica operazione: o tutto o niente. Le righe doppie nello stesso giorno non si sovrascrivono: resta quella della scheda da tenere, l’altra va nel Cestino con la scheda tolta (da lì si ripristina).</p>' +
     '<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:10px">' +
     '<label style="font-size:var(--fs-sm,.8125rem)">Scheda da tenere<br><select id="unisci-tieni" onchange="coerenzaUnisciScegli()">' +
     opz(u.tieni) +
@@ -837,7 +837,7 @@ function _coerenzaUnisciDisegna() {
         escP(a.tieni.nome) +
         '»</h4><p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-bottom:6px">Nessuna si sovrascrive: quella di «' +
         escP(a.togli.nome) +
-        '» va nel Cestino con la scheda (con Ripristina torna com era).</p>';
+        '» va nel Cestino con la scheda (con Ripristina torna com’era).</p>';
       tabDop.forEach((t) => {
         const righe = dop[t].map((d) => _coerenzaUnisciDoppia(t, d));
         // prima quelle che contano: nel piano la sigla diversa, altrove le righe non identiche
@@ -900,21 +900,21 @@ function _coerenzaUnisciDisegna() {
       h +=
         '<p style="font-size:var(--fs-sm,.8125rem);color:var(--accent)">«' +
         escP(a.togli.nome) +
-        '» è anche un accesso al programma: l accesso e la chat restano com erano.</p>';
+        '» è anche un accesso al programma: l’accesso e la chat restano com’erano.</p>';
     const nCompleta = campi.filter((c) => c.azione === 'completa').length;
     h +=
       '<div style="margin-top:10px;display:flex;flex-direction:column;gap:6px;font-size:var(--fs-sm,.8125rem)">' +
       (nCompleta
         ? '<label><input type="checkbox" id="unisci-completa" checked> Completa i ' +
           nCompleta +
-          ' campi vuoti della scheda da tenere con quelli dell altra (quelli pieni non cambiano)</label>'
+          ' campi vuoti della scheda da tenere con quelli dell’altra (quelli pieni non cambiano)</label>'
         : '') +
       (r.doppie
         ? '<label><input type="checkbox" id="unisci-doppie" onchange="document.getElementById(\'unisci-esegui\').disabled=!this.checked"> Ho visto le ' +
           r.doppie +
           ' righe doppie: resta quella di «' +
           escP(a.tieni.nome) +
-          '», l altra va nel Cestino</label>'
+          '», l’altra va nel Cestino</label>'
         : '') +
       '<div><button class="btn-act" id="unisci-esegui"' +
       (r.doppie ? ' disabled' : '') +

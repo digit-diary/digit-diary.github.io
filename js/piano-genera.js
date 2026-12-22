@@ -2365,7 +2365,7 @@ function _pianoCalcolaViolazioni() {
   // PREFERENZE del collaboratore (solo diurni, solo notturni, giorni di lavoro): la
   // bozza le rispetta, ma un turno scritto a mano o rimasto da una bozza fatta prima
   // di cambiare la preferenza si segnala qui
-  const NOMI_G = ['domenica', 'lunedi', 'martedi', 'mercoledi', 'giovedi', 'venerdi', 'sabato'];
+  const NOMI_G = ['domenica', 'lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato'];
   _pianoRighe.forEach((r) => {
     const t = _pianoTurnoInfo(r.codice);
     // le scelte valide quel giorno (messe o tolte nel tempo: js/piano-scelte.js), non quelle di oggi
@@ -2479,7 +2479,7 @@ function _pianoPreferenzeNonRispettabili(c) {
   // giorni di lavoro senza nessun turno possibile (es. solo domenica, ma i turni della domenica
   // sono tutti di un area che non ha)
   const giorni = PianoRegole.giorniDiLavoro(c);
-  const NOMI_G = ['domenica', 'lunedi', 'martedi', 'mercoledi', 'giovedi', 'venerdi', 'sabato'];
+  const NOMI_G = ['domenica', 'lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato'];
   const turni = _pianoTurniReparto();
   const vuoti = giorni.filter(
     (dow) => !turni.some((t) => PianoRegole.idoneita(c, t, _pianoCtxIdoneita({ dow: dow })).ok),
@@ -2728,7 +2728,7 @@ function _pianoFinestraControllo(titolo, testo, errori) {
             '</td></tr>',
         )
         .join('') +
-      '</tbody></table></div><div class="finestra-pulsanti" style="flex-wrap:wrap;gap:8px"><button type="button" class="finestra-no" data-s="">Annulla</button><button type="button" class="finestra-no" data-s="importa">Importa com e</button><button type="button" class="finestra-ok" data-s="correggi">Importa e proponi correzioni</button></div></div>';
+      '</tbody></table></div><div class="finestra-pulsanti" style="flex-wrap:wrap;gap:8px"><button type="button" class="finestra-no" data-s="">Annulla</button><button type="button" class="finestra-no" data-s="importa">Importa com’è</button><button type="button" class="finestra-ok" data-s="correggi">Importa e proponi correzioni</button></div></div>';
     document.body.appendChild(velo);
     velo.querySelectorAll('button[data-s]').forEach((b) =>
       b.addEventListener('click', () => {
@@ -2885,7 +2885,7 @@ async function pianoProponiCorrezioniImport(ym, errori) {
     res.dopo.scoperti > res.prima.scoperti
   ) {
     await mostraAvviso(
-      'Non ho trovato correzioni sicure: ogni cambio provato avrebbe peggiorato un altra regola o lasciato un posto scoperto. Il piano resta come nel file.\n\nI ' +
+      'Non ho trovato correzioni sicure: ogni cambio provato avrebbe peggiorato un’altra regola o lasciato un posto scoperto. Il piano resta come nel file.\n\nI ' +
         prima.length +
         ' errori di riposo e giorni di fila restano da sistemare a mano: li trovi con Controlla le regole (menu Controlla).',
       { titolo: 'Correzioni del piano importato', ok: 'Ho capito' },
@@ -2994,7 +2994,7 @@ async function pianoRiepilogoViolazioni(ym, titolo) {
       '\n\nPiu coinvolti: ' +
       chi.join(', ') +
       (persone > chi.length ? ' e altri ' + (persone - chi.length) : '') +
-      '.\n\nCon "Mostra nel calendario" le celle si colorano in rosso e sotto compare l elenco con nome, giorno e motivo. Il piano e stato importato com e: il programma non sposta le celle importate.',
+      '.\n\nCon "Mostra nel calendario" le celle si colorano in rosso e sotto compare l’elenco con nome, giorno e motivo. Il piano è stato importato com’è: il programma non sposta le celle importate.',
     { titolo: titolo || 'Controllo delle regole', ok: 'Mostra nel calendario', annulla: 'Più tardi' },
   );
   if (!vedi || _pianoMeseSel !== ym) return;
@@ -3334,7 +3334,7 @@ async function completaConCoperture() {
   if (
     !(await chiediConferma(
       'Tappo i buchi rimasti di ' +
-        _pianoMeseSel +
+        meseInParole(_pianoMeseSel, true) +
         ' usando chi copre da altri settori:\n\n' +
         chi.map((x) => '\u2022 ' + x).join('\n') +
         '\n\nI turni già inseriti non vengono toccati. Fallo DOPO aver generato i piani dei loro reparti, così si vede chi è davvero libero.',
@@ -5441,7 +5441,7 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
       toastErrore(
         nuove.length -
           inseriteTot +
-          ' celle della bozza non scritte: in quei giorni c era già una cella (scritta da un altro settore o nel frattempo). Controlla gli Avvisi',
+          ' celle della bozza non scritte: in quei giorni c’era già una cella (scritta da un altro settore o nel frattempo). Controlla gli Avvisi',
       );
     for (const sw of sostituzioniWd) {
       await secPatch('piano', 'id=eq.' + sw.id, {
@@ -5489,7 +5489,7 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
       if (
         await chiediConferma(
           scoperti.length +
-            (scoperti.length === 1 ? ' posto e rimasto scoperto' : ' posti sono rimasti scoperti') +
+            (scoperti.length === 1 ? ' posto è rimasto scoperto' : ' posti sono rimasti scoperti') +
             '. Vuoi vedere perché e cosa manca (personale, formazione, impostazioni)? Prima puoi anche provare Migliora la bozza (menu Sistema): Perché manca qualcuno resta nel menu Controlla.',
           { titolo: 'Posti scoperti', ok: 'Vedi perché', annulla: 'Dopo' },
         )
@@ -5573,7 +5573,7 @@ async function cancellaBozzaPiano() {
       '</b> I giorni passati sono un documento: ' +
       (puoPassato
         ? 'per svuotare anche quelli spunta la casella qui sotto; ti chiedo il motivo, che resta nel registro.'
-        : 'per svuotarli serve il permesso "Giorni chiusi" (o l amministratore).') +
+        : 'per svuotarli serve il permesso "Giorni chiusi" (o l’amministratore).') +
       '</p>' +
       (puoPassato
         ? '<label style="display:flex;gap:8px;align-items:center;margin-bottom:14px;font-size:var(--fs-md,.875rem)"><input type="checkbox" id="svuota-anche-chiusi"> Svuota anche i giorni chiusi (' +

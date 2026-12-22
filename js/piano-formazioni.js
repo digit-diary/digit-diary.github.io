@@ -215,7 +215,7 @@ async function _formSalvaAllievoNuovo(nome) {
     if (typeof renderCollaboratoriUI === 'function') renderCollaboratoriUI();
     return true;
   } catch (e) {
-    toastErrore('Nuovo allievo non salvato: ' + (e.message || e) + '. La formazione non e stata applicata');
+    toastErrore('Nuovo allievo non salvato: ' + (e.message || e) + '. La formazione non è stata applicata');
     return false;
   }
 }

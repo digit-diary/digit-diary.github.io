@@ -532,7 +532,7 @@
         testo += ' · ' + (manca === 1 ? 'ne manca 1' : 'ne mancano ' + manca);
         testo +=
           servono > restanti
-            ? ', minimo dell anno non più raggiungibile'
+            ? ', minimo dell’anno non più raggiungibile'
             : ': ' +
               (servono === 1 ? 'serve 1 domenica libera' : 'servono ' + servono + ' domeniche libere') +
               (restanti === 1 ? " sull'unica che resta" : ' sulle ' + restanti + ' che restano');
@@ -818,7 +818,7 @@ if (typeof window !== 'undefined') {
         benessere_notti_scarto: {
           g: 'Benessere',
           n: 'Quota di notti sopra i colleghi (punti %) da cui il benessere segnala lo squilibrio',
-          s: 'Si confronta con i colleghi della stessa categoria che non hanno scelto solo notti o solo diurni. 20 = da tenere d occhio se fa il 20% di notti in più (e almeno metà dei turni di notte); critico con 15 punti in più. Una scelta della persona non è mai critica.',
+          s: 'Si confronta con i colleghi della stessa categoria che non hanno scelto solo notti o solo diurni. 20 = da tenere d’occhio se fa il 20% di notti in più (e almeno metà dei turni di notte); critico con 15 punti in più. Una scelta della persona non è mai critica.',
           t: 'numero',
           p: '20',
           d: d,
@@ -826,7 +826,7 @@ if (typeof window !== 'undefined') {
         benessere_weekend_scarto: {
           g: 'Benessere',
           n: 'Quota di weekend lavorati sopra i colleghi (punti %) da cui il benessere segnala lo squilibrio',
-          s: 'Weekend = sabato e domenica; conta lavorato se lavora uno dei due giorni. 20 = da tenere d occhio con il 20% di weekend in più dei colleghi (almeno 2 weekend in più); critico con 15 punti in più.',
+          s: 'Weekend = sabato e domenica; conta lavorato se lavora uno dei due giorni. 20 = da tenere d’occhio con il 20% di weekend in più dei colleghi (almeno 2 weekend in più); critico con 15 punti in più.',
           t: 'numero',
           p: '20',
           d: d,
@@ -849,7 +849,7 @@ if (typeof window !== 'undefined') {
         benessere_recupero_notti_ore: {
           g: 'Benessere',
           n: 'Ore libere dopo un blocco di notti (due sonni pieni)',
-          s: 'Dalla fine dell ultima notte all inizio del turno dopo. 46 ore = due notti di sonno vero prima di ricominciare.',
+          s: 'Dalla fine dell’ultima notte all’inizio del turno dopo. 46 ore = due notti di sonno vero prima di ricominciare.',
           t: 'numero',
           p: '46',
           d: d,
@@ -864,7 +864,7 @@ if (typeof window !== 'undefined') {
         },
         benessere_rientri_critico: {
           g: 'Benessere',
-          n: 'Rientri sotto le ore minime di riposo da cui la situazione è critica (uno solo: da tenere d occhio)',
+          n: 'Rientri sotto le ore minime di riposo da cui la situazione è critica (uno solo: da tenere d’occhio)',
           t: 'numero',
           p: '3',
           d: d,

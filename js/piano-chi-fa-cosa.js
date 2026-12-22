@@ -14,7 +14,7 @@
  * una barra per tornare qui (navigazione.js; anche la freccia Indietro torna).
  */
 
-const _PCFC_GIORNI = ['domenica', 'lunedi', 'martedi', 'mercoledi', 'giovedi', 'venerdi', 'sabato'];
+const _PCFC_GIORNI = ['domenica', 'lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato'];
 let _pcfcStato = { vista: 'persona', nome: '', turno: '', dow: undefined, filtro: 'tutti' };
 let _pcfcGen = 0; // contatore: un disegno vecchio (attesa della storia) non scrive sopra il nuovo
 let _pcfcRighe = []; // righe della tabella mostrata, per i pulsanti "vai a"
@@ -145,12 +145,12 @@ function _pcfcSpiega(nome, t, dowG, idoneita) {
       return no(String(r.motivo).replace(/ \(Regole di gruppo\)$/, ''), 'regole', { rif: r.regole || [] });
     case 'area_funzioni':
       return no(
-        'l area ' + gruppoT + ' e aperta alle funzioni ' + r.ammesse.join(', ') + ' e lui non vi e abilitato',
+        'l’area ' + gruppoT + ' è aperta alle funzioni ' + r.ammesse.join(', ') + ' e lui non vi è abilitato',
         'regole',
         { rif: [r.regola] },
       );
     case 'tipo_vietato':
-      return no('turni ' + String(t.tipo).toLowerCase() + ' vietati nell area ' + gruppoT, 'regole', {
+      return no('turni ' + String(t.tipo).toLowerCase() + ' vietati nell’area ' + gruppoT, 'regole', {
         rif: [r.regola],
       });
     case 'campo':
@@ -160,7 +160,7 @@ function _pcfcSpiega(nome, t, dowG, idoneita) {
     case 'mapp_ammesso':
       return {
         esito: 'serve',
-        motivo: 'turno ammesso per la funzione ' + fz + ': la bozza lo da solo se serve e se e sotto le sue ore' + coda,
+        motivo: 'turno ammesso per la funzione ' + fz + ': la bozza lo dà solo se serve e se è sotto le sue ore' + coda,
         dove: 'mapp',
       };
     case 'mapp_principale':
@@ -178,18 +178,18 @@ function _pcfcSpiega(nome, t, dowG, idoneita) {
         );
       if (r.conSettori)
         return no(
-          'area ' + gruppoT + ' non abilitata: nessuna competenza di Formazione collegata a quest area',
+          'area ' + gruppoT + ' non abilitata: nessuna competenza di Formazione collegata a quest’area',
           'impo',
         );
       return no(
-        'nessuna abilitazione all area ' + gruppoT + ' (nessuna competenza certificata) e non ci ha mai lavorato',
+        'nessuna abilitazione all’area ' + gruppoT + ' (nessuna competenza certificata) e non ci ha mai lavorato',
         compsGr.length ? 'formazione' : 'impo',
         { comps: compsGr.map((c) => c.key) },
       );
     case 'area_funzione':
       return {
         esito: 'si',
-        motivo: 'la funzione ' + fz + ' entra nell area ' + gruppoT + ' senza abilitazione' + coda,
+        motivo: 'la funzione ' + fz + ' entra nell’area ' + gruppoT + ' senza abilitazione' + coda,
         dove: 'regole',
         rif: [r.lasciapassare.regola],
       };
@@ -226,7 +226,7 @@ function _pcfcSpiega(nome, t, dowG, idoneita) {
     default:
       return {
         esito: 'si',
-        motivo: 'ha già lavorato nell area ' + gruppoT + ' (storia dei turni)' + coda,
+        motivo: 'ha già lavorato nell’area ' + gruppoT + ' (storia dei turni)' + coda,
         dove: 'formazione',
       };
   }
@@ -242,7 +242,7 @@ function _pcfcCopertura(nome, t, sp) {
   if (cop.gruppi && String(cop.gruppi).toUpperCase() !== gruppoT)
     return {
       esito: 'no',
-      motivo: 'viene da un altro settore e qui copre solo l area ' + String(cop.gruppi).toUpperCase(),
+      motivo: 'viene da un altro settore e qui copre solo l’area ' + String(cop.gruppi).toUpperCase(),
       dove: 'scheda',
     };
   return {
@@ -272,7 +272,7 @@ function _pcfcPercheAMano(nome, t, dowG, bozzaOk, manoOk) {
     return 'a mano il turno bloccato non da avviso';
   if (dowG != null && !PianoRegole.lavoraNelGiorno(info, dowG)) return 'a mano i giorni di lavoro non danno avviso';
   if (_pianoCoperturaCfg(info)) return 'a mano le coperture da un altro settore non danno avviso';
-  return 'a mano il controllo e più largo di quello della bozza';
+  return 'a mano il controllo è più largo di quello della bozza';
 }
 
 function _pcfcChip(esito) {
@@ -334,7 +334,7 @@ function pcfcVai(i) {
           escP(repartoLabel(rep)) +
           ' per trovarlo.'
         : sp.esito === 'no'
-          ? ' Per abilitarlo spunta ' + escP(nomiC || 'la competenza dell area') + ' nella riga evidenziata.'
+          ? ' Per abilitarlo spunta ' + escP(nomiC || 'la competenza dell’area') + ' nella riga evidenziata.'
           : ' Riga e competenza evidenziate.';
     trova = () => {
       const cerca = document.getElementById('form-matr-cerca');
@@ -383,7 +383,7 @@ function pcfcVai(i) {
     };
   } else if (sp.dove === 'impo') {
     _pcfcApriScheda('impostazioni');
-    consiglio = ' Collega una competenza di Formazione all area ' + escP(gr) + ' (riquadro evidenziato).';
+    consiglio = ' Collega una competenza di Formazione all’area ' + escP(gr) + ' (riquadro evidenziato).';
     trova = () => document.querySelector('[data-pcfc-comp-gruppi]');
   } else {
     _pcfcApriScheda('regole');
@@ -392,7 +392,7 @@ function pcfcVai(i) {
       ? ids.length === 1
         ? ' Regola evidenziata: Modifica per cambiarla.'
         : ' Regole evidenziate.'
-      : ' Regole dell area ' + escP(gr) + ' evidenziate.';
+      : ' Regole dell’area ' + escP(gr) + ' evidenziate.';
     trova = () => {
       const tutte = Array.from(document.querySelectorAll('tr[data-rg-id]'));
       const sel = ids

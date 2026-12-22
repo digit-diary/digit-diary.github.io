@@ -190,7 +190,7 @@ ctx._ora = Date.parse('2026-12-01T10:00:00Z');
       n === 4 && T.stato().manca === true,
       'assente davvero: 4 tentativi, poi la strada di prima (la seconda scrittura non riprova)',
     );
-    ok(ctx.toasts.length === 1 && /Avvisa l IT/.test(ctx.toasts[0]), 'assente davvero: avviso visibile, una volta');
+    ok(ctx.toasts.length === 1 && /Avvisa l’IT/.test(ctx.toasts[0]), 'assente davvero: avviso visibile, una volta');
     // dopo 5 minuti si ricontrolla
     T.stato().assenti.scrivi = Date.now() - 6 * 60 * 1000;
     ctx._rpcSicura = async () => ({ ok: true, righe: [null], fine: '2026-12-01T10:00:02Z' });

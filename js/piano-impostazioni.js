@@ -68,7 +68,7 @@ function _renderPianoFunzioniCard() {
       escP(f) +
       '</b>' +
       (soloDaiDati
-        ? ' <span class="fz-sett-vuoto" title="Non è nell elenco salvato: compare perché qualcuno ce l ha">(dai collaboratori)</span>'
+        ? ' <span class="fz-sett-vuoto" title="Non è nell’elenco salvato: compare perché qualcuno ce l’ha">(dai collaboratori)</span>'
         : '') +
       '</td><td style="text-align:left"><input type="text" class="fz-sett-nome" value="' +
       escP(funzioneNomeEsteso(f, true)) +
@@ -123,7 +123,7 @@ async function pianoFunzioneAggiungi() {
   const rep = _pianoReparto();
   const lista = _pianoFunzioniDi(rep);
   if (lista.includes(sigla) && _pianoFunzioniConfig(rep).includes(sigla)) {
-    toastErrore('La funzione ' + sigla + ' c è già in ' + repartoLabel(rep));
+    toastErrore('La funzione ' + sigla + ' c’è già in ' + repartoLabel(rep));
     return;
   }
   if (nome) await _pianoFunzioneSalvaNome(sigla, nome);
@@ -196,7 +196,7 @@ function _renderPianoMappatureCard() {
     ' i turni normali della funzione: la bozza li da per primi.</div>' +
     '<div>' +
     pill('#8b6914', 'AMMESSO') +
-    ' solo se serve: la bozza li usa dopo tutti gli altri e solo per chi e sotto le sue ore.</div>' +
+    ' solo se serve: la bozza li usa dopo tutti gli altri e solo per chi è sotto le sue ore.</div>' +
     '<div>' +
     pill('#1a4a7a', 'PREFERITO') +
     ' solo una preferenza: non limita niente.</div></div>' +
@@ -323,7 +323,7 @@ async function aggiungiPianoMappatura() {
         repartoLabel(_pianoReparto()) +
         ' ha la funzione ' +
         fz +
-        ': la mappatura non avra effetto finché qualcuno non ha questa funzione.\n\nAggiungerla comunque?';
+        ': la mappatura non avrà effetto finché qualcuno non ha questa funzione.\n\nAggiungerla comunque?';
     if (!(await chiediConferma(testo, { titolo: 'Turni per funzione' }))) return;
   }
   try {
@@ -372,7 +372,7 @@ async function rimuoviPianoMappatura(id) {
       toast(
         'Mappatura rimossa: chi ha la funzione ' +
           m.funzione +
-          ' non e più limitato (segue settori, Formazione e Regole di gruppo)',
+          ' non è più limitato (segue settori, Formazione e Regole di gruppo)',
         7000,
       );
     else toast('Mappatura rimossa');
@@ -422,7 +422,7 @@ function _renderPianoImpostazioniCard() {
   // competenze Formazione -> gruppi del piano
   h +=
     '<p data-pcfc-comp-gruppi style="font-size:var(--fs-md,.875rem);font-weight:700;margin:12px 0 4px">Competenze Formazione → aree del piano</p>' +
-    '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-bottom:6px">Per i gruppi collegati qui <b>decide la Formazione</b>: chi ha la competenza certificata e abilitato al gruppo, chi non ce l ha ne e escluso, anche se il gruppo era fra i suoi Settori (togliere una spunta in Formazione toglie la persona da quei turni). I gruppi senza collegamento seguono i Settori della persona. "-" = nessun collegamento.</p>';
+    '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-bottom:6px">Per i gruppi collegati qui <b>decide la Formazione</b>: chi ha la competenza certificata è abilitato al gruppo, chi non ce l’ha ne e escluso, anche se il gruppo era fra i suoi Settori (togliere una spunta in Formazione toglie la persona da quei turni). I gruppi senza collegamento seguono i Settori della persona. "-" = nessun collegamento.</p>';
   // solo i gruppi dei turni DI QUESTO settore (i turni sono divisi per settore)
   const gruppiDisp = [
     ...new Set(
@@ -454,7 +454,7 @@ function _renderPianoImpostazioniCard() {
             escP(mappaCG[k.key]) +
             '">' +
             escP(mappaCG[k.key]) +
-            ' (non e un gruppo di questo settore: non vale)</option>'
+            ' (non è un gruppo di questo settore: non vale)</option>'
           : '') +
         '</select></label>';
     });
@@ -755,7 +755,7 @@ function _pianoSolverFinestra(r, prima, dopo) {
       Object.keys(perPersona).length +
       ' persone. Non si toccano vacanze, malattie, celle protette o bloccate, inserimenti a mano, giorni chiusi.' +
       (peggioLegge
-        ? '<br><b style="color:var(--red,#b42318)">Attenzione: la proposta ha piu regole di legge violate del piano di adesso.</b>'
+        ? '<br><b style="color:var(--red,#b42318)">Attenzione: la proposta ha più regole di legge violate del piano di adesso.</b>'
         : '') +
       '</div>' +
       (legge
@@ -763,7 +763,7 @@ function _pianoSolverFinestra(r, prima, dopo) {
           dopo.legge +
           ')</summary><ul style="margin:4px 0 0 18px">' +
           legge +
-          '</ul><div style="font-size:var(--fs-sm,.8125rem);color:var(--muted)">Di solito vengono dalle celle che il motore non puo cambiare (vacanze, malattie, celle a mano).</div></details>'
+          '</ul><div style="font-size:var(--fs-sm,.8125rem);color:var(--muted)">Di solito vengono dalle celle che il motore non può cambiare (vacanze, malattie, celle a mano).</div></details>'
         : '') +
       '<details style="margin:6px 0"><summary>Le celle che cambiano</summary><table style="font-size:var(--fs-sm,.8125rem)">' +
       cambi +
@@ -828,7 +828,7 @@ async function _pianoSolverApplica(r) {
             ' della proposta:\n\n• ' +
             conf.slice(0, 12).map(_pianoConflittoTesto).join('\n• ') +
             (conf.length > 12 ? '\n... e altre ' + (conf.length - 12) : '') +
-            '\n\nNon ho scritto niente. Conferma = applico gli altri cambi e le sue celle restano come le ha scritte (poi conviene ricontrollare le regole). Annulla = lascio il piano com era.',
+            '\n\nNon ho scritto niente. Conferma = applico gli altri cambi e le sue celle restano come le ha scritte (poi conviene ricontrollare le regole). Annulla = lascio il piano com’era.',
           { titolo: 'Piano cambiato da un collega' },
         );
         if (!avanti) {
@@ -899,9 +899,9 @@ async function generaConSolver() {
       ym +
       ' (' +
       repartoLabel(rep) +
-      ') su tutto il mese insieme: prima le regole di legge e i limiti del settore, poi i posti scoperti, poi i blocchi di lavoro e riposo, le ore e l equita.\n\nNon scrive niente da solo: alla fine mostra la proposta con i numeri di «Controlla le regole» (adesso e dopo) e si sceglie Applica o Lascia. Prima, come Prepara il mese, si mettono le vacanze del mese (V, C e WD attorno). Non tocca vacanze, malattie, celle protette o bloccate, inserimenti a mano, giorni chiusi.' +
+      ') su tutto il mese insieme: prima le regole di legge e i limiti del settore, poi i posti scoperti, poi i blocchi di lavoro e riposo, le ore e l’equità.\n\nNon scrive niente da solo: alla fine mostra la proposta con i numeri di «Controlla le regole» (adesso e dopo) e si sceglie Applica o Lascia. Prima, come Prepara il mese, si mettono le vacanze del mese (V, C e WD attorno). Non tocca vacanze, malattie, celle protette o bloccate, inserimenti a mano, giorni chiusi.' +
       (stato.in_corso && stato.in_corso.length
-        ? '\n\nCalcoli gia in corso sul server: ' +
+        ? '\n\nCalcoli già in corso sul server: ' +
           stato.in_corso.map((x) => x.settore + ' (' + x.operatore + ')').join(', ')
         : ''),
     [{ titolo: 'Tempo a disposizione', campi: [{ id: 'sec', tipo: 'scelta', valore: '120', opzioni: opzioni }] }],
@@ -1018,12 +1018,12 @@ async function generaConSolver() {
       dopo.legge,
   );
   if (!(await _pianoSolverFinestra(r, prima, dopo))) {
-    toast('Proposta lasciata: il piano resta com era');
+    toast('Proposta lasciata: il piano resta com’era');
     return;
   }
   if (
     dopo.legge > prima.legge &&
-    !(await chiediConferma('La proposta ha piu regole di legge violate del piano di adesso. Applico lo stesso?', {
+    !(await chiediConferma('La proposta ha più regole di legge violate del piano di adesso. Applico lo stesso?', {
       pericolo: true,
     }))
   )
@@ -1071,7 +1071,7 @@ async function salvaGiornoWeekend(dow, attivo) {
   const primaW = _pianoGiorniWeekend().join(',');
   window._pianoWeekendCfg = wk;
   if (!(await salvaImp('piano_giorni_weekend', JSON.stringify(wk)))) return;
-  const _gg = ['domenica', 'lunedi', 'martedi', 'mercoledi', 'giovedi', 'venerdi', 'sabato'];
+  const _gg = ['domenica', 'lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato'];
   const nomi = (v) =>
     v
       ? v
@@ -1412,16 +1412,16 @@ function _renderPianoImportExportCard() {
 
 const _REGOLE_GRUPPO_TIPI = {
   richiede_funzione:
-    'Le funzioni scelte entrano nell area anche senza esserne abilitate; gli altri devono essere abilitati (Formazione)',
-  blocca_tipo_turno: 'Nell area nessuno fa turni del tipo scelto (per esempio notturni)',
-  richiede_campo: 'Nell area lavora solo chi ha un valore sulla scheda (per esempio accoglienza maggiore di 0)',
+    'Le funzioni scelte entrano nell’area anche senza esserne abilitate; gli altri devono essere abilitati (Formazione)',
+  blocca_tipo_turno: 'Nell’area nessuno fa turni del tipo scelto (per esempio notturni)',
+  richiede_campo: 'Nell’area lavora solo chi ha un valore sulla scheda (per esempio accoglienza maggiore di 0)',
   limite_funzione_giorno: 'Al massimo quante persone di una funzione nello stesso giorno',
   limite_funzione_mese:
-    'Ogni persona di una funzione fa al massimo quanti turni in quest area nel mese, a testa (per esempio ogni Supervisor al massimo un turno al BO): bozza e Migliora non lo superano mai, nemmeno per coprire un posto',
+    'Ogni persona di una funzione fa al massimo quanti turni in quest’area nel mese, a testa (per esempio ogni Supervisor al massimo un turno al BO): bozza e Migliora non lo superano mai, nemmeno per coprire un posto',
   minimo_funzione_mese:
-    'Ogni persona di una funzione che lavora nel mese fa almeno quanti turni in quest area, a testa: la bozza ci prova, Controlla le regole segnala chi resta sotto',
+    'Ogni persona di una funzione che lavora nel mese fa almeno quanti turni in quest’area, a testa: la bozza ci prova, Controlla le regole segnala chi resta sotto',
   turni_persona_area_mese:
-    'Ogni persona di una funzione fa almeno quanti turni in quest area nel mese, SE POSSIBILE (per esempio ogni Supervisor un turno al BO, per non dimenticarlo): la bozza ci prova, non e un obbligo',
+    'Ogni persona di una funzione fa almeno quanti turni in quest’area nel mese, SE POSSIBILE (per esempio ogni Supervisor un turno al BO, per non dimenticarlo): la bozza ci prova, non è un obbligo',
   minimo_funzione_giorno: 'Almeno quante persone di una funzione al giorno, anche solo certi giorni o certi turni',
   turni_solo_funzioni:
     'I turni scelti li fanno solo le funzioni scelte (per esempio L1 e 9 solo Back Office e Supervisor)',
@@ -1445,13 +1445,13 @@ const _REGOLE_GRUPPO_TIPI = {
 };
 // Etichette in italiano per la scheda (la lingua di chi la usa)
 const _REGOLE_GRUPPO_ETICHETTE = {
-  richiede_funzione: 'Funzioni che entrano nell area senza abilitazione',
+  richiede_funzione: 'Funzioni che entrano nell’area senza abilitazione',
   blocca_tipo_turno: 'Tipo di turno vietato nel gruppo',
   richiede_campo: 'Requisito sulla scheda del collaboratore',
   limite_funzione_giorno: 'Massimo di una funzione al giorno',
   limite_funzione_mese: 'Massimo turni a testa di una funzione al mese',
   minimo_funzione_mese: 'Minimo turni a testa di una funzione al mese',
-  turni_persona_area_mese: 'Turni al mese nell area per persona (se possibile)',
+  turni_persona_area_mese: 'Turni al mese nell’area per persona (se possibile)',
   minimo_funzione_giorno: 'Minimo di una funzione al giorno',
   turni_solo_funzioni: 'Turni riservati a certe funzioni',
   funzione_turni_giorni: 'Una funzione fa solo certi turni (per giorno)',
@@ -1940,7 +1940,7 @@ function _rgPersoneHtml(id, etichetta, scelti) {
     id +
     '-cerca" list="' +
     id +
-    '-lista" autocomplete="off" placeholder="Scrivi un nome e sceglilo dall elenco" style="width:100%;max-width:360px;padding:6px;box-sizing:border-box" onchange="_rgAggiungiPersona(\'' +
+    '-lista" autocomplete="off" placeholder="Scrivi un nome e sceglilo dall’elenco" style="width:100%;max-width:360px;padding:6px;box-sizing:border-box" onchange="_rgAggiungiPersona(\'' +
     id +
     "')\" onkeydown=\"if(event.key==='Enter'){event.preventDefault();_rgAggiungiPersona('" +
     id +
@@ -1996,7 +1996,7 @@ function _rgAggiungiPersona(id) {
     if (simili.length === 1) nome = simili[0];
   }
   if (!nome) {
-    toast('Scegli il nome dall elenco dei suggerimenti');
+    toast('Scegli il nome dall’elenco dei suggerimenti');
     return;
   }
   const gia = [...box.querySelectorAll('input[name="' + id + '"]')].some((x) => x.value === nome);
@@ -2379,7 +2379,7 @@ async function _renderPianoFormulariTab() {
     '</div><div style="padding:6px 16px 14px">';
   if (puoTesti)
     h +=
-      '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin:6px 0 2px">Titoli, voci, firme e intestazioni di ogni formulario si cambiano con <b>Modifica i testi</b> (con l anteprima); nomi e ruoli che compaiono in più documenti (reparto HR, redatto da, direttore, AD/CEO) con <b>Nomi e ruoli nei documenti</b>. Il responsabile di ogni settore si imposta in Impostazioni › Settori e moduli › Responsabile di settore nei moduli.</p>';
+      '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin:6px 0 2px">Titoli, voci, firme e intestazioni di ogni formulario si cambiano con <b>Modifica i testi</b> (con l’anteprima); nomi e ruoli che compaiono in più documenti (reparto HR, redatto da, direttore, AD/CEO) con <b>Nomi e ruoli nei documenti</b>. Il responsabile di ogni settore si imposta in Impostazioni › Settori e moduli › Responsabile di settore nei moduli.</p>';
   h += riga(
     'Richiesta cambio turno (modulo vuoto)',
     'Da compilare a mano e far firmare: collaboratori A e B, motivazione, autorizzazione.',
@@ -2743,7 +2743,7 @@ function _renderPianoRegoleGruppoCard() {
   let h =
     '<div class="main-card" style="margin-top:16px"><div class="card-header">Regole di gruppo</div><div style="padding:10px 14px">';
   h +=
-    '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-bottom:6px">Chi può fare quali turni in ogni area del settore aperto, quante persone servono al giorno e come distribuirle. Le rispettano bozza, Migliora e Valida. Per vedere l effetto su una persona o un turno: Chi può fare cosa, qui sopra.</p>';
+    '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-bottom:6px">Chi può fare quali turni in ogni area del settore aperto, quante persone servono al giorno e come distribuirle. Le rispettano bozza, Migliora e Valida. Per vedere l’effetto su una persona o un turno: Chi può fare cosa, qui sopra.</p>';
   h +=
     '<div style="overflow-x:auto"><table class="piano-table" style="min-width:680px;font-size:var(--fs-md,.875rem)"><thead><tr><th>Area</th><th style="text-align:left">Regola</th><th>Attiva</th><th></th></tr></thead><tbody>';
   pianoRegoleGruppoCache
@@ -2788,7 +2788,7 @@ function _renderPianoRegoleGruppoCard() {
     '<ol style="font-size:var(--fs-md,.875rem);margin:8px 0 4px 18px;line-height:1.5">' +
     '<li>Scegli il <b>gruppo</b> di turni a cui la regola si riferisce (quello scritto nella scheda Turni, colonna Gruppo). "tutti" vale per ogni gruppo del settore.</li>' +
     '<li>Scegli il <b>tipo</b>: compaiono i campi giusti (funzione o livello, numero, tipo di turno, giorni con le caselle).</li>' +
-    '<li>Compila i campi: sotto, <b>Regola</b> dice a parole cosa fara. Premi Aggiungi. Il programma controlla che gruppo, funzioni e sigle esistano in questo settore: se qualcosa non torna te lo dice. Per cambiarla dopo, <b>Modifica</b> nella tabella.</li>' +
+    '<li>Compila i campi: sotto, <b>Regola</b> dice a parole cosa farà. Premi Aggiungi. Il programma controlla che gruppo, funzioni e sigle esistano in questo settore: se qualcosa non torna te lo dice. Per cambiarla dopo, <b>Modifica</b> nella tabella.</li>' +
     '<li>Esempi con i turni e le funzioni di <b>' +
     escP(typeof repartoLabel === 'function' ? repartoLabel(_pianoReparto()) : _pianoReparto()) +
     '</b>:<ul style="margin:4px 0 0 16px">' +
@@ -2805,7 +2805,7 @@ function _renderPianoRegoleGruppoCard() {
       )
       .join('') +
     '</ul></li>' +
-    '<li><b>Livelli di Formazione</b>: il livello di ognuno e quello di Formazione (L2 = tutte le competenze fino a L2 certificate). Chi deve fare un turno anche senza il livello lo trova in Preferenze collaboratori, <b>Turni consentiti</b>. Quando qualcuno sale di livello, i turni si aprono da soli; sotto la regola si vede quante persone la soddisfano.</li>' +
+    '<li><b>Livelli di Formazione</b>: il livello di ognuno è quello di Formazione (L2 = tutte le competenze fino a L2 certificate). Chi deve fare un turno anche senza il livello lo trova in Preferenze collaboratori, <b>Turni consentiti</b>. Quando qualcuno sale di livello, i turni si aprono da soli; sotto la regola si vede quante persone la soddisfano.</li>' +
     '<li>Le regole valgono per il <b>settore aperto</b>: ogni settore ha le sue, con le sue sigle e le sue funzioni. Agiscono in Controlla le regole, nella bozza, nei cambi turno e nella scrittura a mano (avviso).</li>' +
     '</ol></details>' +
     '<div id="rg-modulo" style="margin-top:10px;padding:10px 12px;border:1px solid var(--line);border-radius:3px;background:var(--paper2)">' +
@@ -3255,11 +3255,11 @@ function _renderPianoCongediNpCard() {
     '</div><div style="padding:10px 14px">' +
     '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-bottom:8px">Regolamento aziendale 5.14: domanda scritta, concessione della Direzione. Nel piano i giorni diventano <b>CNP</b> (zero ore, non contano fra le ore dovute). ' +
     (sg
-      ? 'Oltre <b>' + sg + ' giorni</b> il diritto vacanze dell anno si riduce in proporzione; '
-      : '<b>Ogni giorno</b> di congedo riduce in proporzione il diritto vacanze dell anno; ') +
+      ? 'Oltre <b>' + sg + ' giorni</b> il diritto vacanze dell’anno si riduce in proporzione; '
+      : '<b>Ogni giorno</b> di congedo riduce in proporzione il diritto vacanze dell’anno; ') +
     (sm
-      ? 'oltre <b>' + sm + ' mesi</b> l anzianità di servizio si sposta in avanti di tutta la durata'
-      : '<b>ogni giorno</b> di congedo sposta in avanti l anzianità di servizio') +
+      ? 'oltre <b>' + sm + ' mesi</b> l’anzianità di servizio si sposta in avanti di tutta la durata'
+      : '<b>ogni giorno</b> di congedo sposta in avanti l’anzianità di servizio') +
     ' (giubilei e giorni di vacanza in più). Le due soglie si cambiano nella scheda Regole. Il congedo si registra anche dalla scheda del collaboratore.</p>';
   if (!puoModCnp)
     h +=
@@ -3379,7 +3379,7 @@ async function apriCongedoNpScheda(nome) {
   const r = await chiediModulo(
     'Congedo non pagato di ' +
       nome +
-      ': nel piano i giorni diventano CNP (zero ore) e non contano per l anzianità (giubilei e giorni di vacanza in più).',
+      ': nel piano i giorni diventano CNP (zero ore) e non contano per l’anzianità (giubilei e giorni di vacanza in più).',
     [
       {
         titolo: 'Periodo',
@@ -3437,7 +3437,7 @@ async function registraCongedoNp(x) {
   }
   const gg = Math.round((new Date(al + 'T12:00:00') - new Date(dal + 'T12:00:00')) / 86400000) + 1;
   if (gg > 366) {
-    toastErrore('Un congedo di più di un anno non e previsto dal regolamento');
+    toastErrore('Un congedo di più di un anno non è previsto dal regolamento');
     return false;
   }
   if (!motivo) {
@@ -3576,10 +3576,10 @@ function _renderPianoPreferenzeCard() {
       '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px;padding:8px 10px;background:var(--paper2);border-radius:3px;font-size:var(--fs-md,.875rem)">' +
       '<label for="pref-bloccati-nuovi">Turni bloccati</label>' +
       inp('pref-bloccati-nuovi', 'codici', bc.codici, 'Es: S1, S3', 100) +
-      '<label for="pref-bloccati-gruppi" title="Reparti dei turni: competenza certificata in Formazione oppure turni di quel reparto nel piano dell ultimo anno">a chi non copre</label>' +
+      '<label for="pref-bloccati-gruppi" title="Reparti dei turni: competenza certificata in Formazione oppure turni di quel reparto nel piano dell’ultimo anno">a chi non copre</label>' +
       inp('pref-bloccati-gruppi', 'gruppi', bc.gruppi, 'Es: SALA, REC, CASSA', 150) +
       '<button class="btn-act" onclick="pianoBloccaSenzaRequisiti()" title="Mostra chi oggi non ha i requisiti e, dopo la conferma, aggiunge i turni bloccati">Applica ora</button>' +
-      '<span style="flex-basis:100%;font-size:var(--fs-xs,.75rem);color:var(--muted)">I collaboratori nuovi partono con questi turni bloccati (all import Excel non chi nel file fa già tutti quei reparti); poi si cambiano nella loro riga.</span></div>';
+      '<span style="flex-basis:100%;font-size:var(--fs-xs,.75rem);color:var(--muted)">I collaboratori nuovi partono con questi turni bloccati (all’import Excel non chi nel file fa già tutti quei reparti); poi si cambiano nella loro riga.</span></div>';
   }
   h +=
     '<div style="display:flex;margin-bottom:8px"><input type="text" id="pref-collab-cerca" class="piano-cerca campo-cerca" placeholder="Cerca collaboratore..." oninput="_filtraPrefCollab(this.value)"></div>';
@@ -3657,7 +3657,7 @@ function _renderPianoPreferenzeCard() {
       c.id +
       ',\'turni_vietati_giorni\',this.value)" style="width:140px;padding:1px 4px;border:1px solid var(--line);border-radius:2px;background:var(--paper);color:var(--ink)"></div></td><td style="text-align:left;max-width:220px"><span style="font-size:var(--fs-sm,.8125rem)">' +
       (escP(_pianoTurniConsentitiTesto(c)) || '<span style="color:var(--muted)">nessuno</span>') +
-      '</span> <button type="button" class="btn-act" style="font-size:var(--fs-xs,.75rem);padding:1px 8px" title="Turni scelti per la persona: sempre oppure solo se serve, con o senza la formazione dell area" onclick="pianoTurniConsentitiModifica(' +
+      '</span> <button type="button" class="btn-act" style="font-size:var(--fs-xs,.75rem);padding:1px 8px" title="Turni scelti per la persona: sempre oppure solo se serve, con o senza la formazione dell’area" onclick="pianoTurniConsentitiModifica(' +
       c.id +
       ')">Modifica</button></td>' +
       (colPref.preferiti.length
@@ -3874,7 +3874,7 @@ async function pianoBloccaSenzaRequisiti() {
     escP(repartoLabel(rep)) +
     ' che non coprono ' +
     escP(cfg.gruppi) +
-    ': ne la competenza certificata in Formazione, ne turni di quel reparto nel piano dell ultimo anno. Togli la spunta a chi vuoi lasciare libero; i turni bloccati che hanno già restano.</p>' +
+    ': ne la competenza certificata in Formazione, ne turni di quel reparto nel piano dell’ultimo anno. Togli la spunta a chi vuoi lasciare libero; i turni bloccati che hanno già restano.</p>' +
     _selPersHtml('blk-sel', [{ titolo: 'Da bloccare', nomi: nomi }], nomi, { dettagli: motivo }) +
     '<div class="finestra-pulsanti"><button type="button" class="finestra-no" id="blk-no">Annulla</button><button type="button" class="finestra-ok" id="blk-ok">Blocca ' +
     escP(codici.join(', ')) +
@@ -3913,11 +3913,11 @@ async function pianoBloccaSenzaRequisiti() {
 }
 // GIORNI DI LAVORO (preferenza): L M M G V S D, numeri di getDay (1 lunedi ... 0 domenica)
 const _PIANO_GIORNI_SETT = [
-  [1, 'L', 'lunedi'],
-  [2, 'M', 'martedi'],
-  [3, 'M', 'mercoledi'],
-  [4, 'G', 'giovedi'],
-  [5, 'V', 'venerdi'],
+  [1, 'L', 'lunedì'],
+  [2, 'M', 'martedì'],
+  [3, 'M', 'mercoledì'],
+  [4, 'G', 'giovedì'],
+  [5, 'V', 'venerdì'],
   [6, 'S', 'sabato'],
   [0, 'D', 'domenica'],
 ];
@@ -3999,7 +3999,7 @@ async function pianoTurniConsentitiModifica(id) {
         tipo: 'scelta',
         valore: v.senzaArea ? 'senza' : 'con',
         opzioni: [
-          { valore: 'con', etichetta: 'Serve la formazione dell area' },
+          { valore: 'con', etichetta: 'Serve la formazione dell’area' },
           { valore: 'senza', etichetta: 'Anche senza formazione (solo questo turno)' },
         ],
       },
@@ -4024,7 +4024,7 @@ async function pianoTurniConsentitiModifica(id) {
         tipo: 'scelta',
         valore: 'con',
         opzioni: [
-          { valore: 'con', etichetta: 'Serve la formazione dell area' },
+          { valore: 'con', etichetta: 'Serve la formazione dell’area' },
           { valore: 'senza', etichetta: 'Anche senza formazione' },
         ],
       },
@@ -4034,7 +4034,7 @@ async function pianoTurniConsentitiModifica(id) {
     c.nome +
       ': turni scelti per la persona. Valgono più delle regole generiche di funzione e di gruppo (turni riservati a certe funzioni, turni per funzione e giorno), mai della legge.\n' +
       '· Sempre: la bozza li dà come i suoi turni.\n· Solo se serve: li riceve solo se nessun altro idoneo può coprire il posto (bozza, Copri i buchi, Migliora, coperture).\n' +
-      '· Anche senza formazione: per quel turno solo, l area di Formazione non serve e può farlo anche da sola (Affiancato in vale per tutta l area e mai da sola).',
+      '· Anche senza formazione: per quel turno solo, l’area di Formazione non serve e può farlo anche da sola (Affiancato in vale per tutta l’area e mai da sola).',
     gruppi,
     { titolo: 'Turni consentiti', ok: 'Salva' },
   );
@@ -4059,9 +4059,9 @@ async function pianoTurniConsentitiModifica(id) {
         ? c.nome +
           ' potrà fare ' +
           nuoveSenza.map((v) => v.sigla).join(', ') +
-          ' anche senza la formazione dell area, anche da sola: è un eccezione di competenza scelta da te, solo per ' +
+          ' anche senza la formazione dell’area, anche da sola: è un’eccezione di competenza scelta da te, solo per ' +
           (nuoveSenza.length === 1 ? 'questo turno' : 'questi turni') +
-          '. Resta segnata nella riga della persona; per tutta l area serve la Formazione (o Affiancato in, mai da sola).'
+          '. Resta segnata nella riga della persona; per tutta l’area serve la Formazione (o Affiancato in, mai da sola).'
         : '') +
         (ignote.length
           ? (nuoveSenza.length ? '\n\n' : '') + 'Sigle che non esistono nel settore: ' + ignote.join(', ')
@@ -4145,7 +4145,7 @@ function _pianoAvvisoDomenicheGiorni(c) {
       (max ? ', ' + max + ' giorni a settimana' : '') +
       '.\n\nCosi lavora tutte le domeniche: le domeniche libere del regolamento (almeno ' +
       min +
-      ' all anno, con il sabato che finisce entro le 23) non sono garantite e Controlla le regole le segnalerà.\n\nSoluzione: spunta un giorno in più (es. giovedì) e scegli "a settimana" ' +
+      ' all’anno, con il sabato che finisce entro le 23) non sono garantite e Controlla le regole le segnalerà.\n\nSoluzione: spunta un giorno in più (es. giovedì) e scegli "a settimana" ' +
       set.length +
       ': ogni settimana il programma sceglie quali ' +
       set.length +

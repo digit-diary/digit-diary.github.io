@@ -4190,7 +4190,7 @@ async function _rimuoviEventoCopertura(id) {
   const p = puntiEventiCache.find((x) => x.id === id);
   if (!p) return;
   if (!puntiAutomaticiRimovibili(p)) {
-    toast('Questi punti li toglie chi ha il permesso Punti e premi (o chi li ha scritti, entro un ora)', 6000);
+    toast('Questi punti li toglie chi ha il permesso Punti e premi (o chi li ha scritti, entro un’ora)', 6000);
     return;
   }
   if (

@@ -102,7 +102,7 @@ const PAUSE_REGOLE_TIPI = {
   },
   distanza: {
     nome: 'Distanza minima',
-    spiega: 'Minuti minimi fra l inizio del turno e la prima pausa, e fra una pausa e la successiva.',
+    spiega: 'Minuti minimi fra l’inizio del turno e la prima pausa, e fra una pausa e la successiva.',
     esempio: '45 minuti',
   },
   fascia: {
@@ -118,7 +118,7 @@ const PAUSE_REGOLE_TIPI = {
   nota: {
     nome: 'Nota in fondo al foglio',
     spiega: 'Testo stampato sotto le pause.',
-    esempio: 'Chi esce prima non fa l ultima pausa.',
+    esempio: 'Chi esce prima non fa l’ultima pausa.',
   },
 };
 function _briefPauseCfg() {
@@ -175,7 +175,7 @@ function _peRegolePause(settore) {
 // SCHEMI DEGLI SLOTS (decisioni del titolare 02/11/2026), in piano_pause_cfg.schemi[settore]:
 //   r24: {attivo, giorni}  R24 fa la prima pausa 22.30-23.00 e S3 la sua 22.15-22.30 (anche
 //        quando la colonna dei cambi di notte ha la Reception); giorni vuoti = sempre
-//   sostituti: {S1: ['S22','C23']}  chi da le pause al posto di chi manca, in ordine: per
+//   sostituti: {S1: ['S22','C23']}  chi dà le pause al posto di chi manca, in ordine: per
 //        ognuno valido il programma prepara un foglio e il responsabile sceglie
 //   boSupTutto: true  chi ha BO o SUP vale formato in sala, reception e cassa (come prima);
 //        spento valgono solo le spunte della Formazione
@@ -235,10 +235,10 @@ function _pePauseSplit(orari, turno, settore, dow) {
 }
 // etichetta dei giorni: i tre gruppi del casino hanno un nome breve
 function _peGiorniLbl(giorni) {
-  const GG = ['domenica', 'lunedi', 'martedi', 'mercoledi', 'giovedi', 'venerdi', 'sabato'];
+  const GG = ['domenica', 'lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato'];
   const k = (giorni || []).map(Number).sort().join(',');
-  if (k === '1,2,3,4') return 'lunedi-giovedi';
-  if (k === '5,6') return 'venerdi-sabato';
+  if (k === '1,2,3,4') return 'lunedì-giovedì';
+  if (k === '5,6') return 'venerdì-sabato';
   if (k === '0') return 'domenica';
   return (giorni || []).map((g) => GG[g]).join(', ');
 }
@@ -253,7 +253,7 @@ function _peDurataLbl(da, a) {
 }
 // descrizione in parole di una regola (pannello, guida, stampa)
 function _peRegolaDescr(r) {
-  const GG = ['domenica', 'lunedi', 'martedi', 'mercoledi', 'giovedi', 'venerdi', 'sabato'];
+  const GG = ['domenica', 'lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato'];
   const pause = (p) => (_pePauseParse(p).length ? _pePauseParse(p).join('+') + ' minuti' : 'nessuna pausa');
   const gg = r.giorni && r.giorni.length ? ', ' + _peGiorniLbl(r.giorni) : '';
   switch (r.tipo) {
@@ -307,7 +307,7 @@ function _peValidaRegolaPausa(r, settore, altre) {
             _peRegolaDescr(o) +
             '": ' +
             (_peGiorniStessi(o.giorni, r.giorni)
-              ? 'per un turno vale la prima regola dell elenco'
+              ? 'per un turno vale la prima regola dell’elenco'
               : 'nei giorni comuni vince quella con i giorni indicati'),
         );
     });
@@ -2710,7 +2710,7 @@ function _pcFormazione(righe) {
   };
 }
 // MANCA S1 (decisione del titolare 02/11/2026): per ogni sostituto valido dell elenco
-// «Chi sostituisce chi da le pause» (predefinito S22, poi C23) si prepara un foglio
+// «Chi sostituisce chi dà le pause» (predefinito S22, poi C23) si prepara un foglio
 // completo (schema, completamento, ottimizzatore) e si confrontano con il punteggio del
 // foglio (sala vuota, avvisi, attese). Si restituisce il migliore con l elenco delle
 // varianti: il responsabile sceglie e si salva solo quella scelta (briefGeneraPause).
@@ -2981,7 +2981,7 @@ function _peOttimizza(c, righe, dstr) {
           ? 'così la sala non resta vuota'
           : d1.avvisi < d0.avvisi
             ? 'così le pause rispettano le regole'
-            : 'così nessuno va in pausa nella prima o nell ultima mezz ora del turno';
+            : 'così nessuno va in pausa nella prima o nell’ultima mezz’ora del turno';
       // dove e finita la riga spostata (stessa postazione, orario vicino)
       const blk = PC.blocchi(c).find((b) => b.base === meglio.base && b.nome === meglio.nome);
       const dopo =
@@ -3423,7 +3423,7 @@ function _peCompletaPause(c, ctx, righe, dstr) {
         .filter((b) => !/ALT/.test(b.post) && !b.personale && b.nome && !/^\(/.test(b.nome))
         .forEach((b) => {
           if (String(b.nome).toUpperCase() === p.nome.toUpperCase()) return;
-          // venerdi e sabato chi da le pause in cassa (CD, C8...) resta in cassa: niente
+          // venerdi e sabato chi dà le pause in cassa (CD, C8...) resta in cassa: niente
           // cambi di sala (decisione del titolare 05.10: Carla CD 03 non copre l S5)
           if (venSab && sett === 'S' && /^C/.test(b.post)) return;
           if (!_pePuoCoprire(ctx.dc, b.nome, p.sett || p.turno)) return;
@@ -3871,7 +3871,7 @@ async function _peChiediOrariJG(righe) {
     };
   });
   const v = await chiediModulo(
-    'Nel briefing ci sono Jolly Giornata (JG). Indica dove lavorano oggi e l orario di inizio e fine. In sala, al rec o in cassa contano per quel reparto e ricevono le pause della regola delle ore; in accoglienza si organizzano da soli (come S31); sup e corso non contano. L orario si salva nel Piano.',
+    'Nel briefing ci sono Jolly Giornata (JG). Indica dove lavorano oggi e l’orario di inizio e fine. In sala, al rec o in cassa contano per quel reparto e ricevono le pause della regola delle ore; in accoglienza si organizzano da soli (come S31); sup e corso non contano. L’orario si salva nel Piano.',
     gruppi,
     {
       titolo: 'Jolly Giornata di oggi',
@@ -3884,7 +3884,7 @@ async function _peChiediOrariJG(righe) {
           const b = _pcOraMin(x['a' + i]);
           if (['corso', 'Z'].includes(x['scelta' + i]) && !String(x['da' + i]).trim() && !String(x['a' + i]).trim())
             continue;
-          if (a == null || b == null) return n + ': scrivi l orario come 14.00 e 22.00';
+          if (a == null || b == null) return n + ': scrivi l’orario come 14.00 e 22.00';
           if (a === b) return n + ': inizio e fine uguali';
         }
         return '';
@@ -3956,7 +3956,7 @@ async function briefGeneraPause() {
         pred = localStorage.getItem('pause_cassa_vensab') || 'normale';
       } catch (e) {}
       const sc = await chiediModulo(
-        'Venerdì e sabato con tre cassieri o più: chi da le pause delle casse?',
+        'Venerdì e sabato con tre cassieri o più: chi dà le pause delle casse?',
         [
           {
             titolo: 'Pause delle casse',
@@ -4221,7 +4221,7 @@ function _pbControlla(c) {
     pause.forEach((p) => {
       if (!cambi.some((k) => k.riga.ini === p.ini && k.riga.fin === p.fin))
         avvisi.push({
-          testo: chi(blk) + ' (' + post + ') e in pausa ' + ora(p) + ', ma nessuno copre ' + post + ' in quell orario',
+          testo: chi(blk) + ' (' + post + ') e in pausa ' + ora(p) + ', ma nessuno copre ' + post + ' in quell’orario',
           celle: [p.r + '|' + blk.base],
         });
     });
@@ -4229,7 +4229,7 @@ function _pbControlla(c) {
       if (!pause.some((p) => p.ini === k.riga.ini && p.fin === k.riga.fin))
         avvisi.push({
           testo:
-            chi(k.blk) + ' copre ' + post + ' ' + ora(k.riga) + ', ma ' + chi(blk) + ' in quell orario non e in pausa',
+            chi(k.blk) + ' copre ' + post + ' ' + ora(k.riga) + ', ma ' + chi(blk) + ' in quell’orario non e in pausa',
           celle: [k.riga.r + '|' + k.blk.base],
         });
     });
@@ -4562,7 +4562,7 @@ function briefPausaSpostaA(base, rDa, rA) {
       c.celle = o.celle;
       c.nR = o.nR;
       _briefDimentica();
-      toast('Qui la riga non si può spostare: tra le due posizioni c e una riga che non si scambia');
+      toast('Qui la riga non si può spostare: tra le due posizioni c’è una riga che non si scambia');
       _briefRefreshPause();
       return;
     }
@@ -5484,7 +5484,7 @@ async function pdfBriefingGiorno() {
         FONT_MIN +
         ' punti): è stampato su ' +
         esito.pagine +
-        ' pagine, con l intestazione ripetuta. Nessuna riga è stata tolta.',
+        ' pagine, con l’intestazione ripetuta. Nessuna riga è stata tolta.',
     );
   if (mancanti.length)
     avvisi.push(
@@ -5847,11 +5847,11 @@ function _pcAtteseHtml(c) {
   const l = _pcAtteseLunghe(c);
   if (!l.length) return '';
   return (
-    '<details class="pb-attese" style="margin:0 0 8px;padding:6px 10px;font-size:var(--fs-sm,.8125rem);background:var(--card-bg,#fff);border-left:3px solid var(--muted,#888)"><summary style="cursor:pointer"><b>Da tenere d occhio (' +
+    '<details class="pb-attese" style="margin:0 0 8px;padding:6px 10px;font-size:var(--fs-sm,.8125rem);background:var(--card-bg,#fff);border-left:3px solid var(--muted,#888)"><summary style="cursor:pointer"><b>Da tenere d’occhio (' +
     l.length +
     ')</b>: attese oltre ' +
     _peDurata(_peOttimizzaCfg().attesaMax) +
-    ' senza pausa (lo schema resta com e; se vuoi, sposta con le frecce)</summary>' +
+    ' senza pausa (lo schema resta com’è; se vuoi, sposta con le frecce)</summary>' +
     l
       .map(
         (x) =>
@@ -6091,7 +6091,7 @@ function _briefRenderPauseCfg() {
   const turniSett = _pianoTurniReparto().slice();
   const salvate = !!(_briefPauseCfg().regole && Array.isArray(_briefPauseCfg().regole[sett]));
   const dowTab = _peDow();
-  const GGL = ['domenica', 'lunedi', 'martedi', 'mercoledi', 'giovedi', 'venerdi', 'sabato'];
+  const GGL = ['domenica', 'lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato'];
   // tabella "turni, orari e pause spettanti" calcolata LIVE dalle regole
   let tab =
     '<table style="border-collapse:collapse;font-size:var(--fs-sm,.8125rem);margin:8px 0"><tr>' +
@@ -6210,7 +6210,7 @@ function _briefRenderPauseCfg() {
   form +=
     '<div id="pcfg-giorni" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' + giorniHtml + '</div>';
   form += '<div data-pt="insieme">Al massimo ' + inp('pcfg-n', '1', 56, 'number') + ' persone in pausa insieme</div>';
-  form += '<div data-pt="nota">Testo: ' + inp('pcfg-testo', 'Chi esce prima non fa l ultima pausa', 420) + '</div>';
+  form += '<div data-pt="nota">Testo: ' + inp('pcfg-testo', 'Chi esce prima non fa l’ultima pausa', 420) + '</div>';
   form +=
     '<div id="pcfg-esito" style="font-size:var(--fs-sm,.8125rem)"></div>' +
     '<div style="display:flex;gap:8px"><button class="btn-add-tipo" onclick="pePauseSalva()">Salva regola</button><button class="btn-secondario" onclick="pePauseAnnulla()">Annulla</button></div></div>';
@@ -6247,7 +6247,7 @@ function _briefRenderPauseCfg() {
   h +=
     '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b>Regole del settore</b><span style="flex:1"></span><button class="btn-add-tipo" onclick="pePauseNuova()">Nuova regola</button>' +
     (salvate
-      ? '<button class="btn-secondario" title="Torna alle regole con cui il settore e partito" onclick="pePauseRipristina()">Ripristina regole di partenza</button>'
+      ? '<button class="btn-secondario" title="Torna alle regole con cui il settore è partito" onclick="pePauseRipristina()">Ripristina regole di partenza</button>'
       : '') +
     '</div>';
   h += '<div class="tipo-list">' + lista + '</div>' + form + guida;
@@ -6268,7 +6268,7 @@ function _briefRenderPauseCfg() {
         )
         .join('') +
       '</select><button class="btn-add-tipo" onclick="peOttimizzaSalva()">Salva</button>' +
-      '<div style="flex-basis:100%;color:var(--muted)">Nelle giornate normali lo schema resta com e. Solo se c e un problema (sala vuota, pause mancanti, avvisi) il programma sposta cambi e pause come con le frecce, rispettando sempre le regole; applica da solo e chiede conferma solo nei casi eccezionali (postazione senza cambio, avvisi che restano, molte righe spostate). Le attese oltre il massimo compaiono in "Da tenere d occhio". Consigliato 3h: lo schema abituale arriva a 2h45.</div></div>';
+      '<div style="flex-basis:100%;color:var(--muted)">Nelle giornate normali lo schema resta com’è. Solo se c’è un problema (sala vuota, pause mancanti, avvisi) il programma sposta cambi e pause come con le frecce, rispettando sempre le regole; applica da solo e chiede conferma solo nei casi eccezionali (postazione senza cambio, avvisi che restano, molte righe spostate). Le attese oltre il massimo compaiono in "Da tenere d’occhio". Consigliato 3h: lo schema abituale arriva a 2h45.</div></div>';
     h += _peSchemiHtml(GG, GGV);
   }
   const repCorr = sett;
@@ -6326,8 +6326,8 @@ function _peSchemiHtml(GG, GGV) {
         '</label>',
     ).join('') +
     '</div>' +
-    '<div style="color:var(--muted)">Vale anche quando i cambi di notte li da S7C (o chi e nella colonna BG3) con la Reception: S3 22.15-22.30, R24 22.30-23.00, R23 23.00-23.15. Spento: lo schema di prima (R24 alle 22.15).</div>' +
-    '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">Chi sostituisce chi da le pause (S1), in ordine: <input id="pcfg-sost" value="' +
+    '<div style="color:var(--muted)">Vale anche quando i cambi di notte li da S7C (o chi è nella colonna BG3) con la Reception: S3 22.15-22.30, R24 22.30-23.00, R23 23.00-23.15. Spento: lo schema di prima (R24 alle 22.15).</div>' +
+    '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">Chi sostituisce chi dà le pause (S1), in ordine: <input id="pcfg-sost" value="' +
     escP((s.sostituti.S1 || []).join(', ')) +
     '" placeholder="S22, C23" style="width:110px;padding:4px"' +
     dis +

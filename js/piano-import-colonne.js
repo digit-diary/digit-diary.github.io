@@ -53,14 +53,14 @@ function _xlsMappaDaColonne(scelta, riga, nGiorni, mappaNumeri) {
     if (!m)
       return {
         errore:
-          'Nella riga di intestazione non ci sono i numeri dei giorni (1, 2, 3...): scegli un altra riga oppure indica la prima e l ultima colonna dei giorni.',
+          'Nella riga di intestazione non ci sono i numeri dei giorni (1, 2, 3...): scegli un’altra riga oppure indica la prima e l’ultima colonna dei giorni.',
       };
     return { mappa: m };
   }
   const a = _xlsColIndice(s.primaCol);
   if (a < 0) return { errore: 'Indica la colonna del giorno 1.' };
   const z = s.ultimaCol ? _xlsColIndice(s.ultimaCol) : a + nGiorni - 1;
-  if (z < a) return { errore: 'L ultima colonna dei giorni viene prima della prima.' };
+  if (z < a) return { errore: 'L’ultima colonna dei giorni viene prima della prima.' };
   const mappa = {};
   for (let g = 1; g <= nGiorni && a + g - 1 <= z; g++) mappa[g] = a + g - 1;
   return { mappa: mappa };

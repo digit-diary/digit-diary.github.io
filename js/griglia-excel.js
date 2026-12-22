@@ -229,8 +229,8 @@ const GrigliaExcel = (function () {
       if (typeof toast === 'function')
         toast(
           comeImmagine
-            ? 'Copiata come immagine: incollala nell email'
-            : 'Copiato: si incolla come tabella (anche in un email o in Excel)',
+            ? 'Copiata come immagine: incollala nell’email'
+            : 'Copiato: si incolla come tabella (anche in un’email o in Excel)',
         );
     } catch (e) {
       // browser o indirizzo senza accesso agli appunti (es. server interno in http)

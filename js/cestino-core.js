@@ -1298,7 +1298,7 @@ async function controlloSalute() {
       mesiFermi
         ? 'Mesi senza turni rilevati: ' +
             mesiFermi +
-            ' (da verificare in Piano › Impostazioni › Congedi non pagati: un congedo fino a 6 mesi non interrompe l anzianità)'
+            ' (da verificare in Piano › Impostazioni › Congedi non pagati: un congedo fino a 6 mesi non interrompe l’anzianità)'
         : 'Nessun mese intero senza turni nel piano.',
       '',
     );

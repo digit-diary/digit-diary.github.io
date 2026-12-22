@@ -292,7 +292,7 @@ function renderStatistiche() {
   const cr = Object.entries(cd).sort((a, b) => b[1].tot - a[1].tot),
     tp = tutti.filter((t) => _ds.some((e) => e.tipo === t.nome));
   let th =
-    '<table class="collab-table"><thead><tr><th>Collaboratore</th><th class="num" title="Numero di registrazioni (la malattia e contata in giorni nella sua colonna)">Registrazioni</th>' +
+    '<table class="collab-table"><thead><tr><th>Collaboratore</th><th class="num" title="Numero di registrazioni (la malattia è contata in giorni nella sua colonna)">Registrazioni</th>' +
     tp.map((t) => '<th class="num">' + escP(t.nome) + (t.nome === _tipoMalStat ? ' (giorni)' : '') + '</th>').join('') +
     '</tr></thead><tbody>';
   cr.forEach(([n, d]) => {

@@ -201,7 +201,7 @@ async function _assAllineaNote(nome, giorni, forzaSi) {
 async function apriCertificatoNonRicevuto(nome, dataVicina) {
   if (!puoRegistrareCertificato()) {
     await mostraAvviso(
-      'L assenza non giustificata la registra chi ha il permesso Storico HR · modificare (o l amministratore).',
+      'L’assenza non giustificata la registra chi ha il permesso Storico HR · modificare (o l’amministratore).',
       { titolo: 'Certificato non ricevuto' },
     );
     return;
@@ -237,7 +237,7 @@ async function apriCertificatoNonRicevuto(nome, dataVicina) {
     escP(nome) +
     '</h3><p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-bottom:8px;text-align:left">Assenze in attesa di certificato (ASS): ' +
     elenco +
-    '.<br>Nei giorni scelti l assenza diventa <b>non giustificata</b>: la sigla resta <b>ASS</b> a 0 ore, senza conteggi; Diario e Rapporto lo scrivono, la cella lo mostra e i giorni escono dagli avvisi «ASS da regolarizzare». Se il certificato arriva dopo, «Certificato ricevuto» li trasforma in malattia. Nessun provvedimento automatico. Annulla rimette tutto.</p>' +
+    '.<br>Nei giorni scelti l’assenza diventa <b>non giustificata</b>: la sigla resta <b>ASS</b> a 0 ore, senza conteggi; Diario e Rapporto lo scrivono, la cella lo mostra e i giorni escono dagli avvisi «ASS da regolarizzare». Se il certificato arriva dopo, «Certificato ricevuto» li trasforma in malattia. Nessun provvedimento automatico. Annulla rimette tutto.</p>' +
     '<div style="display:flex;gap:10px;flex-wrap:wrap"><div class="field" style="text-align:left"><label>Non giustificata dal</label><input type="date" id="certno-dal" value="' +
     prop[0] +
     '" style="padding:8px"></div><div class="field" style="text-align:left"><label>al</label><input type="date" id="certno-al" value="' +
@@ -371,7 +371,7 @@ async function registraCertificatoNonRicevuto(nome, dal, al, nota) {
 // finestra: date del certificato (proposte: le ASS di fila attorno al giorno indicato)
 async function apriCertificatoRicevuto(nome, dataVicina) {
   if (!puoRegistrareCertificato()) {
-    await mostraAvviso('Il certificato lo registra chi ha il permesso Storico HR · modificare (o l amministratore).', {
+    await mostraAvviso('Il certificato lo registra chi ha il permesso Storico HR · modificare (o l’amministratore).', {
       titolo: 'Certificato ricevuto',
     });
     return;
