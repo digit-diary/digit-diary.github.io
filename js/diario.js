@@ -18,11 +18,6 @@ async function _salvaEsegui() {
     _highlightField('inp-nome');
     return;
   }
-  if (!testo) {
-    toast('Scrivi una descrizione');
-    _highlightField('inp-testo');
-    return;
-  }
   // MALATTIA DAL/AL: date controllate PRIMA di tutto. Prima, con "Al" prima di "Dal" (o con
   // una sola delle due) si saltava il periodo e si salvava una malattia di OGGI (e nel Piano
   // il turno di oggi diventava M).
@@ -49,6 +44,22 @@ async function _salvaEsegui() {
     // una sola data: malattia di quel giorno (non di oggi)
     if (malDal && !malAl) malAl = malDal;
     if (malAl && !malDal) malDal = malAl;
+  }
+  // DESCRIZIONE VUOTA: con i giorni gia scelti di una malattia, assenza o non disponibilita vale
+  // quella solita; senza giorni la si propone nella casella e si conferma premendo di nuovo
+  if (!testo) {
+    const solito = _diarioTestoSolito(tipoSelezionato);
+    const conGiorni = malDal || (tipoSelezionato === nomeCorrente('Non Disponibilità') && _ndSelectedDates.length > 0);
+    if (!solito || !conGiorni) {
+      if (solito) document.getElementById('inp-testo').value = solito;
+      toast(
+        solito ? 'Controlla la descrizione proposta e i giorni, poi salva di nuovo' : 'Scrivi una descrizione',
+        solito ? 5000 : 0,
+      );
+      _highlightField('inp-testo');
+      return;
+    }
+    testo = solito;
   }
   // NON DISPONIBILITA SENZA GIORNI: errore (prima diventava una registrazione qualsiasi,
   // senza date e senza effetto sul Piano, A11)
@@ -331,7 +342,7 @@ async function _salvaEsegui() {
       render();
       updateStats();
     } catch (e) {
-      toast('Errore salvataggio');
+      toastNonRiuscito('Non disponibilità di ' + nome + ' NON salvata', e);
     }
     return;
   }
@@ -429,8 +440,14 @@ async function _salvaEsegui() {
       _diarioAvvisoCopertura(nome, oggiM, oggiM);
     }
   } catch (e) {
-    toast('Errore salvataggio');
+    toastNonRiuscito('Registrazione di ' + nome + ' NON salvata', e);
   }
+}
+function _diarioTestoSolito(tipo) {
+  if (tipo === nomeCorrente('Malattia')) return 'Assente per malattia';
+  if (tipo === nomeCorrente('Assenza')) return 'Assente, in attesa di certificato';
+  if (tipo === nomeCorrente('Non Disponibilità')) return 'Non disponibile';
+  return '';
 }
 function _suggerisciFollowUp(nome, testo) {
   const b = document.getElementById('pwd-modal-content');
@@ -516,13 +533,37 @@ async function _creaFollowUp(nome, testo, dataDirecta) {
     toast('Promemoria di verifica creato per ' + nome);
     return true;
   } catch (e) {
-    toast('Errore creazione promemoria');
+    toastNonRiuscito('Promemoria NON creato', e);
     return false;
   }
 }
+// domanda prima di eliminare: chi, cosa, quando e se cambia anche il Piano
+function _diarioDomandaElimina(e) {
+  if (!e) return 'Eliminare la registrazione? Sarà spostata nel Cestino.';
+  const testo = String(e.testo || '').replace(/\s+/g, ' ');
+  let m =
+    'Eliminare «' +
+    e.tipo +
+    '» di ' +
+    e.nome +
+    ' del ' +
+    giornoDi(e.data).split('-').reverse().join('.') +
+    '?' +
+    (testo ? '\n\n' + (testo.length > 140 ? testo.substring(0, 140) + '…' : testo) : '');
+  m += '\n\nSarà spostata nel Cestino.';
+  if (_diarioTipoConPeriodo(e.tipo))
+    m +=
+      ' Nel Piano, ' +
+      (_contaGiorniMalattia(e) === 1 ? 'quel giorno' : 'in quei giorni') +
+      ', torna il turno di prima.';
+  else if (e.tipo === nomeCorrente('Non Disponibilità'))
+    m += ' Cambiano anche il modulo della non disponibilità e il Piano di quei giorni.';
+  if (typeof _rapportoOrigineDi === 'function' && _rapportoOrigineDi(e)) m += ' Viene tolta anche dal Rapporto.';
+  return m;
+}
 async function elimina(id) {
-  if (!(await chiediConferma('Eliminare? Sarà spostata nel cestino.'))) return;
   const _e = datiCache.find((x) => x.id === id);
+  if (!(await chiediConferma(_diarioDomandaElimina(_e), { titolo: 'Elimina registrazione', ok: 'Elimina' }))) return;
   const op = getOperatore();
   const now = new Date().toISOString();
   try {
@@ -577,7 +618,7 @@ async function elimina(id) {
     renderAmmonimentiAlerts();
     toast('Spostata nel cestino');
   } catch (e) {
-    toast('Errore eliminazione');
+    toastNonRiuscito('Registrazione NON eliminata', e);
   }
 }
 async function togglePin(id) {
@@ -591,7 +632,7 @@ async function togglePin(id) {
     }
     render();
   } catch (e) {
-    toast('Errore fissaggio nota');
+    toastNonRiuscito('Nota NON fissata', e);
   }
 }
 
@@ -935,7 +976,7 @@ async function salvaModificaRegistrazione(id, conCopertura) {
       }, 150);
     }
   } catch (e) {
-    toast('Errore salvataggio');
+    toastNonRiuscito('Registrazione NON modificata', e);
   }
 }
 
@@ -1826,7 +1867,7 @@ async function confermaCambioTipo() {
     updateStats();
     toast('Tipo aggiornato');
   } catch (e) {
-    toast('Errore cambio tipo');
+    toastNonRiuscito('Tipo NON cambiato', e);
   }
   chiudiModal();
 }

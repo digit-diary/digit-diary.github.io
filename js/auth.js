@@ -6,7 +6,42 @@
  * Autenticazione: login, password, sessioni, biometrico
  */
 
+// SENZA RETE O CON IL SERVER FERMO (22/12/2026): prima il pulsante Accedi non diceva niente (la
+// chiamata lanciava un errore che nessuno leggeva) e, con il server in errore, diceva «password
+// errata» e contava un tentativo sbagliato.
+const SENZA_RETE = 'Connessione assente: controlla la rete e riprova.';
 async function checkPwd() {
+  const err = document.getElementById('login-error');
+  try {
+    await _checkPwdEsegui();
+    // avvio rimasto a meta per la rete (vedi _avvioSenzaRete): ora che si e dentro si riparte
+    if (window._avvioIncompleto && document.getElementById('login-overlay').classList.contains('hidden'))
+      location.reload();
+  } catch (e) {
+    console.error('Accesso', e);
+    const rete = _erroreDiRete(e);
+    const testo = rete ? SENZA_RETE : 'Accesso non riuscito: ' + erroreInChiaro((e && e.message) || e);
+    err.textContent = testo;
+    // l errore e arrivato dopo l ingresso (caricamento dei dati)
+    if (document.getElementById('login-overlay').classList.contains('hidden')) toastErrore(testo, 9000);
+  }
+}
+function _erroreDiRete(e) {
+  return (
+    !!(e && e.rete) || /Failed to fetch|NetworkError|Load failed|Network request failed/i.test((e && e.message) || '')
+  );
+}
+// la verifica della password: null senza risposta valida vuol dire server in errore, non password errata
+async function _rpcAccesso(fn, params) {
+  const r = await sbRpc(fn, params);
+  if (r === null && _sbUltimoErrore && _sbUltimoErrore.fn === fn) {
+    const e = new Error('il server non risponde (errore ' + _sbUltimoErrore.status + '), riprova fra poco');
+    e.dalServer = true;
+    throw e;
+  }
+  return r;
+}
+async function _checkPwdEsegui() {
   const nome = document.getElementById('login-nome').value.trim(),
     v = document.getElementById('pwd-input').value,
     err = document.getElementById('login-error');
@@ -21,9 +56,9 @@ async function checkPwd() {
   // Try individual operator login first
   if (nome) {
     const opH = await secureHash(v, nome);
-    let res = await sbRpc('verify_login', { p_nome: nome, p_hash: opH });
+    let res = await _rpcAccesso('verify_login', { p_nome: nome, p_hash: opH });
     if (res && res.serve_legacy)
-      res = await sbRpc('verify_login', { p_nome: nome, p_hash: opH, p_legacy_hash: await sha256(v) });
+      res = await _rpcAccesso('verify_login', { p_nome: nome, p_hash: opH, p_legacy_hash: await sha256(v) });
     if (res && res.locked) {
       err.textContent = 'Troppi tentativi. Riprova tra 1 minuto';
       return;
@@ -82,9 +117,9 @@ async function checkPwd() {
   }
   // Fallback: master password (admin) - salt sempre __master__
   const masterH = await secureHash(v, '__master__');
-  let masterRes = await sbRpc('verify_master_pwd', { p_hash: masterH });
+  let masterRes = await _rpcAccesso('verify_master_pwd', { p_hash: masterH });
   if (masterRes && masterRes.serve_legacy)
-    masterRes = await sbRpc('verify_master_pwd', { p_hash: masterH, p_legacy_hash: await sha256(v) });
+    masterRes = await _rpcAccesso('verify_master_pwd', { p_hash: masterH, p_legacy_hash: await sha256(v) });
   if (masterRes && masterRes.locked) {
     err.textContent = 'Troppi tentativi. Riprova tra 1 minuto';
     return;
@@ -584,7 +619,15 @@ async function tentaBiometrico() {
     sessionStorage.setItem('session_active', '1');
     // Sessione server: il server controlla l'impronta del dispositivo
     var impronta = await _bioImprontaLocale(stored.op);
-    var bioSession = impronta ? await sbRpc('create_bio_session', { p_nome: stored.op, p_impronta: impronta }) : null;
+    var bioSession = null;
+    try {
+      if (impronta) bioSession = await sbRpc('create_bio_session', { p_nome: stored.op, p_impronta: impronta });
+    } catch (e) {
+      sessionStorage.removeItem('session_active');
+      sessionStorage.removeItem('bio_verified');
+      document.getElementById('login-error').textContent = SENZA_RETE;
+      return;
+    }
     if (bioSession && bioSession.session_token) {
       setOpToken(bioSession.session_token);
       if (bioSession.is_admin) sessionStorage.setItem('is_admin', '1');
@@ -620,7 +663,7 @@ async function tentaBiometrico() {
     _renderPostLogin();
     // Controlla se admin ha resettato la password → forza cambio
     // la risposta vale solo con la sessione della persona (20260911)
-    var _dcCheck = await sbRpc('check_deve_cambiare', { p_nome: stored.op, p_token: getOpToken() });
+    var _dcCheck = await sbRpc('check_deve_cambiare', { p_nome: stored.op, p_token: getOpToken() }).catch(() => null);
     if (_dcCheck && _dcCheck.deve_cambiare_pwd) {
       setTimeout(() => forzaCambioPwdOperatore(stored.op), 300);
     } else {

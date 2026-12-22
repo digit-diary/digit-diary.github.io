@@ -2056,6 +2056,12 @@ const _TABELLE_BACKUP = [
 // versioni del piano nel backup del browser: ultimi mesi, al massimo tot righe (le piu recenti)
 const BACKUP_STORICO_MESI = 3;
 const BACKUP_STORICO_MAX = 100000;
+// le altre tabelle si leggono intere (il Piano cresce di circa 40.000 righe all anno: con il tetto
+// di prima, 100.000 dalle piu vecchie, dopo 2-3 anni i mesi recenti restavano fuori senza dirlo).
+// Oltre questo numero il backup lo scrive, a video e nel file
+const BACKUP_TABELLA_MAX = 600000;
+// tabelle senza lettura generica: intere, solo amministratore (leggi_backup_extra, 20260937_d)
+const _TABELLE_BACKUP_EXTRA = ['collaboratori_cestino', 'punti_proposte', 'modelli_documenti_versioni'];
 // operatori_auth NON passa dall'app per sicurezza (contiene le password):
 // per la migrazione completa c'e' il backup server nel pacchetto IT
 async function esportaBackupCompleto() {
@@ -2068,10 +2074,15 @@ async function esportaBackupCompleto() {
   try {
     const dati = {};
     let totale = 0;
+    const mancano = {}; // tabella -> perche non e (tutta) nel file: si scrive nel file e a video
     for (const t of _TABELLE_BACKUP) {
-      dati[t] = await secGet(t + '?limit=100000');
+      if (st) st.textContent = 'Esportazione in corso: ' + t + '...';
+      dati[t] = await secGet(t + '?limit=' + BACKUP_TABELLA_MAX);
       totale += (dati[t] || []).length;
+      if ((dati[t] || []).length >= BACKUP_TABELLA_MAX)
+        mancano[t] = 'solo le prime ' + BACKUP_TABELLA_MAX + ' righe: serve il backup del server';
     }
+    const perche = (e) => 'non esportata: ' + erroreInChiaro((e && e.message) || e);
     // istruzioni del settore: tabella senza lettura generica, si leggono con la loro
     // funzione (l amministratore le riceve tutte; stesse colonne della tabella, cosi
     // import_backup.py le rimette al loro posto)
@@ -2081,7 +2092,9 @@ async function esportaBackupCompleto() {
         dati.istruzioni_settore = istr;
         totale += istr.length;
       }
-    } catch (e) {}
+    } catch (e) {
+      mancano.istruzioni_settore = perche(e);
+    }
     // modelli dei documenti (migrazione 20260915): stessa strada, stesse colonne della tabella
     try {
       const mod = await _conSessione((t) => _rpcSicura('leggi_modelli_documenti', { p_token: t }), getOpToken());
@@ -2089,7 +2102,9 @@ async function esportaBackupCompleto() {
         dati.modelli_documenti = mod;
         totale += mod.length;
       }
-    } catch (e) {}
+    } catch (e) {
+      mancano.modelli_documenti = perche(e);
+    }
     // storico delle scelte del piano (migrazione 20260923): stessa strada, stesse colonne
     try {
       const sc = await _conSessione((t) => _rpcSicura('leggi_scelte_storico', { p_token: t }), getOpToken());
@@ -2097,7 +2112,9 @@ async function esportaBackupCompleto() {
         dati.collab_scelte_storico = sc;
         totale += sc.length;
       }
-    } catch (e) {}
+    } catch (e) {
+      mancano.collab_scelte_storico = perche(e);
+    }
     // C18 (controllo C): versioni del piano (piano_storico) degli ultimi BACKUP_STORICO_MESI mesi,
     // al massimo BACKUP_STORICO_MAX righe (le piu recenti), e registro delle preparazioni
     // automatiche (senza il lasciapassare), a pagine da 5000. Lo storico cresce di decine di
@@ -2108,16 +2125,18 @@ async function esportaBackupCompleto() {
     const extraDal = new Date();
     extraDal.setMonth(extraDal.getMonth() - BACKUP_STORICO_MESI);
     const extraNote = {};
-    for (const tab of ['piano_storico', 'piano_auto_esecuzioni']) {
+    for (const tab of ['piano_storico', 'piano_auto_esecuzioni'].concat(_TABELLE_BACKUP_EXTRA)) {
+      const intera = _TABELLE_BACKUP_EXTRA.includes(tab);
+      const tetto = intera ? BACKUP_TABELLA_MAX : BACKUP_STORICO_MAX;
       try {
         const righe = [];
-        for (let off = 0; off < BACKUP_STORICO_MAX; off += 5000) {
+        for (let off = 0; off < tetto; off += 5000) {
           const pag = await _conSessione(
             (t) =>
               _rpcSicura('leggi_backup_extra', {
                 p_token: t,
                 p_tabella: tab,
-                p_dal: extraDal.toISOString(),
+                p_dal: intera ? null : extraDal.toISOString(),
                 p_limit: 5000,
                 p_offset: off,
               }),
@@ -2126,20 +2145,21 @@ async function esportaBackupCompleto() {
           if (!Array.isArray(pag) || !pag.length) break;
           for (const x of pag) righe.push(x);
           if (pag.length < 5000) break;
-          if (righe.length >= BACKUP_STORICO_MAX) {
+          if (righe.length >= tetto) {
             extraNote[tab] =
               'solo le ultime ' +
               righe.length +
               ' righe (dal ' +
               String(righe[righe.length - 1].quando || '').substring(0, 10) +
               ')';
+            if (intera) mancano[tab] = extraNote[tab];
             break;
           }
         }
         dati[tab] = righe;
         totale += righe.length;
       } catch (e) {
-        extraNote[tab] = 'non esportata: ' + ((e && e.message) || e);
+        mancano[tab] = perche(e);
       }
     }
     const backup = {
@@ -2148,7 +2168,10 @@ async function esportaBackupCompleto() {
       esportato_da: getOperatore(),
       // piano_storico e piano_auto_esecuzioni dal giorno indicato (non tutta la storia)
       storico_dal: extraDal.toISOString(),
-      note: Object.keys(extraNote).length ? extraNote : undefined,
+      note:
+        Object.keys(extraNote).length || Object.keys(mancano).length
+          ? Object.assign({}, extraNote, mancano)
+          : undefined,
       tabelle: dati,
     };
     // il file si scrive a pezzi (una tabella alla volta): con un unico JSON.stringify un
@@ -2169,12 +2192,33 @@ async function esportaBackupCompleto() {
     logAzione('Backup completo esportato', totale + ' record, ' + Object.keys(dati).length + ' tabelle');
     await setImp('backup_ultimo', new Date().toISOString());
     _aggiornaBackupInfo();
-    if (st) st.textContent = 'Backup scaricato: ' + totale + ' record da ' + Object.keys(dati).length + ' tabelle.';
-    toast('Backup completo scaricato');
+    const nMancano = Object.keys(mancano).length;
+    if (st)
+      st.textContent =
+        'Backup scaricato: ' +
+        totale +
+        ' record da ' +
+        Object.keys(dati).length +
+        ' tabelle.' +
+        (nMancano
+          ? ' ATTENZIONE, non è completo. ' +
+            Object.keys(mancano)
+              .map((t) => t + ': ' + mancano[t])
+              .join('; ') +
+            '.'
+          : '');
+    if (nMancano)
+      toastErrore(
+        'Backup scaricato ma non completo: ' +
+          (nMancano === 1 ? '1 tabella manca' : nMancano + ' tabelle mancano') +
+          '. Il dettaglio è sotto il pulsante.',
+        12000,
+      );
+    else toast('Backup completo scaricato');
   } catch (e) {
     console.error(e);
     if (st) st.textContent = "Errore durante l'esportazione.";
-    toast('Errore esportazione backup');
+    toastNonRiuscito('Backup NON scaricato', e);
   }
 }
 

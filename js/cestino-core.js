@@ -526,8 +526,15 @@ async function eliminaDefinitivo(tabella, id) {
     );
     return;
   }
-  if (!(await chiediConferma('Eliminare DEFINITIVAMENTE? Non potrà essere recuperato.'))) return;
   const descr = _cestinoDescriviVoce(tabella, id);
+  if (
+    !(await chiediConferma('Eliminare per sempre?\n\n' + descr + '\n\nNon si potrà recuperare.', {
+      titolo: 'Elimina definitivamente',
+      ok: 'Elimina per sempre',
+      pericolo: true,
+    }))
+  )
+    return;
   try {
     await secDel(tabella, 'id=eq.' + id);
     if (tabella === 'moduli') _cestinoModuli = _cestinoModuli.filter((x) => x.id !== id);
@@ -539,7 +546,7 @@ async function eliminaDefinitivo(tabella, id) {
     renderCestino();
     toast('Eliminato definitivamente');
   } catch (e) {
-    toast('Errore eliminazione');
+    toastNonRiuscito('NON eliminato', e);
   }
 }
 async function svuotaCestino() {
@@ -617,7 +624,7 @@ async function svuotaCestino() {
     renderCestino();
     toast('Cestino svuotato' + (nProt ? ' (' + nProt + ' voci protette restano)' : ''));
   } catch (e) {
-    toast('Errore svuotamento');
+    toastNonRiuscito('Cestino NON svuotato del tutto', e);
   }
 }
 // ===== SISTEMAZIONE GUIDATA DEI DATI =====
@@ -925,7 +932,7 @@ async function pulisciPianoDisattivati() {
     else toast('Tolte ' + tolti.size + ' celle di riempimento');
     controlloSalute();
   } catch (e) {
-    toast('Errore pulizia: ' + (e.message || ''));
+    toastNonRiuscito('Pulizia NON completata', e);
   }
 }
 // ===== CONGEDO NON PAGATO E GIUBILEI =====
@@ -1134,7 +1141,7 @@ async function _orfanoCreaSchedaEsegui(nome, rep) {
     toast('Scheda creata: ' + nome);
     apriFixOrfani();
   } catch (e) {
-    toast('Errore creazione scheda');
+    toastNonRiuscito('Scheda NON creata', e);
   }
 }
 async function orfanoSposta(nome, idx) {
@@ -1156,7 +1163,7 @@ async function orfanoSposta(nome, idx) {
     toast('Turni spostati su ' + dest);
     apriFixOrfani();
   } catch (e) {
-    toast('Errore spostamento turni');
+    toastNonRiuscito('Turni NON spostati', e);
   }
 }
 async function orfanoElimina(nome, n) {
@@ -1195,7 +1202,7 @@ async function orfanoElimina(nome, n) {
     toast(n + (n === 1 ? ' turno eliminato' : ' turni eliminati'));
     apriFixOrfani();
   } catch (e) {
-    toast('Errore eliminazione');
+    toastNonRiuscito('Turni NON eliminati', e);
   }
 }
 // ===== CONTROLLO SALUTE DEL SISTEMA =====

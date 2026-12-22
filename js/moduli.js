@@ -1277,6 +1277,9 @@ function _puoScrivereModuli() {
   if (typeof _inRepartoExtra === 'function' && _inRepartoExtra() && !_extraPuoModificare()) return false;
   return true;
 }
+function _moduloNomeTipo(t) {
+  return { allineamento: 'Allineamento', apprezzamento: 'Apprezzamento', rdi: 'RDI' }[t] || t;
+}
 async function eliminaModulo(id) {
   if (!_puoScrivereModuli()) {
     toastErrore(
@@ -1284,8 +1287,15 @@ async function eliminaModulo(id) {
     );
     return;
   }
-  if (!(await chiediConferma('Eliminare questo modulo? Sarà spostato nel cestino.'))) return;
   const _m = moduliCache.find((x) => x.id === id);
+  if (
+    !(await chiediConferma(
+      (_m
+        ? 'Eliminare il modulo «' + _moduloNomeTipo(_m.tipo) + '» di ' + _m.collaboratore + '?'
+        : 'Eliminare questo modulo?') + ' Sarà spostato nel Cestino.',
+    ))
+  )
+    return;
   const op = getOperatore();
   const now = new Date().toISOString();
   try {
@@ -1323,7 +1333,10 @@ async function eliminaModulo(id) {
 // con l esito vero, lo da la scheda. Senza opz si comportano come sempre.
 function _collabEsito(opz, errore, testo) {
   if (opz) opz.errore = errore;
-  if (!(opz && opz.scheda) && testo) toast(testo);
+  if (!(opz && opz.scheda) && testo) {
+    if (errore === 'permesso') toastErrore(testo);
+    else toastNonRiuscito(testo, errore);
+  }
   return false;
 }
 // rifiuto del database per permessi (riga di un altro settore, permesso mancante)
@@ -1391,7 +1404,7 @@ async function cambiaDataCollaboratore(id, campo, valore, opz) {
     if (!muto) toast(etichetta + ' aggiornata');
     return true;
   } catch (e) {
-    _collabEsito(opz, e, 'Errore nel salvataggio');
+    _collabEsito(opz, e, 'Data NON salvata');
     if (!muto) renderCollaboratoriUI();
     return false;
   }
@@ -1870,7 +1883,7 @@ async function cambiaRepartoCollaboratore(id, rep, opz) {
     }
     return true;
   } catch (e) {
-    return _collabEsito(opz, e, 'Errore cambio settore');
+    return _collabEsito(opz, e, 'Settore NON cambiato');
   }
 }
 async function cambiaImpiegoCollaboratore(id, imp, opz) {
@@ -1903,7 +1916,7 @@ async function cambiaImpiegoCollaboratore(id, imp, opz) {
     }
     return true;
   } catch (e) {
-    return _collabEsito(opz, e, 'Errore cambio impiego');
+    return _collabEsito(opz, e, 'Impiego NON cambiato');
   }
 }
 async function cambiaCategoriaCollaboratore(id, cat, opz) {
@@ -1932,7 +1945,7 @@ async function cambiaCategoriaCollaboratore(id, cat, opz) {
     }
     return true;
   } catch (e) {
-    return _collabEsito(opz, e, 'Errore cambio categoria');
+    return _collabEsito(opz, e, 'Categoria NON cambiata');
   }
 }
 // DISATTIVA (07.10, richiesta del titolare): chi lascia si ferma DA UNA DATA, non sparisce.
@@ -3380,7 +3393,7 @@ async function cambiaFunzioneCollaboratore(id, funzione, opz) {
     if (!(opz && opz.scheda)) toast('Funzione aggiornata');
     return true;
   } catch (e) {
-    return _collabEsito(opz, e, 'Errore salvataggio funzione');
+    return _collabEsito(opz, e, 'Funzione NON salvata');
   }
 }
 async function cambiaLingueCollaboratore(id, lingue, opz) {
@@ -3405,7 +3418,7 @@ async function cambiaLingueCollaboratore(id, lingue, opz) {
     if (!(opz && opz.scheda)) toast('Lingue aggiornate');
     return true;
   } catch (e) {
-    return _collabEsito(opz, e, 'Errore salvataggio lingue');
+    return _collabEsito(opz, e, 'Lingue NON salvate');
   }
 }
 async function cambiaPercentualeCollaboratore(id, perc, opz) {
@@ -3435,6 +3448,6 @@ async function cambiaPercentualeCollaboratore(id, perc, opz) {
     if (!(opz && opz.scheda)) toast('Percentuale aggiornata');
     return true;
   } catch (e) {
-    return _collabEsito(opz, e, 'Errore salvataggio percentuale');
+    return _collabEsito(opz, e, 'Percentuale NON salvata');
   }
 }
