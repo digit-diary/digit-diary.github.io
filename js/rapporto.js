@@ -70,6 +70,27 @@ function _rappLeggiModulo(cls) {
   });
   return mio;
 }
+// ASSENZE E CASSA DA DUE PC (22/12/2026): prima di creare registrazioni si rileggono dal database
+// quelle gia nate da questo Rapporto. La memoria del PC e quella dell accesso: un altro PC che
+// apriva lo stesso Rapporto creava tutto una seconda volta (ammanco doppio nel Diario).
+async function _rappRileggiRegistrazioni(ds, turno) {
+  const rif = 'da rapporto ' + turno + ' del ' + new Date(ds + 'T12:00:00').toLocaleDateString('it-IT');
+  const righe = (await secGet('registrazioni?testo=like.' + encodeURIComponent('*' + rif + '*') + '&limit=300')) || [];
+  const visti = new Set(righe.map((r) => String(r.id)));
+  // quelle che qui risultano di questo Rapporto ma nel database non piu (staccate, tolte)
+  const altre = datiCache.filter((e) => String(e.testo || '').includes(rif) && !visti.has(String(e.id)));
+  if (altre.length)
+    righe.push(...((await secGet('registrazioni?id=in.(' + altre.map((e) => e.id).join(',') + ')&limit=300')) || []));
+  const perId = new Map(righe.map((r) => [String(r.id), r]));
+  altre.forEach((e) => {
+    if (!perId.has(String(e.id))) datiCache.splice(datiCache.indexOf(e), 1);
+  });
+  perId.forEach((r, id) => {
+    const mia = datiCache.find((e) => String(e.id) === id);
+    if (mia) Object.assign(mia, r);
+    else if (!r.eliminato) datiCache.unshift(r);
+  });
+}
 // c e qualcosa del Rapporto che aspetta o si sta salvando?
 function rapportoDaSalvare() {
   return (
@@ -281,29 +302,41 @@ async function apriGiorno(ds) {
   window._rappTimers = {};
   window._rappPending = {};
   window._rappDs = ds;
-  function autoSave(turno, cls) {
+  // finito = false mentre si scrive: si salva SOLO il testo. Assenze e differenze di cassa si
+  // registrano uscendo dalla casella (o dopo 6 secondi fermi): una pausa a meta riga creava
+  // registrazioni incomplete («Rossi -1» di «Rossi -100»)
+  function autoSave(turno, cls, finito) {
+    // un altro giorno e gia aperto: le caselle a video non sono piu di questo giorno (il
+    // salvataggio in ritardo scriveva il giorno nuovo sopra quello di prima)
+    if (window._rappDs !== ds || rapportoGiornoAperto !== ds) return;
     clearTimeout(window._rappTimers[cls]);
     window._rappPending[cls] = turno;
     const st = document.getElementById('status-' + cls);
     if (st) st.textContent = 'Salvando...';
-    window._rappTimers[cls] = setTimeout(() => {
-      delete window._rappPending[cls];
-      salvaRapportoTurno(ds, turno, cls).then((esito) => {
-        if (!st) return;
-        // "Salvato" solo se il database ha confermato (prima compariva sempre)
-        if (esito === true) {
-          st.textContent = 'Salvato';
-          setTimeout(() => {
-            if (st && st.textContent === 'Salvato') st.textContent = '';
-          }, 2000);
-        } else if (Object.keys(_rappBozze).length) {
-          st.textContent = 'Non ancora salvato: riprovo da solo fra poco (il testo non si perde)';
-          setTimeout(() => {
-            if (document.getElementById('status-' + cls) === st && !window._rappPending[cls]) autoSave(turno, cls);
-          }, 15000);
-        }
-      });
-    }, 1200);
+    window._rappTimers[cls] = setTimeout(
+      () => {
+        if (window._rappDs !== ds || rapportoGiornoAperto !== ds) return;
+        if (finito) delete window._rappPending[cls];
+        else window._rappTimers[cls] = setTimeout(() => autoSave(turno, cls, true), 5000);
+        salvaRapportoTurno(ds, turno, cls, !finito).then((esito) => {
+          if (!st) return;
+          // "Salvato" solo se il database ha confermato (prima compariva sempre)
+          if (esito === true) {
+            st.textContent = 'Salvato';
+            setTimeout(() => {
+              if (st && st.textContent === 'Salvato') st.textContent = '';
+            }, 2000);
+          } else if (Object.keys(_rappBozze).length) {
+            st.textContent = 'Non ancora salvato: riprovo da solo fra poco (il testo non si perde)';
+            setTimeout(() => {
+              if (document.getElementById('status-' + cls) === st && _rappBozze[_rappBaseChiave(ds, turno)])
+                autoSave(turno, cls, true);
+            }, 15000);
+          }
+        });
+      },
+      finito ? 100 : 1200,
+    );
   }
   // testo rimasto fuori dal database l ultima volta: torna nelle caselle e si salva
   [
@@ -316,13 +349,13 @@ async function apriGiorno(ds) {
       const el = document.getElementById(cls + '-' + k);
       if (el) el.value = bozza[k];
     });
-    autoSave(turno, cls);
+    autoSave(turno, cls, true);
   });
   document.querySelectorAll('#rapporto-view .turno-body textarea, #rapporto-view .turno-body input').forEach((el) => {
     const cls = el.id.startsWith('presto') ? 'presto' : 'notte';
     const turno = cls === 'presto' ? 'PRESTO' : 'NOTTE';
     el.addEventListener('input', () => autoSave(turno, cls));
-    el.addEventListener('change', () => autoSave(turno, cls));
+    el.addEventListener('change', () => autoSave(turno, cls, true));
   });
 }
 // === D-FULL PARSER ASSENZE: analyze + execute + audit + transactional ============
@@ -1383,22 +1416,24 @@ async function _rapportoStaccaDalDiario(assenzeText, ds, turno) {
 const _rappDaRisalvare = {};
 // i valori si leggono SUBITO dalle caselle: un salvataggio messo in coda li leggeva dopo, quando
 // a video poteva gia esserci un altro giorno
-function salvaRapportoTurno(ds, turno, cls) {
+// soloTesto: senza registrare assenze e differenze di cassa (chi sta ancora scrivendo)
+function salvaRapportoTurno(ds, turno, cls, soloTesto) {
   const mio = _rappLeggiModulo(cls);
   const k = 'rapporto-salva|' + ds + '|' + turno;
   if (_salvataggiInCorso.has(k)) {
-    _rappDaRisalvare[k] = { cls: cls, mio: mio };
+    const prec = _rappDaRisalvare[k];
+    _rappDaRisalvare[k] = { cls: cls, mio: mio, soloTesto: !!soloTesto && (!prec || prec.soloTesto) };
     return new Promise((ok) => {
       const aspetta = () => (_salvataggiInCorso.has(k) || _rappDaRisalvare[k] ? setTimeout(aspetta, 300) : ok(true));
       setTimeout(aspetta, 300);
     });
   }
   return unaVoltaSola(k, async () => {
-    let esito = await _salvaRapportoTurnoEsegui(ds, turno, cls, mio);
+    let esito = await _salvaRapportoTurnoEsegui(ds, turno, cls, mio, soloTesto);
     while (_rappDaRisalvare[k]) {
       const c = _rappDaRisalvare[k];
       delete _rappDaRisalvare[k];
-      esito = await _salvaRapportoTurnoEsegui(ds, turno, c.cls, c.mio);
+      esito = await _salvaRapportoTurnoEsegui(ds, turno, c.cls, c.mio, c.soloTesto);
     }
     return esito;
   });
@@ -1472,7 +1507,7 @@ function _rappUnisciTre(campi, base, mio, suo) {
   });
   return { valori, conflitti };
 }
-async function _salvaRapportoTurnoEsegui(ds, turno, cls, mio) {
+async function _salvaRapportoTurnoEsegui(ds, turno, cls, mio, soloTesto) {
   const campi = getCampiRapporto();
   const chiaveBase = _rappBaseChiave(ds, turno);
   const base = _rappBase[chiaveBase] || _rappValoriRiga(_rapportoCacheGet(ds)[turno]);
@@ -1540,6 +1575,8 @@ async function _salvaRapportoTurnoEsegui(ds, turno, cls, mio) {
         8000,
       );
     _rapportoCacheSet(ds, turno, data);
+    if (soloTesto) return true;
+    await _rappRileggiRegistrazioni(ds, turno);
     // Auto-malattia: parse assenze field via _processaAssenzeRapporto (analyze + execute)
     // D-Full: D1 origine, D4 audit log, D6 transactional RPC, D7 date validation
     await _processaAssenzeRapporto(data.assenze || '', ds, turno);

@@ -2035,9 +2035,44 @@ function _cassaImportoInFrase(part) {
 // segno dalle parole: «ammanco» = -, «eccedenza» = +, altrimenti quello scritto (o niente)
 function _cassaSegnoDaParole(part, segno) {
   if (segno) return segno;
-  if (/\b(ammanco|mancante|mancanza|manca|negativ[oa]|meno|sotto)\b/i.test(part)) return '-';
-  if (/\b(eccedenza|eccesso|positiv[oa]|più|piu|sopra|avanzo|avanza)\b/i.test(part)) return '+';
+  // (non \b: dopo «più» non funziona, la ù non conta come lettera e «Rossi più 50» era un ammanco)
+  if (/(?<![A-Za-zÀ-ü])(ammanco|mancante|mancanza|manca|negativ[oa]|meno|sotto)(?![A-Za-zÀ-ü])/i.test(part)) return '-';
+  if (/(?<![A-Za-zÀ-ü])(eccedenza|eccesso|positiv[oa]|più|piu|sopra|avanzo|avanza)(?![A-Za-zÀ-ü])/i.test(part))
+    return '+';
   return null;
+}
+// TESTO DELLE DIFFERENZE COME LO SI SCRIVE DAVVERO (segnalazione del titolare 22/12/2026: due
+// cognomi uno sotto l altro e nel Diario non arrivava niente). Prima di leggere le voci:
+//  - i trattini lunghi valgono come il meno;
+//  - migliaia: 1'250, 1.250,50, 1,250.50 e 1 250 sono un numero solo (prima «importo da chiarire»);
+//  - il numero della cassa (CD 07, (CD03), cassa 3) non e un importo;
+//  - cognome su una riga e importo su quella sotto valgono come una riga.
+function _cassaTestoPulito(text) {
+  const righe = String(text || '')
+    .replace(/[\u2010-\u2015\u2212]/g, '-')
+    .replace(/[\u2018\u2019\u00b4`]/g, "'")
+    .replace(/\u00a0/g, ' ')
+    .split('\n')
+    .map((r) => {
+      let x = r;
+      for (let k = 0; k < 2; k++) x = x.replace(/(\d)'(\d{3})(?!\d)/g, '$1$2');
+      x = x
+        .replace(/(?<![\d.,])(\d{1,3})\.(\d{3})(?=,\d{1,2}(?!\d)|(?![\d.,]))/g, '$1$2')
+        .replace(/(?<![\d.,])(\d{1,3}),(\d{3})(?=\.\d{1,2}(?!\d)|(?![\d.,]))/g, '$1$2')
+        .replace(/([+-]\s*\d{1,2}) (\d{3})(?!\d)/g, '$1$2');
+      // numero della cassa: solo se resta un altro numero (l importo) o non resta altro
+      const senza = x.replace(/\(?(?<![A-Za-zÀ-ü])(?:cd|cassa|desk)\s*(?:n\.?\s*)?0?\d{1,2}(?![\d.,]*\d)\)?/gi, ' ');
+      if (senza !== x && (/\d/.test(senza) || !senza.replace(/[\s,;:.()-]/g, ''))) x = senza;
+      return x.replace(/\s+/g, ' ').trim();
+    });
+  const out = [];
+  righe.forEach((r) => {
+    const prima = out.length ? out[out.length - 1] : '';
+    const soloImporto = /^[+-]?\s*\d+(?:[.,]\d{1,2})?\s*(?:\.-|chf|fr\.?|franchi)?$/i.test(r);
+    if (soloImporto && prima && !/\d/.test(prima)) out[out.length - 1] = prima + ' ' + r;
+    else if (r) out.push(r);
+  });
+  return out.join('\n');
 }
 // VOCI DEL CAMPO «Differenze Cassa» (senza database): [{ part, cognome, segno, importo }]
 // oppure { part, cognome, ambiguo } (importo da chiarire) oppure { part, nonCapita }.
@@ -2045,6 +2080,7 @@ function _cassaSegnoDaParole(part, segno) {
 // divideva a ogni virgola e l importo diventava 12.00 (A2).
 function _cassaVociDaTesto(text) {
   const voci = [];
+  text = _cassaTestoPulito(text);
   // la virgola dei decimali («-12,50») diventa un segno a parte prima di dividere per virgola;
   // negli avvisi resta il testo come e stato scritto («1.250,50», non «1.250.50»: A-N4)
   const entries = String(text || '')
@@ -2128,9 +2164,10 @@ async function parseDifferenzeCassa(text, ds, turno) {
       (e.testo || '').includes(_rappRef),
   );
   const _gianomi = _gia.map((e) => e.nome);
-  // persone ancora nel campo (anche con l importo o il nome da chiarire): la loro
-  // registrazione resta; le altre si staccano dal Rapporto (A8)
-  const restano = new Set();
+  // persone con l importo o il nome ancora da chiarire: la loro registrazione resta; quelle
+  // tolte dal campo si staccano dal Rapporto (A8)
+  const daChiarire = new Set();
+  const risolte = []; // voci con persona e importo certi
   let incerte = false;
   const voci = _cassaVociDaTesto(text);
   if (!voci.length && !_gia.length) return;
@@ -2161,7 +2198,6 @@ async function parseDifferenzeCassa(text, ds, turno) {
             .includes(w),
         );
     if (_sc && _sc.ambigui) {
-      _sc.ambigui.forEach((n) => restano.add(n.toLowerCase()));
       if (_sc.ambigui.every(_parolaIntera))
         nomeCompleto = await chiediOmonimo(
           cognome,
@@ -2172,6 +2208,7 @@ async function parseDifferenzeCassa(text, ds, turno) {
     }
     if (!nomeCompleto) {
       if (!_sc) incerte = true;
+      if (_sc && _sc.ambigui) _sc.ambigui.forEach((n) => daChiarire.add(n.toLowerCase()));
       _avvisoUnaVolta(
         'cassa-nome|' + _rappRef + '|' + cognome.toLowerCase(),
         'Differenze cassa: "' +
@@ -2181,8 +2218,8 @@ async function parseDifferenzeCassa(text, ds, turno) {
       );
       continue;
     }
-    restano.add(nomeCompleto.toLowerCase());
     if (v.ambiguo) {
+      daChiarire.add(nomeCompleto.toLowerCase());
       _avvisoUnaVolta(
         'cassa-imp|' + _rappRef + '|' + v.part,
         'Differenze cassa di ' +
@@ -2195,11 +2232,38 @@ async function parseDifferenzeCassa(text, ds, turno) {
       );
       continue;
     }
-    const amount = v.importo;
-    const direction = v.segno === '+' ? 'eccedenza' : 'ammanco';
-    // FIX: check per nome + turno/data rapporto (non per importo esatto). Se cambi importo → aggiorna, non duplica.
-    const esiste = _gia.find((e) => e.nome.toLowerCase() === nomeCompleto.toLowerCase());
-    const newTesto = 'Differenza cassa: ' + direction + ' di ' + amount.toFixed(2) + ' CHF (' + _rappRef + ')';
+    risolte.push({
+      nome: nomeCompleto,
+      amount: v.importo,
+      testo:
+        'Differenza cassa: ' +
+        (v.segno === '+' ? 'eccedenza' : 'ammanco') +
+        ' di ' +
+        v.importo.toFixed(2) +
+        ' CHF (' +
+        _rappRef +
+        ')',
+    });
+  }
+  // UNA REGISTRAZIONE PER VOCE (22/12/2026): la stessa persona con due differenze ne ha due (prima
+  // restava solo l ultima). Prima si ritrovano quelle identiche, poi le altre della persona: se
+  // cambia l importo si aggiorna, non si duplica.
+  const usate = new Set();
+  const stessa = (e, v) => String(e.nome).toLowerCase() === v.nome.toLowerCase() && !usate.has(e.id);
+  risolte.forEach((v) => {
+    v.esiste = _gia.find((e) => stessa(e, v) && e.testo === v.testo);
+    if (v.esiste) usate.add(v.esiste.id);
+  });
+  risolte.forEach((v) => {
+    if (v.esiste) return;
+    v.esiste = _gia.find((e) => stessa(e, v));
+    if (v.esiste) usate.add(v.esiste.id);
+  });
+  for (const v of risolte) {
+    const nomeCompleto = v.nome;
+    const amount = v.amount;
+    const newTesto = v.testo;
+    const esiste = v.esiste;
     if (esiste) {
       // Aggiorna importo e testo se cambiati
       if (Math.abs(parseFloat(esiste.importo) || 0) !== amount || esiste.testo !== newTesto) {
@@ -2237,7 +2301,7 @@ async function parseDifferenzeCassa(text, ds, turno) {
     try {
       await secPost('registrazioni', rec);
       datiCache.unshift(rec);
-      _gia.push(rec);
+      usate.add(rec.id);
       logAzione('Auto-registrazione differenza cassa', nomeCompleto + ' ' + amount.toFixed(2) + ' CHF');
     } catch (e) {
       toastErrore(
@@ -2255,7 +2319,9 @@ async function parseDifferenzeCassa(text, ds, turno) {
   // capita nel campo non si stacca niente (potrebbe essere proprio quella persona).
   if (!incerte)
     for (const e of _gia) {
-      if (restano.has(String(e.nome).toLowerCase())) continue;
+      if (usate.has(e.id)) continue;
+      // nome o importo ancora da chiarire: la sua registrazione resta
+      if (daChiarire.has(String(e.nome).toLowerCase())) continue;
       const nuovoTesto = String(e.testo || '').replace(/\bda rapporto (PRESTO|NOTTE)/, 'tolta dal rapporto $1');
       try {
         await secPatch('registrazioni', 'id=eq.' + e.id, { testo: nuovoTesto });

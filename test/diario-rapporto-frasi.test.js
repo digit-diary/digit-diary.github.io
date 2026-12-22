@@ -64,6 +64,7 @@ if (srcU.includes('function _nomeSigla(')) vm.runInContext(estrai('utils.js', '_
   ['diario.js', 'nominatiInFrase'],
   ['diario.js', '_cassaImportoInFrase'],
   ['diario.js', '_cassaSegnoDaParole'],
+  ['diario.js', '_cassaTestoPulito'],
   ['diario.js', '_cassaVociDaTesto'],
   ['diario.js', '_diarioEtichettePeriodo'],
   ['diario.js', '_diarioSenzaEtichetta'],
@@ -110,9 +111,18 @@ eq(cv('Qualitano 12.50 CHF'), ['Qualitano 12.50'], 'con CHF');
 eq(cv('-170.44 Rossi'), ['Rossi -170.44'], 'importo prima del nome');
 eq(cv('Rossi eccedenza 20'), ['Rossi +20.00'], '«eccedenza» = +');
 eq(cv('Rossi ammanco di 20'), ['Rossi -20.00'], '«ammanco di 20»');
-eq(cv('cassa 3 Qualitano ammanco 20'), ['Qualitano Mario -20.00'], 'frase libera: il numero dopo «ammanco» (A7)');
+eq(cv('cassa 3 Qualitano ammanco 20'), ['Qualitano -20.00'], 'frase libera: il numero dopo «ammanco» (A7)');
 eq(cv('cassa 3 Qualitano chiude 20 chf in meno'), ['Qualitano Mario -20.00'], 'frase libera: il numero con CHF');
-eq(cv('cassa 3 Qualitano 20'), ['Qualitano Mario IMPORTO DA CHIARIRE'], 'due numeri senza indicazione: da chiarire');
+eq(cv('cassa 3 Qualitano 20'), ['Qualitano 20.00'], 'il numero della cassa non e un importo');
+// 22/12/2026: come si scrive davvero (prima nel Diario non arrivava niente)
+eq(cv('Qualitano -100 CD 07'), ['Qualitano -100.00'], 'numero di cassa dopo');
+eq(cv('Qualitano -45.06 (CD03)'), ['Qualitano -45.06'], 'numero di cassa fra parentesi');
+eq(cv('Qualitano\n-100'), ['Qualitano -100.00'], 'cognome e importo su due righe');
+eq(cv("Qualitano -1'250"), ['Qualitano -1250.00'], 'migliaia con apostrofo');
+eq(cv('Qualitano -1.250,50'), ['Qualitano -1250.50'], 'migliaia col punto');
+eq(cv('Qualitano \u2212100'), ['Qualitano -100.00'], 'meno tipografico');
+eq(cv('Qualitano più 50'), ['Qualitano +50.00'], 'piu con l accento');
+eq(cv('Qualitano -100\nQualitano -200'), ['Qualitano -100.00', 'Qualitano -200.00'], 'due voci della stessa persona');
 eq(cv('alla cassa Provetti ammanco 5'), ['Provetti -5.00'], 'frase libera con omonimi: resta il cognome (A5)');
 eq(cv('Rossi -5; Qualitano +3'), ['Rossi -5.00', 'Qualitano +3.00'], 'punto e virgola');
 eq(cv('nessuna'), [], 'segnaposto');
