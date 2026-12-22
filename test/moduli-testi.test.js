@@ -18,7 +18,7 @@ const M = new Function(
   'collaboratoriCache',
   '_idAziendaPrompt',
   src +
-    ';return {a:_aiAnonimizza,r:_aiRipristina,g:_moduloGenere,acc:_moduloAccorda,n:_moduloNumeriDiversi,ad:_moduliRegoleAdatte,p:_moduliRegolePulisci,c:_moduliRegoleCitate,pr:_moduloPromptGenera,comp:_moduloComponi,sg:_aiSigle,ve:_moduloVersoImporti,av:_moduloAvvisi,pp:_moduloPrepara,hd:_moduloHaData,campi:_moduloPromptCampi,mappa:()=>_aiNomiMappa};',
+    ';return {a:_aiAnonimizza,r:_aiRipristina,g:_moduloGenere,acc:_moduloAccorda,n:_moduloNumeriDiversi,ad:_moduliRegoleAdatte,p:_moduliRegolePulisci,c:_moduliRegoleCitate,pr:_moduloPromptGenera,comp:_moduloComponi,sg:_aiSigle,ve:_moduloVersoImporti,av:_moduloAvvisi,pp:_moduloPrepara,hd:_moduloHaData,rt:_moduliRegoleTesto,campi:_moduloPromptCampi,mappa:()=>_aiNomiMappa};',
 )(
   persone.map((nome) => ({ nome })),
   () => 'Casinò',
@@ -241,6 +241,17 @@ eq(/CHF 15'000|TRAKA|5-002/.test(src), false, 'le procedure non stanno nel codic
     M.a('il S.re Verdi Luca e il S.re Bianchi', ['Bianchi Nora']),
     'il S.re [COLLABORATORE 2] e il S.re [COLLABORATORE]',
     'chi e in anagrafica resta collaboratore',
+  );
+  const forma = M.rt(RG, RG.regole, 'forma');
+  eq(
+    [/99-003/.test(forma), /da indicare/.test(forma), /da indicare/.test(M.rt(RG, RG.regole))],
+    [true, false, true],
+    'Assistente e altri campi: procedure senza segnaposto',
+  );
+  eq(
+    /99-003/.test(M.pp('apprezzamento', 'cambio valuta perfetto', 'Sig.ra Bianchi Nora', RG).regole),
+    true,
+    'apprezzamento: conosce le procedure',
   );
   eq(M.ve(t), 'sfavore', 'importo prima della valuta, "fornisce"');
   eq(

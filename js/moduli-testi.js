@@ -416,7 +416,8 @@ function _moduliRegolePulisci(x) {
   };
 }
 async function moduliRegoleCarica(forza) {
-  if (_moduliRegole && !forza) return _moduliRegole;
+  // un elenco vuoto si rilegge: potrebbe essere stato caricato intanto da un altro PC
+  if (_moduliRegole && _moduliRegole.regole.length && !forza) return _moduliRegole;
   const v = await getImp('moduli_regole');
   let x = {};
   try {
@@ -453,17 +454,24 @@ function _moduliRegoleAdatte(regole, testo) {
     .slice(0, 3)
     .map((x) => x.r);
 }
-function _moduliRegoleTesto(rg, adatte) {
+// uso: '' = non conformita (la procedura ci deve essere); 'forma' = altri campi e Assistente:
+// le procedure servono per scrivere cose giuste e si citano solo se il testo ne parla
+function _moduliRegoleTesto(rg, adatte, uso) {
   return (
     (rg.abbreviazioni ? '\n\nABBREVIAZIONI: ' + rg.abbreviazioni : '') +
     (rg.principi ? '\n\nPRINCIPI: ' + rg.principi : '') +
-    '\n\nPROCEDURE CHE PUOI CITARE (solo queste, solo se c’entrano davvero con il fatto):\n' +
+    (uso === 'forma'
+      ? '\n\nPROCEDURE INTERNE che riguardano l’argomento (da conoscere per scrivere cose corrette):\n'
+      : '\n\nPROCEDURE CHE PUOI CITARE (solo queste, solo se c’entrano davvero con il fatto):\n') +
     (adatte.length
       ? adatte
           .map((r) => '• ' + (/^\d/.test(r.codice) ? 'QM ' : '') + r.codice + ' ' + r.titolo + ': ' + r.testo)
           .join('\n')
       : '(nessuna trovata per questo fatto)') +
-    '\nSe nessuna è adatta scrivi "[procedura da indicare]". Non citare mai un codice o un articolo che non è scritto qui sopra o nei dati.'
+    (uso === 'forma'
+      ? '\nUsa i termini delle procedure e non scrivere niente che le contraddica. Se il testo parla di un comportamento, di una regola da seguire o di un’irregolarità trattati da una di queste, indica il numero ("come previsto dalla procedura QM ...") una volta sola; altrimenti non citarle. Non aggiungere obblighi o passaggi che il testo non chiede.'
+      : '\nSe nessuna è adatta scrivi "[procedura da indicare]".') +
+    ' Non citare mai un codice o un articolo che non è scritto qui sopra o nei dati.'
   );
 }
 function _moduliRegoleCitate(testo, dati, rg) {
@@ -521,7 +529,7 @@ function _moduloPromptGenera(tipo, genere, regoleTesto, dati, livello, soloFatto
     '\n\n' +
     _moduloPromptCampi(tipo, soloFatto) +
     (soloFatto
-      ? '\nGli appunti possono essere già un testo quasi finito: tieni tutti i dettagli e, se è adatta, la procedura che vi è citata.'
+      ? '\nGli appunti possono essere già un testo quasi finito: tieni tutti i dettagli e, se è adatta, la procedura che vi è citata, ma NON ricopiare le frasi: riscrivile in forma professionale, al passato prossimo, con frasi collegate (per esempio "si presenta e intende acquistare" diventa "si è presentato per acquistare"; "1000 euro in meno del dovuto" diventa "con una differenza di EUR 1\'000 a sfavore del cliente").'
       : '') +
     '\n\nRispondi SOLO con il JSON.\n\nAPPUNTI:\n' +
     dati
@@ -703,7 +711,7 @@ function _moduloPrepara(tipo, dati, campoNome, rg) {
   const anon = _aiAnonimizza(giusto(dati), [campoNome]);
   const regole =
     tipo === 'apprezzamento'
-      ? '\n\nSIGLE: ' + rg.abbreviazioni
+      ? _moduliRegoleTesto(rg, _moduliRegoleAdatte(rg.regole, dati), 'forma')
       : _moduliRegoleTesto(rg, _moduliRegoleAdatte(rg.regole, dati));
   return { giusto, controlli, anon, mappa: _aiNomiMappa, regole };
 }
@@ -798,13 +806,7 @@ async function generaModuloAI(tipo) {
     // il nome si scrive solo se il campo e vuoto e nel testo c e una persona riconosciuta
     const p = mappa.find((x) => x.seg === '[COLLABORATORE]');
     if (!campoNome && p) _moduloScrivi('mod-collaboratore', (genere === 'f' ? 'Sig.ra ' : 'Sig. ') + p.nome);
-    const avvisi = _moduloAvvisi(
-      dati,
-      testi.join('\n') + '\n' + _moduloVal('mod-scadenza'),
-      controlli,
-      tipo === 'apprezzamento' ? null : rg,
-      regole,
-    );
+    const avvisi = _moduloAvvisi(dati, testi.join('\n') + '\n' + _moduloVal('mod-scadenza'), controlli, rg, regole);
     if (!riletto) avvisi.push('La rilettura automatica non è riuscita: controlla il testo con più attenzione');
     if (status) status.innerHTML = _moduloAvvisiHtml(avvisi, 'Campi compilati: rileggi e correggi se serve.');
     toast("Campi compilati dall'AI!");
@@ -861,6 +863,12 @@ async function miglioraTesto(fieldId, contesto) {
     }
     const anon = _aiAnonimizza(testo, [campoNome]);
     const mappa = _aiNomiMappa;
+    // l obiettivo si lega al fatto: le procedure si cercano anche nella non conformita
+    const regole = _moduliRegoleTesto(
+      rg,
+      _moduliRegoleAdatte(rg.regole, testo + '\n' + (fieldId === 'mod-obiettivo' ? _moduloVal('mod-non-conf') : '')),
+      'forma',
+    );
     const migliorato = await aiChat({
       model: aiModello('testo'),
       messages: [
@@ -875,8 +883,8 @@ async function miglioraTesto(fieldId, contesto) {
             _MODULO_STILE +
             _AI_REGOLA_SEGNAPOSTO +
             _moduloPromptGenere(genere) +
-            _moduliRegoleTesto(rg, _moduliRegoleAdatte(rg.regole, testo)) +
-            '\nSe il testo non cita procedure non aggiungerne. Se è un elenco resta un elenco con "- ".\nRispondi SOLO con il testo riscritto.\n\nTESTO:\n' +
+            regole +
+            '\nSe è un elenco resta un elenco con "- ".\nRispondi SOLO con il testo riscritto.\n\nTESTO:\n' +
             anon,
         },
       ],
@@ -887,7 +895,7 @@ async function miglioraTesto(fieldId, contesto) {
     const nuovo = _aiRipristina(_aiSigle(_moduloAccorda(migliorato, genere))).trim();
     if (!nuovo) throw new Error('Risposta AI vuota: riprova');
     _moduloScrivi(fieldId, nuovo);
-    const avvisi = _moduloAvvisi(testo, nuovo, [], rg);
+    const avvisi = _moduloAvvisi(testo, nuovo, [], rg, regole);
     if (avvisi.length) await mostraAvviso('• ' + avvisi.join('\n• '), { titolo: 'Testo migliorato: da controllare' });
     else toast('Testo migliorato!');
   } catch (e) {

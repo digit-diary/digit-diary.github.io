@@ -2600,16 +2600,19 @@ async function assistenteGenera() {
     fr: '\n- IMPORTANTE: il testo finale deve essere in FRANCESE formale (standard svizzero). Mantieni nomi propri, sigle e importi CHF invariati.',
     en: '\n- IMPORTANTE: il testo finale deve essere in INGLESE professionale. Mantieni nomi propri, sigle e importi CHF invariati.',
   };
-  // abbreviazioni e principi: dall elenco delle procedure (Impostazioni), non dal codice
+  // sigle, principi e procedure adatte all argomento: dall elenco in Impostazioni, non dal codice.
+  // Mai nella risposta a un cliente (sono interne) ne nella sola correzione
+  const conSigle = tipo !== 'risposta' && tipo !== 'correzione';
   let abbreviazioni = '';
+  let regole = null;
   try {
     const rg = await moduliRegoleCarica();
-    abbreviazioni =
-      (rg.abbreviazioni ? '\n\nABBREVIAZIONI: ' + rg.abbreviazioni : '') +
-      (rg.principi ? '\nPRINCIPI: ' + rg.principi : '');
+    if (conSigle) {
+      regole = rg;
+      abbreviazioni = _moduliRegoleTesto(rg, _moduliRegoleAdatte(rg.regole, input), 'forma');
+    }
   } catch (e) {}
   // risposta a un cliente o a un reclamo: chi legge non conosce le sigle interne
-  const conSigle = tipo !== 'risposta' && tipo !== 'correzione';
   if (!conSigle) abbreviazioni += '\nNel testo scrivi le funzioni per esteso, senza sigle interne.';
   let promptText =
     'Sei un responsabile di settore esperto del ' +
@@ -2646,7 +2649,7 @@ async function assistenteGenera() {
     if (conSigle && lingua === 'it') esito = _aiSigle(esito);
     esito = _aiRipristina(esito).trim();
     document.getElementById('assist-output').value = esito;
-    const avvisi = _moduloAvvisi(input, esito, [], null);
+    const avvisi = _moduloAvvisi(input, esito, [], regole, abbreviazioni);
     document.getElementById('assist-output-wrap').style.display = 'block';
     if (status) status.innerHTML = _moduloAvvisiHtml(avvisi, 'Testo riscritto!').replace(' prima di firmare', '');
     toast('Testo riscritto!');
