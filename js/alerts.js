@@ -124,7 +124,8 @@ function renderCassaAlerts() {
     html +=
       '<div class="cassa-alert-banner allin" onclick="toggleCassaDD(\'allin\')"><i class="icx icx-avviso"></i> ' +
       allinAlerts.length +
-      ' collaboratore/i con differenza cassa &#8805; CHF ' +
+      (allinAlerts.length === 1 ? ' collaboratore' : ' collaboratori') +
+      ' con differenza cassa &#8805; CHF ' +
       SA.allineamento +
       ' &middot; Preparare allineamento <span style="font-size:var(--fs-sm,.8125rem);opacity:.8">&#9660;</span></div>';
     html += '<div class="cassa-alerts-dropdown hidden" id="cassa-allin-dd">';
@@ -146,7 +147,8 @@ function renderCassaAlerts() {
     html +=
       '<div class="cassa-alert-banner rdi" onclick="toggleCassaDD(\'rdi\')"><i class="icx icx-avviso"></i> ' +
       rdiAlerts.length +
-      ' collaboratore/i con differenze cumulative &#8805; CHF ' +
+      (rdiAlerts.length === 1 ? ' collaboratore' : ' collaboratori') +
+      ' con differenze cumulative &#8805; CHF ' +
       SA.rdi +
       ' &middot; Fare RDI <span style="font-size:var(--fs-sm,.8125rem);opacity:.8">&#9660;</span></div>';
     html += '<div class="cassa-alerts-dropdown hidden" id="cassa-rdi-dd">';
@@ -158,7 +160,7 @@ function renderCassaAlerts() {
         fmtCHF(a.importo) +
         ' CHF (' +
         a.count +
-        ' errori dal ultimo RDI)</span><button class="alert-action" onclick="apriModuloVeloce(\'rdi\',\'' +
+        ' errori dall’ultimo RDI)</span><button class="alert-action" onclick="apriModuloVeloce(\'rdi\',\'' +
         _jsArg(a.nome) +
         '\')">Crea RDI</button></div>';
     });
@@ -198,7 +200,10 @@ function renderAlertCompatti() {
       window._alertEspansi = !window._alertEspansi;
       renderAlertCompatti();
     };
-    cassa.parentNode.insertBefore(strip, cassa);
+    // nella riga della ricerca, cosi non ne occupa una sua
+    const barra = document.getElementById('barra-cerca');
+    if (barra) barra.insertBefore(strip, barra.firstChild);
+    else cassa.parentNode.insertBefore(strip, cassa);
   }
   strip.innerHTML =
     '<i class="icx icx-avviso"></i> ' +
@@ -218,12 +223,12 @@ function toggleCassaDD(type) {
 }
 function apriModuloVeloce(tipo, nome) {
   switchPage('moduli');
-  setTimeout(() => {
+  setTimeout(async () => {
+    if (!(await moduloPuoSostituire())) return;
     apriModulo(tipo);
-    setTimeout(() => {
-      const ci = document.getElementById('mod-collaboratore');
-      if (ci) ci.value = nome;
-    }, 100);
+    const ci = document.getElementById('mod-collaboratore');
+    if (ci) ci.value = nome;
+    moduloSegnaPartenza();
   }, 200);
 }
 
@@ -451,7 +456,8 @@ function renderRischioAlerts() {
     html +=
       '<div class="rischio-alert-banner" style="background:#8e44ad" onclick="toggleRischioDD()"><i class="icx icx-avviso"></i> ' +
       recidive.length +
-      ' collaboratore/i con ' +
+      (recidive.length === 1 ? ' collaboratore' : ' collaboratori') +
+      ' con ' +
       getSoglieDisciplinari().recidiva +
       '+ allineamenti stesso motivo · Preparare RDI <span style="font-size:var(--fs-sm,.8125rem);opacity:.8">&#9660;</span></div>';
     html += '<div class="rischio-alerts-dropdown hidden" id="rischio-dd">';
@@ -476,7 +482,8 @@ function renderRischioAlerts() {
     html +=
       '<div class="rischio-alert-banner" style="background:#c8671a;margin-top:6px" onclick="toggleAccDD()"><i class="icx icx-avviso"></i> ' +
       accumuli.length +
-      ' collaboratore/i con ' +
+      (accumuli.length === 1 ? ' collaboratore' : ' collaboratori') +
+      ' con ' +
       getSoglieDisciplinari().accumulo +
       '+ allineamenti totali · Valutare RDI <span style="font-size:var(--fs-sm,.8125rem);opacity:.8">&#9660;</span></div>';
     html += '<div class="rischio-alerts-dropdown hidden" id="acc-dd">';
@@ -584,7 +591,8 @@ function renderAmmonimentiAlerts() {
   html +=
     '<div class="cassa-alert-banner" style="background:#c8671a;margin-bottom:8px;cursor:pointer" onclick="toggleAmmDD()"><i class="icx icx-avviso"></i> ' +
     ammAlerts.length +
-    ' collaboratore/i con ' +
+    (ammAlerts.length === 1 ? ' collaboratore' : ' collaboratori') +
+    ' con ' +
     getSoglieDisciplinari().amm +
     '+ ammonimenti stesso motivo · Preparare allineamento <span style="font-size:var(--fs-sm,.8125rem);opacity:.8">&#9660;</span></div>';
   html += '<div class="cassa-alerts-dropdown hidden" id="amm-dd">';
@@ -675,37 +683,38 @@ const TEMPLATES_RAPIDI = {
     livello: 'I',
   },
 };
-function templateRapido(tipo, templateKey) {
+async function templateRapido(tipo, templateKey) {
   const tmpl = TEMPLATES_RAPIDI[templateKey];
   if (!tmpl) return;
+  if (!(await moduloPuoSostituire())) return;
   apriModulo(tipo);
   const oggi = new Date().toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric' });
-  setTimeout(() => {
-    if (tmpl.non_conf) {
-      const el = document.getElementById('mod-non-conf');
-      if (el) el.value = tmpl.non_conf.replace('{data}', oggi);
-    }
-    if (tmpl.obiettivo) {
-      const el = document.getElementById('mod-obiettivo');
-      if (el) el.value = tmpl.obiettivo;
-    }
-    if (tmpl.scadenza) {
-      const el = document.getElementById('mod-scadenza');
-      if (el) el.value = tmpl.scadenza;
-    }
-    if (tmpl.descrizione) {
-      const el = document.getElementById('mod-descrizione');
-      if (el) el.value = tmpl.descrizione;
-    }
-    if (tmpl.osservazioni) {
-      const el = document.getElementById('mod-osservazioni');
-      if (el) el.value = tmpl.osservazioni;
-    }
-    if (tmpl.livello) {
-      const el = document.getElementById('mod-livello');
-      if (el) el.value = tmpl.livello;
-    }
-  }, 150);
+  if (tmpl.non_conf) {
+    const el = document.getElementById('mod-non-conf');
+    if (el) el.value = tmpl.non_conf.replace('{data}', oggi);
+  }
+  if (tmpl.obiettivo) {
+    const el = document.getElementById('mod-obiettivo');
+    if (el) el.value = tmpl.obiettivo;
+  }
+  if (tmpl.scadenza) {
+    const el = document.getElementById('mod-scadenza');
+    if (el) el.value = tmpl.scadenza;
+  }
+  if (tmpl.descrizione) {
+    const el = document.getElementById('mod-descrizione');
+    if (el) el.value = tmpl.descrizione;
+  }
+  if (tmpl.osservazioni) {
+    const el = document.getElementById('mod-osservazioni');
+    if (el) el.value = tmpl.osservazioni;
+  }
+  if (tmpl.livello) {
+    const el = document.getElementById('mod-livello');
+    if (el) el.value = tmpl.livello;
+  }
+  // il testo pronto non e testo scritto a mano: cambiarlo con un altro non chiede niente
+  moduloSegnaPartenza();
 }
 
 // RICERCA GLOBALE

@@ -10,6 +10,42 @@
 // Allineamento, Apprezzamento, RDI · form e PDF
 // ================================================================
 // MODULI DISCIPLINARI
+// TESTO SCRITTO NON SI BUTTA VIA (22/12/2026): aprire un altro modulo, un testo pronto o un
+// file svuotava senza chiedere i campi gia compilati. I valori di partenza si annotano quando
+// il modulo e pronto: si chiede solo se la persona ha cambiato qualcosa.
+let _moduloPartenza = null;
+function moduloSegnaPartenza() {
+  _moduloPartenza = _finestraFoto(document.getElementById('modulo-form-area'));
+}
+function moduloHaTestoScritto() {
+  const area = document.getElementById('modulo-form-area');
+  if (!area || area.style.display === 'none' || !area.innerHTML.trim() || !_moduloPartenza) return false;
+  return [..._moduloPartenza.keys()].some((el) => area.contains(el)) && _finestraCambiata(_moduloPartenza);
+}
+async function moduloPuoSostituire() {
+  if (!moduloHaTestoScritto()) return true;
+  return chiediConferma('Il modulo aperto ha del testo scritto e non ancora salvato. Sostituirlo?', {
+    titolo: 'Testo non salvato',
+    ok: 'Sostituisci il testo',
+    annulla: 'Tieni il mio testo',
+    pericolo: true,
+    attenzione: true,
+  });
+}
+// scelta dalla pagina: Allineamento, Apprezzamento, RDI
+async function apriModuloNuovo(tipo) {
+  if (await moduloPuoSostituire()) apriModulo(tipo);
+}
+// il modulo si apre sotto i riquadri: si porta in vista e il cursore va sul primo campo
+// (prima il ridisegno della barra riportava la pagina in alto e sembrava non succedere niente)
+function _moduloInVista(area) {
+  area.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (window.matchMedia && matchMedia('(pointer: coarse)').matches) return;
+  const el = document.getElementById('mod-collaboratore');
+  if (el) el.focus({ preventScroll: true });
+  const drop = document.getElementById('ac-mod-nomi');
+  if (drop) drop.classList.remove('show'); // l elenco si apre quando si scrive
+}
 function apriModulo(tipo) {
   // Modulo NUOVO = stato pulito. Prima, se era aperto un modulo salvato (per
   // esempio un allineamento) e si premeva "Nuovo RDI" senza Annulla, il
@@ -97,8 +133,9 @@ function apriModulo(tipo) {
     '\')">Genera PDF</button><button class="btn-secondario" onclick="chiudiModulo()">Annulla</button></div>';
   html += '</div></div>';
   area.innerHTML = html;
-  area.scrollIntoView({ behavior: 'smooth' });
   applicaVisibilita();
+  _moduloInVista(area);
+  moduloSegnaPartenza();
   // Auto-resize textarea in base al contenuto
   setTimeout(() => {
     area.querySelectorAll('textarea').forEach((ta) => {
@@ -117,6 +154,7 @@ function apriModulo(tipo) {
 function chiudiModulo() {
   document.getElementById('modulo-form-area').style.display = 'none';
   document.getElementById('modulo-form-area').innerHTML = '';
+  _moduloPartenza = null;
   window._editModuloId = null;
 }
 // FIRMA DIGITALE
@@ -382,7 +420,7 @@ async function _generaModuloPDFEsegui(tipo) {
   // chiede conferma invece di stamparlo in silenzio.
   if (!_isRistampaSnap && (tipo === 'allineamento' || tipo === 'rdi')) {
     const vuoti = [];
-    if (!((document.getElementById('mod-non-conf') || {}).value || '').trim()) vuoti.push('Non conformita rilevata');
+    if (!((document.getElementById('mod-non-conf') || {}).value || '').trim()) vuoti.push('Non conformità rilevata');
     if (!((document.getElementById('mod-obiettivo') || {}).value || '').trim()) vuoti.push('Obiettivo concordato');
     if (vuoti.length) {
       if (
@@ -395,7 +433,7 @@ async function _generaModuloPDFEsegui(tipo) {
         ))
       ) {
         _highlightField(
-          vuoti.length === 2 || vuoti[0].indexOf('Non conformita') === 0 ? 'mod-non-conf' : 'mod-obiettivo',
+          vuoti.length === 2 || vuoti[0].indexOf('Non conformità') === 0 ? 'mod-non-conf' : 'mod-obiettivo',
         );
         return;
       }
@@ -1168,11 +1206,12 @@ function _moduloCambiato(orig, cur) {
   const od = typeof orig.dati === 'string' ? JSON.parse(orig.dati || '{}') : orig.dati || {};
   return JSON.stringify(_moduloDatiNorm(od)) !== JSON.stringify(_moduloDatiNorm(cur.dati || {}));
 }
-function apriModuloSalvato(id) {
+async function apriModuloSalvato(id) {
   const m = moduliCache.find((x) => x.id === id);
-  if (!m) return Promise.resolve(false);
+  if (!m) return false;
   // il foglio di cambio turno non ha un modulo di modifica: si apre il PDF archiviato
   if (m.tipo === 'cambio_turno' || m.tipo === 'non_disponibilita') return ristampaModuloPDF(id).then(() => false);
+  if (!(await moduloPuoSostituire())) return false;
   apriModulo(m.tipo);
   window._editModuloId = id;
   // Salva snapshot originale per confronto
@@ -1228,6 +1267,7 @@ function apriModuloSalvato(id) {
       ta.style.height = Math.max(80, ta.scrollHeight) + 'px';
     }
   });
+  moduloSegnaPartenza();
   return Promise.all(attese).then(() => true);
 }
 function checkQrHash() {
@@ -2537,6 +2577,22 @@ async function generaModuloAI(tipo) {
     toast('Intelligenza artificiale non configurata: Impostazioni > Settori e moduli > Intelligenza artificiale');
     return;
   }
+  // l AI riscrive tutti i campi: quelli compilati a mano si perderebbero
+  const scritti = ['mod-non-conf', 'mod-obiettivo', 'mod-descrizione', 'mod-osservazioni'].some((k) => {
+    const el = document.getElementById(k);
+    return el && el.value.trim() && _moduloPartenza && _moduloPartenza.get(el) !== el.value;
+  });
+  if (
+    scritti &&
+    !(await chiediConferma('I campi hanno già del testo scritto: l’AI lo sostituisce. Continuare?', {
+      titolo: 'Testo già scritto',
+      ok: 'Sostituisci il testo',
+      annulla: 'Tieni il mio testo',
+      pericolo: true,
+      attenzione: true,
+    }))
+  )
+    return;
   const btn = document.getElementById('btn-ai-gen');
   const status = document.getElementById('ai-gen-status');
   if (btn) {
@@ -2838,6 +2894,7 @@ async function importaModuloFile(input) {
   // Estrai campi
   const parsed = parseModuloTesto(testo, tipo);
   // Apri form pre-compilato
+  if (!(await moduloPuoSostituire())) return;
   apriModulo(tipo);
   setTimeout(() => {
     const ce = document.getElementById('mod-collaboratore');

@@ -817,7 +817,7 @@ function renderMaisonBudgetAlerts() {
     if (budgetBl && nBL >= budgetBl) alerts.push({ nome: b.nome, tipo: 'bl_over', count: nBL, max: budgetBl });
   });
   let html =
-    '<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><span style="font-size:var(--fs-sm,.8125rem);color:var(--muted)">Periodo budget:</span><select id="maison-budget-periodo" onchange="renderMaisonBudgetAlerts()" style="padding:4px 8px;border:1px solid var(--line);border-radius:2px;font-size:var(--fs-sm,.8125rem);background:var(--paper);color:var(--ink)"><option value="mese"' +
+    '<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><span style="font-size:var(--fs-sm,.8125rem);color:var(--muted)">Periodo budget:</span><select id="maison-budget-periodo" aria-label="Periodo del budget" onchange="renderMaisonBudgetAlerts()" style="padding:4px 8px;border:1px solid var(--line);border-radius:2px;font-size:var(--fs-sm,.8125rem);background:var(--paper);color:var(--ink)"><option value="mese"' +
     (periodo === 'mese' ? ' selected' : '') +
     '>Mese corrente</option><option value="anno"' +
     (periodo === 'anno' ? ' selected' : '') +
@@ -1485,14 +1485,14 @@ function _renderSpeseExtraDel() {
   const mesi = [...new Set(tutte.map((r) => (r.data_spesa || '').substring(0, 7)))].filter(Boolean).sort().reverse();
   wrap.style.display = 'inline-flex';
   wrap.innerHTML =
-    '<select id="se-del-giorno" style="' +
+    '<select id="se-del-giorno" aria-label="Giorno da cancellare" style="' +
     stile +
     '"><option value="">Seleziona giorno...</option>' +
     giorni
       .map((g) => '<option value="' + g + '">' + new Date(g + 'T12:00:00').toLocaleDateString('it-IT') + '</option>')
       .join('') +
     '</select><button class="btn-act del" onclick="eliminaSpeseExtraGiorno()" style="padding:5px 12px">Elimina giorno</button>' +
-    '<select id="se-del-mese" style="' +
+    '<select id="se-del-mese" aria-label="Mese da cancellare" style="' +
     stile +
     '"><option value="">Seleziona mese...</option>' +
     mesi
@@ -2849,7 +2849,7 @@ async function _saveInvCategorieExtra() {
     await setImp('inventario_categorie_extra', JSON.stringify(inventarioCategorieExtra));
     return true;
   } catch (e) {
-    toastErrore('Categorie dell inventario non salvate: ' + ((e && e.message) || e), 8000);
+    toastErrore('Categorie dell’inventario non salvate: ' + ((e && e.message) || e), 8000);
     try {
       const v = await getImp('inventario_categorie_extra');
       inventarioCategorieExtra = v ? JSON.parse(v) : {};
@@ -2956,7 +2956,7 @@ function switchInvTab(tab) {
 // --- Gestione categorie custom (admin) ---
 async function aggiungiCategoriaInventario() {
   if (!_invPuoGestireCategorie()) {
-    toastErrore('Categorie dell inventario: serve la pagina Inventario nel tuo settore');
+    toastErrore('Categorie dell’inventario: serve la pagina Inventario nel tuo settore');
     return;
   }
   const nome = await chiediTesto('Nome della nuova categoria inventario (es: Accendini, Gadget, Ombrelli...):');
@@ -3253,8 +3253,10 @@ function renderInventarioBuoni() {
         ? '<div style="width:100%;grid-column:1/-1;margin-top:8px;padding:8px;background:rgba(230,126,34,0.12);color:var(--c-arancio,#b85c0e);border-radius:3px;font-size:var(--fs-md,.875rem)"><i class="icx icx-avviso"></i> ' +
           nonPareggiati +
           ' ' +
-          escP(invNomeBase('buoni').toLowerCase()) +
-          ' pre-assegnati non pareggiati</div>'
+          (nonPareggiati === 1 && invNomeBase('buoni') === 'Buoni'
+            ? 'buono pre-assegnato non pareggiato'
+            : escP(invNomeBase('buoni').toLowerCase()) + ' pre-assegnati non pareggiati') +
+          '</div>'
         : '');
   }
   renderInventarioBuoniTable();
@@ -4181,7 +4183,7 @@ window.addEventListener('load', async () => {
       if (bl) {
         bl.style.display = 'block';
         var _bb = document.getElementById('bio-login-btn');
-        if (_bb) _bb.textContent = '\u{1F512} ' + getBioName();
+        if (_bb) _bb.innerHTML = '<i class="icx icx-lucchetto"></i> ' + escP(getBioName());
       }
       var bioOk = await loginBiometrico();
       if (bioOk) {
@@ -4276,7 +4278,7 @@ window.addEventListener('load', async () => {
       if (bl) {
         bl.style.display = 'block';
         var _bb = document.getElementById('bio-login-btn');
-        if (_bb) _bb.textContent = '\u{1F512} ' + getBioName() + ' (' + _bioC.op + ')';
+        if (_bb) _bb.innerHTML = '<i class="icx icx-lucchetto"></i> ' + escP(getBioName() + ' (' + _bioC.op + ')');
       }
       setTimeout(() => tentaBiometrico(), 500);
     } else {
@@ -4338,44 +4340,13 @@ window.addEventListener('load', async () => {
     flatpickr('#log-filt-al', fpLog);
   }
 });
-document.getElementById('pwd-modal').addEventListener('click', function (e) {
-  if (e.target === this) {
-    const c = document.getElementById('pwd-modal-content').innerHTML;
-    if (
-      c.includes('predefinita') ||
-      c.includes('Cambia la password') ||
-      c.includes('Password impostata') ||
-      c.includes('Reimpostata') ||
-      c.includes('Benvenuto') ||
-      c.includes('scegli una nuova')
-    )
-      return;
-    // chiusa senza scegliere: la finestra a promessa riceve "annulla" (utils.js)
-    pwdModalAnnulla();
-  }
-});
-// Esc su una finestra a promessa del pwd-modal: come Annulla
-document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && typeof pwdModalInAttesa === 'function' && pwdModalInAttesa()) {
-    e.preventDefault();
-    pwdModalAnnulla();
-  }
-});
+// pwd-modal, cambio tipo, note e scheda: clic fuori ed Esc in finestre.js (FINESTRE_PAGINA)
 document.getElementById('operatore-modal').addEventListener('click', function (e) {
   if (e.target === this) {
     const inp = document.getElementById('inp-operatore');
     if (inp && inp.value.trim()) confermaOperatore();
     else this.classList.add('hidden');
   }
-});
-document.getElementById('modal-overlay').addEventListener('click', function (e) {
-  if (e.target === this) chiudiModal();
-});
-document.getElementById('profilo-modal').addEventListener('click', function (e) {
-  if (e.target === this) this.classList.add('hidden');
-});
-document.getElementById('note-modal').addEventListener('click', function (e) {
-  if (e.target === this) this.classList.add('hidden');
 });
 document.getElementById('inp-testo').addEventListener('keydown', (e) => {
   if (e.ctrlKey && e.key === 'Enter') salva();
@@ -4400,7 +4371,7 @@ document.addEventListener('visibilitychange', function () {
     if (bl) {
       bl.style.display = 'block';
       var _bb = document.getElementById('bio-login-btn');
-      if (_bb) _bb.textContent = '\u{1F512} ' + getBioName();
+      if (_bb) _bb.innerHTML = '<i class="icx icx-lucchetto"></i> ' + escP(getBioName());
     }
     setTimeout(function () {
       tentaBiometrico();

@@ -38,6 +38,7 @@ async function checkPwd() {
       sessionStorage.removeItem('is_admin');
       sessionStorage.removeItem('admin_token');
       if (res.session_token) setOpToken(res.session_token);
+      _personaPaginaAnnota(true);
       document.getElementById('login-overlay').classList.add('hidden');
       document.getElementById('operatore-display').textContent = 'Operatore: ' + nome;
       var loginSettore = document.getElementById('login-settore');
@@ -111,6 +112,7 @@ async function checkPwd() {
       localStorage.setItem('operatore_corrente', 'Admin');
       document.getElementById('operatore-display').textContent = 'Admin';
     }
+    _personaPaginaAnnota(true);
     await loadAll();
     if (!datiCache.length && getOperatore()) {
       console.warn('Admin login: dati vuoti, rinnovo token...');
@@ -141,6 +143,202 @@ async function checkPwd() {
     document.getElementById('pwd-input').focus();
     setTimeout(() => (err.textContent = ''), 2500);
   }
+}
+// SESSIONE SCADUTA: SI RIENTRA SENZA RICARICARE (22/12/2026). Prima «Rientra» riportava alla
+// schermata di accesso e la modifica aperta andava persa. Ora la password si chiede sopra la
+// pagina, che resta com e. Sicurezza:
+//  - si chiede la password della STESSA persona di questa pagina, con gli stessi controlli
+//    dell accesso (tentativi contati qui e dal server);
+//  - la sessione nuova si accetta solo se il server dice che e di quella persona;
+//  - per entrare con un altro nome si torna all accesso e la pagina si ricarica: sullo schermo
+//    ci sono dati caricati con i permessi di chi c era prima.
+// Chi sta usando questa pagina: si annota al caricamento dei dati (api.js). Il nome salvato nel
+// browser non basta, un altra scheda puo averlo cambiato.
+function _personaPaginaAnnota(nuovoAccesso) {
+  if (nuovoAccesso || !window._personaPagina)
+    window._personaPagina = { nome: getOperatore(), admin: isAdmin(), settore: currentReparto };
+}
+// true se nel browser risulta ancora la persona di questa pagina
+function _personaPaginaUguale() {
+  const p = window._personaPagina;
+  return !!p && p.nome === getOperatore() && p.admin === isAdmin();
+}
+// Verifica la password e, solo se tutto torna, mette la sessione nuova.
+// Risponde { ok } oppure { errore } (da mostrare) oppure { altra: true } (serve l accesso).
+async function _rientraVerifica(password) {
+  const p = window._personaPagina;
+  if (!_personaPaginaUguale()) return { altra: true };
+  if (_loginLockUntil && Date.now() < _loginLockUntil)
+    return { errore: 'Troppi tentativi. Riprova tra ' + Math.ceil((_loginLockUntil - Date.now()) / 1000) + 's' };
+  const chiama = (param) =>
+    p.admin
+      ? sbRpc('verify_master_pwd', { p_hash: param.h, ...(param.l ? { p_legacy_hash: param.l } : {}) })
+      : sbRpc('verify_login', { p_nome: p.nome, p_hash: param.h, ...(param.l ? { p_legacy_hash: param.l } : {}) });
+  const h = await secureHash(password, p.admin ? '__master__' : p.nome);
+  let res = await chiama({ h: h });
+  if (res && res.serve_legacy) res = await chiama({ h: h, l: await sha256(password) });
+  if (!res) return { errore: 'Il server non risponde: controlla la connessione e riprova' };
+  if (res.locked) return { errore: 'Troppi tentativi. Riprova tra 1 minuto' };
+  if (!res.valid || !res.session_token) {
+    _loginFailCount++;
+    if (_loginFailCount >= 5) {
+      _loginLockUntil = Date.now() + 30000;
+      _loginFailCount = 0;
+    }
+    return { errore: p.admin ? 'Password principale errata' : 'Password errata per ' + p.nome };
+  }
+  // di chi e la sessione appena creata? Lo dice il server, non il browser
+  const v = await sbRpc('validate_op_session', { p_token: res.session_token });
+  const giusta = v && v.valid && (p.admin ? v.is_admin === true : v.operatore === p.nome && !v.is_admin);
+  // mentre il server rispondeva un altra scheda puo essere entrata con un altro nome
+  if (!giusta || !_personaPaginaUguale()) {
+    sbRpc('invalidate_op_session', { p_token: res.session_token });
+    return giusta || (v && v.valid) ? { altra: true } : { errore: 'Sessione non confermata dal server: riprova' };
+  }
+  _loginFailCount = 0;
+  setOpToken(res.session_token);
+  if (p.admin) sessionStorage.setItem('admin_token', res.session_token);
+  else sessionStorage.removeItem('admin_token');
+  localStorage.setItem('diario_auth_ts', String(Date.now()));
+  sessionStorage.setItem('session_active', '1');
+  sessionStorage.setItem('bio_verified', '1');
+  sessionStorage.setItem('diario_auth', '1');
+  window._sessioneScadutaAvvisata = false;
+  return { ok: true, deveCambiare: !p.admin && !!res.deve_cambiare_pwd };
+}
+let _rientroAperto = null;
+function rientraSessione() {
+  if (_rientroAperto) return _rientroAperto;
+  if (!_personaPaginaUguale()) {
+    // in un altra scheda e entrata un altra persona: qui non si puo continuare
+    _rientroAperto = mostraAvviso(
+      'La sessione è scaduta e su questo computer è entrata un’altra persona. Copia il testo che ti serve: con OK si torna all’accesso.',
+      { titolo: 'Sessione scaduta' },
+    ).then(() => {
+      _rientroAperto = null;
+      // la sessione dell altra persona non si tocca: si ricarica e basta
+      location.reload();
+    });
+    return _rientroAperto;
+  }
+  const turno = _finestraCoda.then(() => _rientroFinestra());
+  _finestraCoda = turno.catch(() => {});
+  _rientroAperto = turno.finally(() => (_rientroAperto = null));
+  return _rientroAperto;
+}
+function _rientroFinestra() {
+  // mentre la finestra aspettava il suo turno la sessione puo essere gia tornata buona
+  if (!window._sessioneFinita) return Promise.resolve(true);
+  const barra = document.getElementById('rientro-barra');
+  if (barra) barra.remove();
+  const p = window._personaPagina;
+  return new Promise((fine) => {
+    const velo = document.createElement('div');
+    velo.className = 'finestra-velo';
+    velo.innerHTML =
+      '<form class="finestra-box" role="dialog" aria-modal="true" aria-labelledby="rientro-titolo">' +
+      '<h3 id="rientro-titolo">Sessione scaduta</h3><div class="finestra-testo">Scrivi ' +
+      (p.admin ? 'la password principale' : 'la password di <strong>' + escP(p.nome) + '</strong>') +
+      ' per continuare. Quello che stavi scrivendo resta sulla pagina.</div>' +
+      '<input type="text" name="username" autocomplete="username" value="' +
+      escP(p.nome) +
+      '" hidden>' +
+      '<input type="password" class="finestra-campo" id="rientro-pwd" autocomplete="current-password" aria-label="Password" aria-describedby="rientro-errore">' +
+      '<div id="rientro-errore" class="pwd-modal-error" role="alert"></div>' +
+      '<div class="finestra-pulsanti"><button type="button" class="finestra-no" data-r="altro">Cambia persona</button>' +
+      '<button type="button" class="finestra-no" data-r="dopo">Più tardi</button><button type="submit" class="finestra-ok">Rientra</button></div></form>';
+    const prima = document.activeElement;
+    const campo = velo.querySelector('#rientro-pwd');
+    const err = velo.querySelector('#rientro-errore');
+    const ok = velo.querySelector('.finestra-ok');
+    let inCorso = false;
+    const chiudi = (esito) => {
+      document.removeEventListener('keydown', tasti, true);
+      campo.value = '';
+      velo.remove();
+      try {
+        if (prima && prima.isConnected) prima.focus({ preventScroll: true });
+      } catch (e) {}
+      if (!esito) _rientroBarra();
+      fine(esito);
+    };
+    const tasti = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!inCorso) chiudi(false);
+      } else if (e.key === 'Tab') {
+        const el = [campo, ...velo.querySelectorAll('button')].filter((x) => !x.disabled);
+        const i = el.indexOf(document.activeElement);
+        e.preventDefault();
+        e.stopPropagation();
+        el[(i + (e.shiftKey ? -1 : 1) + el.length) % el.length].focus();
+      } else if (velo.contains(document.activeElement)) e.stopPropagation();
+    };
+    velo.querySelector('form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (inCorso) return;
+      if (!campo.value) {
+        err.textContent = 'Scrivi la password';
+        return;
+      }
+      inCorso = true;
+      ok.disabled = true;
+      err.textContent = '';
+      const r = await _rientraVerifica(campo.value).catch(() => ({
+        errore: 'Il server non risponde: controlla la connessione e riprova',
+      }));
+      inCorso = false;
+      ok.disabled = false;
+      if (r.ok) {
+        chiudi(true);
+        toast('Sei rientrato: ora puoi salvare', 5000);
+        if (r.deveCambiare) _rientroCambioPassword(p.nome);
+        return;
+      }
+      if (r.altra) {
+        chiudi(false);
+        rientraSessione();
+        return;
+      }
+      err.textContent = r.errore;
+      campo.value = '';
+      campo.focus();
+    });
+    velo.querySelector('[data-r="dopo"]').addEventListener('click', () => !inCorso && chiudi(false));
+    velo.querySelector('[data-r="altro"]').addEventListener('click', () => {
+      if (inCorso) return;
+      chiudi(false);
+      chiediConferma('La pagina si ricarica e il testo non ancora salvato va perso.', {
+        titolo: 'Cambiare persona?',
+        ok: 'Vai all’accesso',
+      }).then((si) => si && esci());
+    });
+    document.addEventListener('keydown', tasti, true);
+    document.body.appendChild(velo);
+    campo.focus();
+  });
+}
+// «Piu tardi»: un pulsante resta in vista, altrimenti non c era piu modo di rientrare
+function _rientroBarra() {
+  if (document.getElementById('rientro-barra')) return;
+  const d = document.createElement('div');
+  d.id = 'rientro-barra';
+  d.setAttribute('role', 'status');
+  d.innerHTML =
+    '<span><i class="icx icx-avviso"></i> Sessione scaduta: le modifiche non si salvano</span><button type="button" class="btn-secondario">Rientra</button>';
+  d.querySelector('button').onclick = () => rientraSessione();
+  document.body.appendChild(d);
+}
+// password provvisoria data dall amministratore: va cambiata, ma senza coprire la finestra
+// che si stava compilando
+function _rientroCambioPassword(nome) {
+  const m = document.getElementById('pwd-modal');
+  if (m && !m.classList.contains('hidden')) {
+    setTimeout(() => _rientroCambioPassword(nome), 1500);
+    return;
+  }
+  forzaCambioPwdOperatore(nome);
 }
 async function eseguiPrimoCambio() {
   const p1 = document.getElementById('new-pwd-1').value,
@@ -286,6 +484,7 @@ function confermaOperatore() {
     return;
   }
   localStorage.setItem('operatore_corrente', n);
+  _personaPaginaAnnota(true);
   sessionStorage.removeItem('bio_verified');
   chiudiTuttiModali();
   document.getElementById('operatore-display').textContent = 'Operatore: ' + n;
@@ -422,7 +621,7 @@ function getBioName() {
 async function attivaBiometricoDaImpostazioni() {
   if (!(await biometricAvailable())) {
     toastErrore(
-      getBioName() + ' non disponibile: su questo dispositivo non c e un autenticatore (impronta, volto o PIN)',
+      getBioName() + ' non disponibile: su questo dispositivo non c’è un autenticatore (impronta, volto o PIN)',
     );
     return;
   }
@@ -599,6 +798,7 @@ async function tentaBiometrico() {
       );
       return;
     }
+    _personaPaginaAnnota(true);
     var loginSettore = document.getElementById('login-settore');
     const _settoreScelto = loginSettore ? loginSettore.value : '';
     currentReparto = settoreDopoAccesso(stored.op, _settoreScelto) || currentReparto;
