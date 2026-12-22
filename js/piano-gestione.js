@@ -1656,7 +1656,7 @@ async function pianoRiportoCgf() {
       '</td><td><input type="number" step="1" min="-30" max="30" data-cgf-rip="' +
       escP(n) +
       '" value="' +
-      (r ? escP(String(r.riporto)) : '') +
+      (r && r.riporto != null ? escP(String(r.riporto)) : '') +
       '" style="width:80px;padding:4px 6px;border:1px solid var(--line);border-radius:2px;background:var(--paper);color:var(--ink);text-align:center"></td></tr>';
   });
   h +=
@@ -1676,8 +1676,15 @@ async function salvaRiportoCgf() {
       const att = _pianoCgfRiporto[nome + '|' + anno];
       if (testo === '') {
         if (att) {
-          await secDel('piano_cgf_riporto', 'id=eq.' + att.id);
-          delete _pianoCgfRiporto[nome + '|' + anno];
+          if (att.riporto == null) continue;
+          // la riga porta anche le vacanze dell anno prima: si toglie solo il numero dei CGF
+          if (att.vacanze != null) {
+            await secPatch('piano_cgf_riporto', 'id=eq.' + att.id, { riporto: null });
+            _pianoCgfRiporto[nome + '|' + anno] = Object.assign({}, att, { riporto: null });
+          } else {
+            await secDel('piano_cgf_riporto', 'id=eq.' + att.id);
+            delete _pianoCgfRiporto[nome + '|' + anno];
+          }
           _pianoRegistraModifica('Festivi', nome, 'riporto CGF ' + anno, String(att.riporto), 'nessuno');
           salvati++;
         }
@@ -3674,6 +3681,16 @@ function _pianoFestiviCgfSet() {
 }
 // Riporto CGF dall'anno precedente (tabella piano_cgf_riporto), per settore
 let _pianoCgfRiporto = {}; // 'nome|anno' -> record
+// la riga vale come riporto CGF solo se il numero c e (puo avere solo le vacanze: Chiusura dell anno)
+function _pianoRigaRiportoCgf(nome, anno) {
+  const r = _pianoCgfRiporto[nome + '|' + anno];
+  return r && r.riporto != null ? r : null;
+}
+// giorni di vacanza rimasti dall anno prima
+function _pianoRiportoVacanze(nome, anno) {
+  const r = _pianoCgfRiporto[nome + '|' + anno];
+  return r ? parseFloat(r.vacanze) || 0 : 0;
+}
 async function _pianoCaricaCgfRiporto(anno) {
   const r =
     (await secGet(
@@ -3718,10 +3735,10 @@ function _pianoContabilitaCgf(righe, nomi, anno, finoA) {
   new Set(righe.map((r) => String(r.data).substring(0, 7))).forEach((m) => Object.assign(mal, _pianoMalattieMese(m)));
   const s = {};
   nomi.forEach((n) => {
-    const rip = _pianoCgfRiporto[n + '|' + anno];
+    const rip = _pianoRigaRiportoCgf(n, anno);
     // senza riporto di quest anno si conta anche l anno prima: con il SUO riporto, che a gennaio
     // andava perso (controllo 22/12/2026)
-    const ripPrec = rip ? null : _pianoCgfRiporto[n + '|' + (Number(anno) - 1)];
+    const ripPrec = rip ? null : _pianoRigaRiportoCgf(n, Number(anno) - 1);
     s[n] = {
       maturati: 0,
       goduti: 0,

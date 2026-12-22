@@ -755,7 +755,7 @@ async function caricaStatisticheAnnoPiano(forza) {
   };
   // saldo CGF = riporto dall'anno prima + maturati - goduti (stessa contabilita' della bozza)
   Object.keys(st).forEach((n) => {
-    const rip = _pianoCgfRiporto[n + '|' + anno];
+    const rip = _pianoRigaRiportoCgf(n, anno);
     st[n].cgfRip = rip ? parseInt(rip.riporto) || 0 : 0;
     st[n].cgfSaldo = st[n].cgfRip + st[n].cgfMat - st[n].cgfGod;
   });
@@ -908,6 +908,7 @@ async function _pianoVacDirittoCard(anno) {
   ).forEach((r) => (vCal[r.collaboratore] = (vCal[r.collaboratore] || 0) + 1));
   // vacanze restituite: giorni V coperti da una malattia (M con "Ex V" o, nelle note vecchie, "era V")
   const vRest = await _vacRestituiteNellAnno(anno);
+  await _pianoCaricaCgfRiporto(anno); // con i giorni di vacanza rimasti dall anno prima
   const righe = collaboratoriCache
     .filter((c) => c.attivo !== false && _pianoAppartieneAlReparto(c) && _pianoMaturaCgf(c) && c.data_assunzione)
     .map((c) => ({
@@ -953,14 +954,15 @@ async function _pianoVacDirittoCard(anno) {
     return h;
   }
   h +=
-    '<div style="overflow-x:auto"><table class="piano-table" style="min-width:640px;font-size:var(--fs-md,.875rem)"><thead><tr><th style="text-align:left">Collaboratore</th><th>In servizio dal</th><th>Anni</th><th>Spettanti</th><th title="Giorni delle settimane registrate qui sotto per l anno">Pianificati</th><th title="Giorni V davvero scritti nel calendario dell anno: se sono meno delle settimane registrate, manca Applica al piano per qualche mese">V nel calendario</th><th title="Giorni di vacanza coperti da una malattia registrata nel Diario: la V e diventata M e il giorno torna disponibile">Restituite per malattia</th><th>Restano</th></tr></thead><tbody>';
+    '<div style="overflow-x:auto"><table class="piano-table" style="min-width:640px;font-size:var(--fs-md,.875rem)"><thead><tr><th style="text-align:left">Collaboratore</th><th>In servizio dal</th><th>Anni</th><th title="Giorni rimasti dall anno prima (Chiusura dell anno, scheda Crediti)">Riporto</th><th>Spettanti</th><th title="Giorni delle settimane registrate qui sotto per l anno">Pianificati</th><th title="Giorni V davvero scritti nel calendario dell anno: se sono meno delle settimane registrate, manca Applica al piano per qualche mese">V nel calendario</th><th title="Giorni di vacanza coperti da una malattia registrata nel Diario: la V e diventata M e il giorno torna disponibile">Restituite per malattia</th><th>Restano</th></tr></thead><tbody>';
   righe.forEach((x) => {
     const dal = String(x.c.data_assunzione).substring(0, 10);
     const anni = Math.floor((new Date(anno, 11, 31) - new Date(dal + 'T12:00:00')) / (365.25 * 86400000));
     const pian = gia[x.c.nome] || 0;
     const inCal = vCal[x.c.nome] || 0;
     const rest = vRest[x.c.nome] || 0;
-    const resta = Math.round((x.r.giorni - pian + rest) * 10) / 10;
+    const rip = _pianoRiportoVacanze(x.c.nome, anno);
+    const resta = Math.round((x.r.giorni + rip - pian + rest) * 10) / 10;
     h +=
       '<tr title="' +
       x.r.base +
@@ -983,6 +985,8 @@ async function _pianoVacDirittoCard(anno) {
       dal.split('-').reverse().join('.') +
       '</td><td>' +
       anni +
+      '</td><td>' +
+      (rip || '') +
       '</td><td style="font-weight:700">' +
       x.r.giorni +
       '</td><td>' +

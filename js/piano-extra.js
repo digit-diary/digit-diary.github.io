@@ -4138,6 +4138,7 @@ async function _pianoCreditiDati(anno, soloNomi) {
         : null;
     const pian = gia[n] || 0;
     const rest = vRest[n] || 0;
+    const ripVac = _pianoRiportoVacanze(n, anno); // rimasti dall anno prima (Chiusura dell anno)
     let saldoOre = null;
     if (saldo && !jolly) {
       let somma = 0;
@@ -4167,8 +4168,9 @@ async function _pianoCreditiDati(anno, soloNomi) {
         ? {
             spett: dir.giorni,
             pian: pian,
+            rip: ripVac,
             rest: rest,
-            resta: Math.round((dir.giorni - pian + rest) * 10) / 10,
+            resta: Math.round((dir.giorni + ripVac - pian + rest) * 10) / 10,
             settimane: (settDi[n] || []).sort((x, y) => x.sett - y.sett),
             spiega: dir,
           }
@@ -4240,6 +4242,7 @@ function _crInfoVacanzeResta(v) {
     'Spettanti ' +
     v.spett +
     (v.spiega && v.spiega.bonus ? ' (di cui ' + v.spiega.bonus + ' per anzianità, solo quest anno)' : '') +
+    (v.rip ? '\n+ riporto dell anno prima ' + v.rip : '') +
     '\n- pianificate ' +
     v.pian +
     (v.rest ? '\n+ restituite per malattia ' + v.rest : '') +
@@ -4261,6 +4264,7 @@ async function _renderPianoCreditiTab() {
       console.warn('[crediti] saldo ore', e);
     }
   }
+  const avvisoChiusura = await _chiusuraAvviso(_pianoMeseSel);
   const dati = await _pianoCreditiDati(anno);
   const saldoPronto = _pianoSaldoAnnoPronto(anno);
   let h =
@@ -4278,13 +4282,17 @@ async function _renderPianoCreditiTab() {
     '<button class="btn-export" style="font-size:var(--fs-sm,.8125rem);padding:4px 12px" onclick="pianoCaricaSaldoAnno()">' +
     (saldoPronto ? 'Ricalcola saldo ore' : 'Calcola saldo ore ' + anno) +
     '</button>' +
+    '<button class="btn-export" style="font-size:var(--fs-sm,.8125rem);padding:4px 12px" title="Vacanze, CGF e ore rimaste passano all anno dopo" onclick="pianoChiusuraAnno()">Chiusura dell\'anno ' +
+    _chiusuraAnnoDi(_pianoMeseSel) +
+    '</button>' +
     '<button class="btn-export" style="font-size:var(--fs-sm,.8125rem);padding:4px 12px;margin-left:auto" onclick="esportaTabellaExcel(\'piano-crediti-table\',\'crediti_' +
     anno +
     '_' +
     _pianoReparto() +
     '\')">Excel</button>' +
     '<button class="btn-export" style="font-size:var(--fs-sm,.8125rem);padding:4px 12px" onclick="pianoCreditiStampa()">Stampa</button>' +
-    '</div><div style="padding:10px 14px">';
+    '</div><div style="padding:10px 14px">' +
+    avvisoChiusura;
   h +=
     '<p style="font-size:var(--fs-md,.875rem);color:var(--muted);line-height:1.55;margin-bottom:10px">Per ogni collaboratore quello che gli resta o che deve recuperare. <b>Vacanze</b>: giorni spettanti nell anno meno le settimane registrate, più i giorni restituiti per malattia (scheda Vacanze). <b>CGF</b>: recuperi festivi maturati e goduti fino alla fine di ' +
     escP(meseLbl) +
@@ -4292,7 +4300,7 @@ async function _renderPianoCreditiTab() {
   h +=
     '<div style="overflow:auto;max-height:72vh"><table id="piano-crediti-table" class="piano-table" style="min-width:1100px;font-size:var(--fs-sm,.8125rem)"><thead><tr>' +
     '<th style="text-align:left">Collaboratore</th><th>Funzione</th><th>%</th>' +
-    '<th title="Giorni di vacanza dell anno secondo anzianità">Vacanze spettanti</th><th title="Giorni delle settimane registrate">Pianificate</th><th title="Giorni V coperti da malattia, tornati disponibili">Restituite</th><th>Vacanze restano</th>' +
+    '<th title="Giorni rimasti dall anno prima">Vacanze riporto</th><th title="Giorni di vacanza dell anno secondo anzianità">Vacanze spettanti</th><th title="Giorni delle settimane registrate">Pianificate</th><th title="Giorni V coperti da malattia, tornati disponibili">Restituite</th><th>Vacanze restano</th>' +
     '<th title="Riporto dall anno prima">CGF riporto</th><th>CGF maturati</th><th>CGF goduti</th><th>CGF restano</th>' +
     '<th title="Riporto più i mesi dell anno">Saldo ore ' +
     anno +
@@ -4313,6 +4321,7 @@ async function _renderPianoCreditiTab() {
       '</td><td>' +
       (d.pct == null ? '-' : d.pct + '%') +
       '</td>' +
+      _pianoCreditiNum(d.vac ? d.vac.rip || null : null) +
       _pianoCreditiNum(
         d.vac ? d.vac.spett : null,
         '',
@@ -4367,7 +4376,9 @@ async function pianoCreditiDettaglio(i) {
         u.anno +
         ': spettano ' +
         d.vac.spett +
-        ' giorni, registrate ' +
+        ' giorni' +
+        (d.vac.rip ? ', riporto dell anno prima ' + d.vac.rip : '') +
+        ', registrate ' +
         d.vac.pian +
         (d.vac.rest ? ', restituite per malattia ' + d.vac.rest : '') +
         ' → restano ' +

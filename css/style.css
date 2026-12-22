@@ -318,6 +318,19 @@ body {
   overflow: auto;
   padding: 24px 28px;
 }
+/* Chiusura dell anno: tabella con sei colonne di numeri */
+.pwd-modal-box:has(.chiusura-tabella) {
+  max-width: 860px;
+  width: calc(100% - 32px);
+}
+.pwd-modal-box:has(.chiusura-tabella) p {
+  text-align: left;
+}
+.chiusura-tabella thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
 .pwd-modal-box h3 {
   font-family: 'Playfair Display', serif;
   font-size: var(--fs-xl);
