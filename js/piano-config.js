@@ -13,7 +13,7 @@
 // Fonte normativa di ogni regola: si legge accanto al valore, cosi' chi la
 // modifica sa da dove viene (RAP, direttiva interna, legge sul lavoro)
 const PIANO_REGOLE_FONTE = {
-  jolly_indennita_vacanze_4sett: 'RAP Allegato 1: indennita vacanze 8.33% (4 settimane) sul salario orario',
+  jolly_indennita_vacanze_4sett: 'RAP Allegato 1: indennità vacanze 8.33% (4 settimane) sul salario orario',
   jolly_indennita_vacanze_5sett: 'RAP Allegato 1: indennita vacanze 10.65% (5 settimane) sul salario orario',
   jolly_indennita_tredicesima: 'RAP Allegato 1: tredicesima 8.33% sul salario orario',
   notte_inizio: 'RAP Allegato 1 (personale ausiliario) · fascia notturna di legge',
@@ -303,13 +303,13 @@ const PIANO_REGOLE_GUIDA = {
   },
   saldo_ore_max: {
     g: 'Ore e saldo',
-    n: 'Saldo ore dell anno: oltre questo valore e troppo alto',
+    n: 'Saldo ore dell’anno: oltre questo valore è troppo alto',
     t: 'numero',
     d: 'Saldo ore anno (semaforo)',
   },
   saldo_ore_min: {
     g: 'Ore e saldo',
-    n: 'Saldo ore dell anno: sotto questo valore e troppo basso',
+    n: 'Saldo ore dell’anno: sotto questo valore è troppo basso',
     t: 'numero',
     d: 'Saldo ore anno (semaforo)',
   },
@@ -417,31 +417,31 @@ const PIANO_REGOLE_GUIDA = {
   },
   vacanze_bonus_10anni: {
     g: 'Vacanze',
-    n: 'Giorni in più nell anno dei 10 anni di servizio (una volta sola)',
+    n: 'Giorni in più nell’anno dei 10 anni di servizio (una volta sola)',
     t: 'numero',
     d: 'Scheda Vacanze (diritto)',
   },
   vacanze_bonus_15anni: {
     g: 'Vacanze',
-    n: 'Giorni in più nell anno dei 15 anni di servizio (una volta sola)',
+    n: 'Giorni in più nell’anno dei 15 anni di servizio (una volta sola)',
     t: 'numero',
     d: 'Scheda Vacanze (diritto)',
   },
   vacanze_bonus_20anni: {
     g: 'Vacanze',
-    n: 'Giorni in più nell anno dei 20 anni di servizio (una volta sola)',
+    n: 'Giorni in più nell’anno dei 20 anni di servizio (una volta sola)',
     t: 'numero',
     d: 'Scheda Vacanze (diritto)',
   },
   vacanze_bonus_25anni: {
     g: 'Vacanze',
-    n: 'Giorni in più nell anno dei 25 anni di servizio (una volta sola)',
+    n: 'Giorni in più nell’anno dei 25 anni di servizio (una volta sola)',
     t: 'numero',
     d: 'Scheda Vacanze (diritto)',
   },
   vacanze_bonus_30anni: {
     g: 'Vacanze',
-    n: 'Giorni in più nell anno dei 30 anni di servizio (una volta sola)',
+    n: 'Giorni in più nell’anno dei 30 anni di servizio (una volta sola)',
     t: 'numero',
     d: 'Scheda Vacanze (diritto)',
   },
@@ -453,7 +453,7 @@ const PIANO_REGOLE_GUIDA = {
   },
   vacanze_giorni_anno: {
     g: 'Vacanze',
-    n: 'Giorni di vacanza per l indice di benessere, solo per chi non ha la data di assunzione (gli altri: il loro diritto)',
+    n: 'Giorni di vacanza per l’indice di benessere, solo per chi non ha la data di assunzione (gli altri: il loro diritto)',
     t: 'numero',
     d: 'Benessere',
   },
@@ -522,7 +522,7 @@ const PIANO_REGOLE_GUIDA = {
   },
   diurno_prima_vacanza: {
     g: 'Vacanze',
-    n: 'Prima delle vacanze si finisce col presto: l ultimo giorno di lavoro prima delle C e delle V è un turno di giorno',
+    n: 'Prima delle vacanze si finisce col presto: l’ultimo giorno di lavoro prima delle C e delle V è un turno di giorno',
     s: 'Sì: il giorno di lavoro prima delle C che precedono le vacanze (o prima della V, se non ci sono C) non è mai un turno notturno.',
     t: 'sino',
     d: 'Bozza, Migliora la bozza, Controlla le regole',
@@ -532,7 +532,7 @@ const PIANO_REGOLE_GUIDA = {
   funzioni_fanno_tutto: {
     g: 'Funzioni e turni',
     n: 'Funzioni che a mano possono fare qualsiasi turno (il livello alto comprende quelli sotto, come in Formazione)',
-    s: 'Sigle delle funzioni separate da virgola (per esempio SUP,SOSTRESP,RESP). Vuoto = nessuna: a mano valgono per tutti le regole del settore e nessuno e esente dall avviso "non formato".',
+    s: 'Sigle delle funzioni separate da virgola (per esempio SUP,SOSTRESP,RESP). Vuoto = nessuna: a mano valgono per tutti le regole del settore e nessuno è esente dall’avviso "non formato".',
     t: 'testo',
     // SOSTRESP: prima era esente dall avviso "non formato" per una lista fissa nel codice
     p: 'SUP,SOSTRESP,RESP',
@@ -570,7 +570,7 @@ const PIANO_REGOLE_GUIDA = {
   },
   congedo_np_mesi_anzianita: {
     g: 'Congedi non pagati',
-    n: 'Oltre questi mesi di congedo l anzianità si sposta in avanti (0 = ogni giorno di congedo la sposta)',
+    n: 'Oltre questi mesi di congedo l’anzianità si sposta in avanti (0 = ogni giorno di congedo la sposta)',
     t: 'numero',
     d: 'Giubilei, scheda Vacanze, scheda Congedi',
   },
@@ -582,7 +582,7 @@ const PIANO_REGOLE_GUIDA = {
   },
   blocco_ora_limite: {
     g: 'Giorni chiusi',
-    n: 'Ora del giorno dopo oltre la quale il giorno prima e chiuso',
+    n: 'Ora del giorno dopo oltre la quale il giorno prima è chiuso',
     t: 'numero',
     d: 'Tutto il piano',
   },
@@ -882,16 +882,16 @@ function _renderPianoRegoleCard() {
     '<ol style="font-size:var(--fs-md,.875rem);margin:8px 0 4px 18px;line-height:1.5">' +
     '<li><b>Cambia il valore</b> nella casella e premi Invio o clicca fuori: si salva da solo e vale subito in tutto il programma. La colonna "Dove agisce" dice in quali schermate la regola conta.</li>' +
     '<li><b>Si / No</b> accende o spegne una preferenza. La casella <b>Attiva</b> spegne qualsiasi regola senza perdere il valore: spenta, e come se non esistesse.</li>' +
-    '<li><b>Un valore diverso per un settore</b>: scegli il settore nel menu in alto e cambia il numero. Nasce l eccezione per quel settore; gli altri tengono il valore generale. "Torna al generale" la toglie. Esempio: riposo 11 ore ovunque, 12 ai Tavoli.</li>' +
-    '<li><b>Regole nuove sui gruppi di lavoro</b> (chi può fare cassa, quanti Supervisor al giorno, una funzione richiesta): si creano nella card <b>Regole di gruppo</b>, più in basso in questa scheda, scegliendo il tipo dall elenco. Non serve scrivere codice.</li>' +
+    '<li><b>Un valore diverso per un settore</b>: scegli il settore nel menu in alto e cambia il numero. Nasce l’eccezione per quel settore; gli altri tengono il valore generale. "Torna al generale" la toglie. Esempio: riposo 11 ore ovunque, 12 ai Tavoli.</li>' +
+    '<li><b>Regole nuove sui gruppi di lavoro</b> (chi può fare cassa, quanti Supervisor al giorno, una funzione richiesta): si creano nella card <b>Regole di gruppo</b>, più in basso in questa scheda, scegliendo il tipo dall’elenco. Non serve scrivere codice.</li>' +
     '<li><b>Preferenze di una persona</b> (solo diurni o notturni, turni bloccati, giorni di lavoro, affiancamento): in Piano &gt; Impostazioni, Preferenze collaboratori. La copertura di altri settori, la funzione e la percentuale in Impostazioni &gt; Gestione collaboratori; competenze e livelli in Formazione. La bozza e Controlla le regole le rispettano.</li>' +
-    '<li><b>Fonte</b>: sotto ogni regola normativa c e il riferimento (RAP, legge sul lavoro, direttiva). Se cambia il regolamento, cambia il numero qui: il programma non va toccato. L amministratore cambia anche il testo del riferimento con la matita accanto (vale per tutti i settori; "Rimetti il testo originale" torna a quello di partenza). Ogni modifica finisce nel Registro attività.</li>' +
+    '<li><b>Fonte</b>: sotto ogni regola normativa c’è il riferimento (RAP, legge sul lavoro, direttiva). Se cambia il regolamento, cambia il numero qui: il programma non va toccato. L’amministratore cambia anche il testo del riferimento con la matita accanto (vale per tutti i settori; "Rimetti il testo originale" torna a quello di partenza). Ogni modifica finisce nel Registro attività.</li>' +
     '</ol></details>';
   if (vista)
     h +=
       '<p style="font-size:var(--fs-sm,.8125rem);color:var(--c-oro,#8b6914);margin-bottom:8px">Stai vedendo i valori validi per <b>' +
       escP(repartoLabel(vista)) +
-      '</b>. Le righe con il segno <b>eccezione</b> hanno un valore proprio; le altre usano quello generale. Modificando una casella crei l eccezione per questo settore.</p>';
+      '</b>. Le righe con il segno <b>eccezione</b> hanno un valore proprio; le altre usano quello generale. Modificando una casella crei l’eccezione per questo settore.</p>';
   const valoreInput = (r, tipo, onch) => {
     if (tipo === 'sino') {
       const on = String(r.valore || '').toUpperCase() === 'TRUE';
@@ -915,10 +915,9 @@ function _renderPianoRegoleCard() {
       'px;padding:3px;text-align:center;border:1px solid var(--line);border-radius:2px;background:var(--paper);color:var(--ink)">'
     );
   };
+  h += '<div style="overflow-x:auto"><table class="piano-table tab-regole" style="font-size:var(--fs-md,.875rem)">';
   h +=
-    '<div style="overflow-x:auto"><table class="piano-table" style="min-width:760px;font-size:var(--fs-md,.875rem)">';
-  h +=
-    '<thead><tr><th style="text-align:left">Regola</th><th>Valore</th><th style="min-width:170px">' +
+    '<thead><tr><th style="text-align:left">Regola</th><th>Valore</th><th>' +
     (vista ? 'Per questo settore' : 'Eccezioni') +
     '</th><th>Attiva</th><th style="text-align:left">Dove agisce</th></tr></thead><tbody>';
   const gruppi = PIANO_REGOLE_GRUPPI_ORDINE.filter((g) => perGruppo[g]).concat(
@@ -972,14 +971,14 @@ function _renderPianoRegoleCard() {
         h +=
           '<tr' +
           (r.attivo === false ? ' style="opacity:.55"' : '') +
-          '><td style="text-align:left;white-space:normal;min-width:260px"><b>' +
+          '><td class="regola-testo" title="Nome tecnico: ' +
+          escP(nome) +
+          '"><b>' +
           escP(g.n) +
           '</b>' +
           (g.s ? '<br><span style="font-size:var(--fs-sm,.8125rem)">' + escP(g.s) + '</span>' : '') +
           '<br><span style="font-size:var(--fs-sm,.8125rem);color:var(--muted)">' +
-          escP(nome) +
-          (r.virtuale ? ' · valore predefinito' : '') +
-          (pianoRegolaFonte(nome) ? ' · ' + escP(pianoRegolaFonte(nome)) : '') +
+          [r.virtuale ? 'Valore predefinito' : '', escP(pianoRegolaFonte(nome) || '')].filter(Boolean).join(' · ') +
           (_pianoRegolaFonteCambiata(nome)
             ? ' <i title="Riferimento cambiato dall\'amministratore">(modificato)</i>'
             : '') +
@@ -1973,7 +1972,7 @@ async function _pianoFabbisognoDopoImport(wb, ym) {
           repartoLabel(rep) +
           ') non ha un fabbisogno e il file non ha la sezione PIANIFICAZIONE.\n\nLo creo dai turni del piano importato (quante persone per turno ogni giorno: ' +
           nuovi.length +
-          ' celle)? Serve per generare, migliorare e per l Organico; si corregge poi in Piano > Fabbisogno.',
+          ' celle)? Serve per generare, migliorare e per l’Organico; si corregge poi in Piano > Fabbisogno.',
         { titolo: 'Fabbisogno del mese', ok: 'Crea il fabbisogno' },
       ))
     )
@@ -2108,7 +2107,7 @@ async function importaFabbisognoExcel(input) {
     renderPiano();
   } catch (e) {
     console.error(e);
-    toastErrore('Fabbisogno non importato: ' + ((e && e.message) || e) + '. Il fabbisogno di prima e rimasto.', 10000);
+    toastErrore('Fabbisogno non importato: ' + ((e && e.message) || e) + '. Il fabbisogno di prima è rimasto.', 10000);
   }
 }
 // IMPORT PIANO da Excel/CSV (come l'import del foglio PIANO SLOTS in
@@ -2552,7 +2551,7 @@ async function _importaPianoDaWb(wb, ym, opz) {
       .map((x) => '   ' + x[0].length + ' ' + x[1] + (x[0].length <= 3 ? ': ' + x[0].join('; ') : ''));
     // mese in corso: se nel file e uguale al programma non si chiede niente
     if (opz.meseInCorso && !nuoveCelle.length && !cambiate.length && !lucchettiNuovi.length && !svuotate.length) {
-      toast(lbl + ' nel file e uguale al piano: niente da aggiornare');
+      toast(lbl + ' nel file è uguale al piano: niente da aggiornare');
       return;
     }
     const scelta = await chiediModulo(
@@ -2581,7 +2580,7 @@ async function _importaPianoDaWb(wb, ym, opz) {
         (coloriDiversi.length
           ? '\n• ' + coloriDiversi.length + ' celle con il colore da allineare al file (stessa sigla)'
           : '') +
-        (orariNuovi.length ? '\n• ' + orariNuovi.length + ' JG con l orario preso dalla nota del file' : '') +
+        (orariNuovi.length ? '\n• ' + orariNuovi.length + ' JG con l’orario preso dalla nota del file' : '') +
         (svuotate.length
           ? '\n• ' +
             svuotate.length +
@@ -2611,7 +2610,7 @@ async function _importaPianoDaWb(wb, ym, opz) {
         (coloriTurni.length
           ? '\n• Colore delle sigle nel file diverso dal programma: ' +
             coloriTurni.map((c) => c.turno.codice + ' ' + (c.turno.colore || 'bianco') + ' > ' + c.colore).join('; ') +
-            (isAdmin() ? '' : ' (li cambia l amministratore nella tabella dei turni)')
+            (isAdmin() ? '' : ' (li cambia l’amministratore nella tabella dei turni)')
           : '') +
         '\n• ' +
         uguali +
@@ -2736,7 +2735,7 @@ async function _importaPianoDaWb(wb, ym, opz) {
       if (erroriBase.length) {
         const persone = new Set(erroriBase.map((e) => e.nome)).size;
         const sc = await _pianoFinestraControllo(
-          'Controllo del piano prima dell import',
+          'Controllo del piano prima dell’import',
           lbl +
             ' (' +
             repartoLabel(_pianoReparto()) +
@@ -2746,12 +2745,12 @@ async function _importaPianoDaWb(wb, ym, opz) {
             ' di riposo o giorni di fila (' +
             persone +
             (persone === 1 ? ' persona' : ' persone') +
-            '), contando anche la fine del mese prima. Nessuna cella e ancora stata scritta.',
+            '), contando anche la fine del mese prima. Nessuna cella è ancora stata scritta.',
           erroriBase,
         );
         if (!sc) {
           opz.annullato = true; // chi chiama non propone il mese in corso
-          toast('Import annullato: il piano non e stato modificato');
+          toast('Import annullato: il piano non è stato modificato');
           return;
         }
         correggiDopo = sc === 'correggi';
@@ -2809,7 +2808,7 @@ async function _importaPianoDaWb(wb, ym, opz) {
             !String(c.reparti_extra || '').trim(), // i multi-reparto lavorano altrove
         );
     if (!fileCompleto && lavoranti.size && !opz.meseInCorso)
-      toast('Nel file il mese e compilato solo in parte: nessuna proposta di disattivare collaboratori');
+      toast('Nel file il mese è compilato solo in parte: nessuna proposta di disattivare collaboratori');
     // chi non e nel file: FINE CONTRATTO all ultimo giorno del mese prima (la storia resta),
     // non piu disattivato del tutto; chi ha gia una fine contratto non si propone
     const ultimoPrima = (() => {
@@ -3106,10 +3105,10 @@ async function _pianoFabbisognoCopiaCalcola(ym, rep, presenti) {
   const nomiProfilo = {
     FESTIVO: 'domeniche e festivi',
     CHIUSURA5: 'venerdì, sabato e vigilie (chiusura alle 5)',
-    D1: 'lunedi',
-    D2: 'martedi',
-    D3: 'mercoledi',
-    D4: 'giovedi',
+    D1: 'lunedì',
+    D2: 'martedì',
+    D3: 'mercoledì',
+    D4: 'giovedì',
   };
   const esito = { ymPrec, nPrec: prec.length, nuovi: [], riepilogo: {}, modello: {}, senzaModello: [], nomiProfilo };
   if (!prec.length) return esito;
@@ -3286,21 +3285,21 @@ async function copiaFabbisognoMese() {
   if (
     !(await chiediConferma(
       'Copiare il fabbisogno da ' +
-        ymPrec +
+        meseInParole(ymPrec, true) +
         ' a ' +
-        _pianoMeseSel +
+        meseInParole(_pianoMeseSel, true) +
         '?\n\nNon si copia giorno per giorno ma per tipo di giornata, così i venerdì\nrestano venerdì: ' +
         Object.keys(riepilogo)
           .filter((k) => modello[k])
           .map((k) => (nomiProfilo[k] || k) + ' (' + riepilogo[k] + ')')
           .join(', ') +
-        '.\nI festivi prendono l assetto della domenica, le vigilie quello del sabato.\n\n' +
+        '.\nI festivi prendono l’assetto della domenica, le vigilie quello del sabato.\n\n' +
         nuovi.length +
         ' celle da scrivere. Le celle già impostate non vengono toccate.' +
         (senzaModello.length
           ? '\n\nAttenzione: per ' +
             senzaModello.map((k) => nomiProfilo[k] || k).join(', ') +
-            ' non c e un giorno di riferimento nel mese precedente: restano vuoti.'
+            ' non c’è un giorno di riferimento nel mese precedente: restano vuoti.'
           : ''),
     ))
   )
@@ -3383,7 +3382,7 @@ async function pianoVerificaDurateNotte() {
       '<p style="font-size:var(--fs-md,.875rem);color:var(--c-verde,#2c6e49);font-weight:700">Tutte le durate comprendono correttamente il supplemento notturno.</p>';
   } else {
     h +=
-      '<div style="max-height:48vh;overflow:auto"><table class="piano-table" style="min-width:100%;font-size:var(--fs-sm,.8125rem)"><thead><tr><th style="text-align:left">Turno</th><th>Orario</th><th title="Dall entrata all uscita">Durata reale</th><th>Ore notturne</th><th title="10% delle ore notturne">Supplemento</th><th>Durata scritta ora</th><th>Durata corretta</th><th>Differenza</th></tr></thead><tbody>';
+      '<div style="max-height:48vh;overflow:auto"><table class="piano-table" style="min-width:100%;font-size:var(--fs-sm,.8125rem)"><thead><tr><th style="text-align:left">Turno</th><th>Orario</th><th title="Dall’entrata all’uscita">Durata reale</th><th>Ore notturne</th><th title="10% delle ore notturne">Supplemento</th><th>Durata scritta ora</th><th>Durata corretta</th><th>Differenza</th></tr></thead><tbody>';
     problemi.forEach((p) => {
       h +=
         '<tr><td style="text-align:left;font-weight:600">' +

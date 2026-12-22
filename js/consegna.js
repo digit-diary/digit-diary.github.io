@@ -226,9 +226,10 @@ function renderConsegne() {
       }
       return (
         '<div style="padding:14px;margin-bottom:12px;border-radius:3px;border-left:3px solid ' +
-        (isAlta ? 'var(--accent)' : 'var(--accent2)') +
-        ';background:var(--paper2);' +
-        (letto ? 'opacity:.65' : '') +
+        // letta: filetto grigio e fondo chiaro, il testo resta leggibile (sbiadito era 2,5:1)
+        (letto ? 'var(--line-forte)' : isAlta ? 'var(--accent)' : 'var(--accent2)') +
+        ';background:' +
+        (letto ? 'var(--paper)' : 'var(--paper2)') +
         '"><div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap"><span class="mini-badge" style="background:' +
         (c.turno_uscente === 'PRESTO' ? '#e67e22' : '#2c3e50') +
         '">' +
@@ -243,7 +244,7 @@ function renderConsegne() {
         d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) +
         '</span>' +
         (isAlta
-          ? '<span style="color:var(--accent);font-size:var(--fs-sm,.8125rem);font-weight:700">PRIORITA ALTA</span>'
+          ? '<span style="color:var(--accent);font-size:var(--fs-sm,.8125rem);font-weight:700">PRIORITÀ ALTA</span>'
           : '') +
         (letto
           ? '<span style="color:var(--c-verde,#2c6e49);font-size:var(--fs-sm,.8125rem);font-weight:600">Letto da ' +
@@ -381,7 +382,7 @@ function mostraConsegnaLogin() {
     '</p>';
   if (isAlta)
     html +=
-      '<p style="color:var(--accent);font-size:var(--fs-sm,.8125rem);font-weight:700;margin-bottom:10px">PRIORITA ALTA</p>';
+      '<p style="color:var(--accent);font-size:var(--fs-sm,.8125rem);font-weight:700;margin-bottom:10px">PRIORITÀ ALTA</p>';
   html +=
     '<div style="background:var(--paper2);border-radius:3px;padding:14px;border-left:3px solid ' +
     (isAlta ? 'var(--accent)' : 'var(--accent2)') +

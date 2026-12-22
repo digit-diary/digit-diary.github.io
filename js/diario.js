@@ -206,7 +206,7 @@ async function _salvaEsegui() {
               5000,
             );
         } catch (e) {
-          toastErrore('Piano non allineato ' + (eAss ? 'all assenza: ' : 'alla malattia: ') + (e.message || ''));
+          toastErrore('Piano non allineato ' + (eAss ? 'all’assenza: ' : 'alla malattia: ') + (e.message || ''));
         }
       }
       if (nonSalvati.length)
@@ -394,7 +394,7 @@ async function _salvaEsegui() {
       try {
         await sincronizzaMalattiaPiano(nome, '', rec.data, rec.testo || '', _diarioOpzSync(tipoSelezionato));
       } catch (e) {
-        toastErrore('Piano non allineato ' + (eAss ? 'all assenza: ' : 'alla malattia: ') + (e.message || ''));
+        toastErrore('Piano non allineato ' + (eAss ? 'all’assenza: ' : 'alla malattia: ') + (e.message || ''));
       }
     }
     document.getElementById('inp-testo').value = '';
@@ -460,7 +460,7 @@ function _suggerisciFollowUp(nome, testo) {
     opzioni
       .map(
         ([iso, label]) =>
-          '<button class="btn-salva" style="background:var(--accent2);padding:10px" data-followup-data="' +
+          '<button class="btn-secondario" style="padding:10px" data-followup-data="' +
           iso +
           '">' +
           label +
@@ -909,7 +909,7 @@ async function salvaModificaRegistrazione(id, conCopertura) {
           ' del ' +
           _rapO.ds.split('-').reverse().join('.') +
           ': la correggo anche li?',
-        { titolo: 'Correggere anche il Rapporto', ok: 'Si, correggi il Rapporto', annulla: 'No' },
+        { titolo: 'Correggere anche il Rapporto', ok: 'Sì, correggi il Rapporto', annulla: 'No' },
       ))
     ) {
       if (await _rapportoCorreggiRegistrazione(e, nomeVecchio)) toast('Rapporto corretto');
@@ -1760,9 +1760,9 @@ async function _diarioMalattiaSopraAss(nome, giorni, esclusa) {
     .join(', ');
   await mostraAvviso(
     nome +
-      ' ha un assenza in attesa di certificato (ASS) il ' +
+      ' ha un’assenza in attesa di certificato (ASS) il ' +
       elenco +
-      '.\n\nLa malattia sopra un assenza la registra chi ha lo Storico HR (modificare), con «Certificato ricevuto» nella scheda del collaboratore o sulla cella ASS del Piano, quando arriva il certificato. Niente è stato salvato.',
+      '.\n\nLa malattia sopra un’assenza la registra chi ha lo Storico HR (modificare), con «Certificato ricevuto» nella scheda del collaboratore o sulla cella ASS del Piano, quando arriva il certificato. Niente è stato salvato.',
     { titolo: 'Assenza in attesa di certificato' },
   );
   return true;

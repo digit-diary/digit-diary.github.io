@@ -64,7 +64,7 @@ const VIS_ITEMS = {
     sblocco_piano_chiuso:
       'Giorni chiusi · sbloccare un giorno passato del piano per correggerlo (con motivo obbligatorio, tracciato nel registro)',
     piano_ripristino_versioni:
-      'Piano · Ripristinare una versione del mese: riportare il mese a com era un altro giorno o un altra ora (Piano > Storico > Versioni del mese) e annullarne o ripristinarne il ripristino; i giorni passati servono anche "Giorni chiusi"',
+      'Piano · Ripristinare una versione del mese: riportare il mese a com’era un altro giorno o un’altra ora (Piano > Storico > Versioni del mese) e annullarne o ripristinarne il ripristino; i giorni passati servono anche "Giorni chiusi"',
     vista_malattie_pct:
       'Andamento delle malattie · percentuali per giorno della settimana, avviso Lunedì/Venerdì e confronto con la media del team nella scheda collaboratore (analisi riservata, richiesta HR)',
     gestione_corsi: 'Corsi · pianificare corsi nel piano: data, orario e partecipanti (es. supervisor)',
@@ -254,6 +254,11 @@ function applicaVisibilita() {
   // Alert rischio
   const ra = document.getElementById('rischio-alerts-container');
   if (ra) ra.style.display = isVis('alert_rischio') ? '' : 'none';
+  // piu segnalazioni: resta la riga compatta (qui sopra i riquadri si riaprivano da soli e
+  // spingevano la pagina in basso di oltre 100 px)
+  if (typeof renderAlertCompatti === 'function') renderAlertCompatti();
+  // scorciatoie della Home verso pagine non permesse: il clic non faceva niente
+  document.querySelectorAll('[data-vis]').forEach((el) => (el.style.display = isVis(el.dataset.vis) ? '' : 'none'));
   // Template rapidi
   document.querySelectorAll('.template-rapidi-wrap').forEach((el) => {
     const par = el.parentElement;
@@ -917,7 +922,7 @@ async function cambiaVisibilita(key, val) {
       box.querySelectorAll('input[type=checkbox]').forEach((cb) => (cb.checked = lista.includes(cb.value)));
     }
     if (!lista.length) {
-      toast('Spunta gli operatori: la scelta si salva alla prima spunta (fino ad allora resta com era)', 6000);
+      toast('Spunta gli operatori: la scelta si salva alla prima spunta (fino ad allora resta com’era)', 6000);
       return;
     }
     visibilitaConfig[key] = { tipo: 'selezionati', operatori: lista };
@@ -1860,7 +1865,7 @@ function renderBuoniTipiUI() {
     (extra || '') +
     '>';
   let h =
-    '<div style="overflow:auto"><table class="piano-table" style="font-size:var(--fs-md,.875rem);min-width:640px"><thead><tr><th>Sigla</th><th style="text-align:left">Nome</th><th>Valore CHF</th><th>Attivo</th><th title="Acceso: è un buono vero, quando si dà esce dall inventario (Buono Unico, Buono Lounge...). Spento: una voce con un valore ma senza buono di carta (Maison Unico, Maison Lounge), l inventario non cambia">Togli dall\'inventario</th><th style="text-align:left" title="Settori in cui il buono compare nei menu (Maison, Inventario). Nessuna spunta = tutti">Settori</th><th style="text-align:left" title="Per i tipi aggiunti: parole che, scritte nel file Maison, indicano questo buono (separate da virgola). La sigla con la quantità (es. 2 XX) si riconosce sempre">Parole nel file importato</th></tr></thead><tbody>';
+    '<div style="overflow:auto"><table class="piano-table" style="font-size:var(--fs-md,.875rem);min-width:640px"><thead><tr><th>Sigla</th><th style="text-align:left">Nome</th><th>Valore CHF</th><th>Attivo</th><th title="Acceso: è un buono vero, quando si dà esce dall’inventario (Buono Unico, Buono Lounge...). Spento: una voce con un valore ma senza buono di carta (Maison Unico, Maison Lounge), l’inventario non cambia">Togli dall\'inventario</th><th style="text-align:left" title="Settori in cui il buono compare nei menu (Maison, Inventario). Nessuna spunta = tutti">Settori</th><th style="text-align:left" title="Per i tipi aggiunti: parole che, scritte nel file Maison, indicano questo buono (separate da virgola). La sigla con la quantità (es. 2 XX) si riconosce sempre">Parole nel file importato</th></tr></thead><tbody>';
   BUONI_TIPI.forEach((t) => {
     const base = BUONI_TIPI_BASE.some((b) => b.codice === t.codice);
     h +=
@@ -2650,6 +2655,7 @@ function initSezioniRichiudibili(rootId) {
     const key = rootId + ':' + (sec.id || 'sec_' + i);
     if (!h.querySelector('.sec-chev')) h.insertAdjacentHTML('beforeend', '<span class="sec-chev">&#9660;</span>');
     sec.classList.toggle('sec-collapsed', !aperte[key]);
+    _titoloRichiudibile(h, sec, 'sec-collapsed');
     if (h.dataset.accInit) return;
     h.dataset.accInit = '1';
     h.addEventListener('click', (e) => {
@@ -2663,8 +2669,32 @@ function initSezioniRichiudibili(rootId) {
   });
 }
 
+// titolo di un riquadro che si apre e si chiude: anche da tastiera (Tab, poi Invio o Spazio)
+// e con lo stato detto a chi usa un lettore dello schermo. Prima funzionava solo il mouse.
+function _titoloRichiudibile(h, riquadro, classeChiuso) {
+  if (h.getAttribute('role') !== 'button') {
+    h.setAttribute('role', 'button');
+    h.tabIndex = 0;
+    h.addEventListener('keydown', (e) => {
+      if (e.target !== h || (e.key !== 'Enter' && e.key !== ' ')) return;
+      e.preventDefault();
+      h.click();
+    });
+    new MutationObserver(() => _titoloRichiudibileStato(h, riquadro, classeChiuso)).observe(riquadro, {
+      attributes: true,
+      attributeFilter: ['class'],
+    });
+  }
+  _titoloRichiudibileStato(h, riquadro, classeChiuso);
+}
+function _titoloRichiudibileStato(h, riquadro, classeChiuso) {
+  const v = riquadro.classList.contains(classeChiuso) ? 'false' : 'true';
+  if (h.getAttribute('aria-expanded') !== v) h.setAttribute('aria-expanded', v);
+}
+
 // Card richiudibili (es. pagina Formazione): titolo cliccabile, stato ricordato.
-// aperteDefault = elenco di prefissi dei titoli aperti al primo utilizzo.
+// aperteDefault = elenco di prefissi dei titoli aperti al primo utilizzo, oppure 'prima':
+// aperto il primo riquadro (una scheda di soli titoli chiusi sembrava vuota).
 function initCardRichiudibili(rootId, aperteDefault) {
   const root = document.getElementById(rootId);
   if (!root) return;
@@ -2672,15 +2702,23 @@ function initCardRichiudibili(rootId, aperteDefault) {
   try {
     stato = JSON.parse(localStorage.getItem('_sezioni_aperte') || '{}');
   } catch (e) {}
+  let prima = true;
   root.querySelectorAll('.main-card').forEach((card) => {
     const h = card.querySelector(':scope > .card-header');
     if (!h) return;
+    const ePrima = prima;
+    prima = false;
     const titolo = (h.textContent || '').trim();
     const key = rootId + ':card:' + titolo.substring(0, 30);
     if (!h.querySelector('.sec-chev')) h.insertAdjacentHTML('beforeend', '<span class="sec-chev">&#9660;</span>');
     const aperta =
-      key in stato ? stato[key] : (aperteDefault || []).some((p) => titolo.toLowerCase().startsWith(p.toLowerCase()));
+      key in stato
+        ? stato[key]
+        : aperteDefault === 'prima'
+          ? ePrima
+          : (aperteDefault || []).some((p) => titolo.toLowerCase().startsWith(p.toLowerCase()));
     card.classList.toggle('card-collapsed', !aperta);
+    _titoloRichiudibile(h, card, 'card-collapsed');
     if (h.dataset.accInit) return;
     h.dataset.accInit = '1';
     h.addEventListener('click', (e) => {
@@ -3012,7 +3050,7 @@ function _gcElencoHtml(attivi, inattivi, p) {
         ? '<span class="gc-sotto">Copre anche: ' + cop.map((k) => escP(repartoLabel(k))).join(', ') + '</span>'
         : '') +
       (_gcJollyIncoerente(c)
-        ? '<span class="gc-etichetta gc-fine" title="Elenco e piano non sono d accordo: Controlla il sistema › Coerenza fisso/jolly › Allinea">piano: ' +
+        ? '<span class="gc-etichetta gc-fine" title="Elenco e piano non sono d’accordo: Controlla il sistema › Coerenza fisso/jolly › Allinea">piano: ' +
           (c.is_jolly ? 'Jolly' : 'Fisso') +
           '</span>'
         : '') +

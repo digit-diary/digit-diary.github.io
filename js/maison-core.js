@@ -163,7 +163,7 @@ async function _maisonCancellaTotali(cutoffStr) {
       d.spese.length +
       ' spese extra cancellati; ' +
       d.azzera.length +
-      ' buoni senza franchi (restano per l inventario)',
+      ' buoni senza franchi (restano per l’inventario)',
   );
   return tot;
 }
@@ -175,7 +175,7 @@ async function salvaMaisonConservaTotali(on) {
   }
   if (!on) {
     let msg =
-      'Spegnendo «Conserva i totali senza i nomi», la cancellazione automatica cancellerà anche i franchi e le persone delle registrazioni vecchie (Costi Maison e Spese extra). I Totali del mese di quei giorni andranno persi. Dei buoni veri (BU, BL...) resterà solo il numero, per l inventario.';
+      'Spegnendo «Conserva i totali senza i nomi», la cancellazione automatica cancellerà anche i franchi e le persone delle registrazioni vecchie (Costi Maison e Spese extra). I Totali del mese di quei giorni andranno persi. Dei buoni veri (BU, BL...) resterà solo il numero, per l’inventario.';
     if (maisonAutoDeleteGiorni) {
       const cut = _maisonCutoffConservazione(maisonAutoDeleteGiorni);
       const d = _maisonRigheDaCancellare(cut);
@@ -890,7 +890,7 @@ function renderMaisonGdOggi() {
       emptyH +=
         '<button onclick="cambiaGdMaison(-1)" style="background:var(--accent2);color:white;border:none;border-radius:2px;cursor:pointer;padding:6px 14px;font-size:var(--fs-md,.875rem);font-weight:700">&#9664;</button>';
     emptyH +=
-      '<input type="text" id="gd-date-picker" value="' +
+      '<input type="text" id="gd-date-picker" aria-label="Giornata" value="' +
       dataFmt +
       '" readonly style="cursor:pointer;padding:5px 10px;border:1px solid var(--line);border-radius:2px;font-size:var(--fs-md,.875rem);background:var(--paper);color:var(--ink);width:130px;text-align:center;font-weight:600">';
     if (haAltriDati)
@@ -949,7 +949,7 @@ function renderMaisonGdOggi() {
   h +=
     '<button onclick="cambiaGdMaison(-1)" style="background:var(--accent2);color:white;border:none;border-radius:2px;cursor:pointer;padding:6px 14px;font-size:var(--fs-md,.875rem);font-weight:700" title="Giorno precedente">&#9664;</button>';
   h +=
-    '<input type="text" id="gd-date-picker" value="' +
+    '<input type="text" id="gd-date-picker" aria-label="Giornata" value="' +
     dataFmt +
     '" readonly style="cursor:pointer;padding:5px 10px;border:1px solid var(--line);border-radius:2px;font-size:var(--fs-md,.875rem);background:var(--paper);color:var(--ink);width:130px;text-align:center;font-weight:600">';
   h +=
@@ -2850,7 +2850,7 @@ function _eliminaCondivisoModal(nome) {
     ne +
     '\',true)">Elimina entrambi (' +
     count +
-    ' righe)</button><button class="btn-modal-ok" style="background:var(--accent2)" onclick="_eseguiEliminaCondiviso(\'' +
+    ' righe)</button><button class="btn-modal-ok" onclick="_eseguiEliminaCondiviso(\'' +
     ne +
     '\',false)">Solo ' +
     escP(nome) +
@@ -2978,7 +2978,7 @@ async function eseguiRinominaMaison(vecchio) {
   const propria = scheda(vecchio);
   if (altra && propria && altra.id !== propria.id) {
     await mostraAvviso(
-      'Esiste gia la scheda cliente «' +
+      'Esiste già la scheda cliente «' +
         altra.nome +
         '». Per mettere insieme i due clienti usa «Unisci Duplicati» nella pagina Maison.',
       { titolo: 'Rinomina cliente' },
@@ -3261,11 +3261,11 @@ function _maisonSceltaElimina(cosa) {
     [
       {
         valore: 'nomi',
-        etichetta: 'Togli solo i nomi (restano franchi, persone e buoni nei Totali del mese e nell inventario)',
+        etichetta: 'Togli solo i nomi (restano franchi, persone e buoni nei Totali del mese e nell’inventario)',
       },
       {
         valore: 'tutto',
-        etichetta: 'Elimina tutto (registrazioni sbagliate: i buoni tornano nell inventario e i totali scendono)',
+        etichetta: 'Elimina tutto (registrazioni sbagliate: i buoni tornano nell’inventario e i totali scendono)',
       },
     ],
     { titolo: 'Costi Maison' },
@@ -3340,11 +3340,11 @@ async function _maisonEliminaPeriodo(dal, al, label, filtro) {
     return;
   }
   let cosa = (count === 1 ? 'La registrazione' : 'Le ' + count + ' registrazioni') + ' di ' + label;
-  if (nAnon) cosa += ' (' + (nAnon === nNomi + nAnon ? 'tutte' : nAnon) + ' gia senza nome)';
+  if (nAnon) cosa += ' (' + (nAnon === nNomi + nAnon ? 'tutte' : nAnon) + ' già senza nome)';
   cosa += ' · ' + currentReparto;
   const modo = nNomi
     ? await _maisonSceltaElimina(cosa)
-    : (await chiediConferma(cosa + ': eliminarle? I buoni tornano nell inventario e i Totali del mese scendono.', {
+    : (await chiediConferma(cosa + ': eliminarle? I buoni tornano nell’inventario e i Totali del mese scendono.', {
           titolo: 'Costi Maison',
           ok: 'Elimina',
           pericolo: true,
