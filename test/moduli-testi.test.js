@@ -1,0 +1,212 @@
+// Testi dei moduli con l AI (v478): nomi, lei/lui, numeri, procedure. Nomi inventati.
+// Come si lancia: node test/moduli-testi.test.js
+const fs = require('fs');
+const path = require('path');
+const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'moduli-testi.js'), 'utf8');
+const persone = [
+  'Somma Alberto',
+  'Del Prete Carla',
+  'Della Pace Bruno',
+  'Bianchi Nora',
+  'Asta Piero',
+  'Verdi Luca',
+  'De Santis Pia',
+  'Sig. Cognome Nome',
+  'Neri Luca',
+];
+const M = new Function(
+  'collaboratoriCache',
+  '_idAziendaPrompt',
+  src +
+    ';return {a:_aiAnonimizza,r:_aiRipristina,g:_moduloGenere,acc:_moduloAccorda,n:_moduloNumeriDiversi,ad:_moduliRegoleAdatte,p:_moduliRegolePulisci,c:_moduliRegoleCitate,pr:_moduloPromptGenera,comp:_moduloComponi,sg:_aiSigle,ve:_moduloVersoImporti,av:_moduloAvvisi,mappa:()=>_aiNomiMappa};',
+)(
+  persone.map((nome) => ({ nome })),
+  () => 'Casinò',
+);
+let ok = 0;
+let ko = 0;
+const eq = (a, b, m) => {
+  if (JSON.stringify(a) === JSON.stringify(b)) ok++;
+  else {
+    ko++;
+    console.log('FALLITO ' + m + '\n  atteso   ' + JSON.stringify(b) + '\n  ottenuto ' + JSON.stringify(a));
+  }
+};
+const giro = (t, n) => M.r(M.a(t, n || []));
+// il caso segnalato il 22/12/2026
+const caso =
+  "la collaboratrice Bianchi Nora ha servito il cliente S.re VERDINI Aldo. La somma correttamente registrata è EUR 4210,50, a favore del cliente. La mancata verifica finale della corrispondenza prima della chiusura della transazione. Bianchi Nora ha consegnato solo EUR 3'210.50.";
+const an = M.a(caso, ['Sig.ra Bianchi Nora']);
+eq(/somma|bianchi|verdini|aldo/i.test(an.replace(/La somma/, '')), false, 'nessun nome vero verso l AI');
+eq(
+  /La somma correttamente/.test(an) && /a favore del cliente/.test(an) && /finale della corrispondenza/.test(an),
+  true,
+  'parole comuni intatte',
+);
+eq(M.r(an), caso, 'andata e ritorno identica');
+eq(giro('la somma della pace del prete', []), 'la somma della pace del prete', 'tutte minuscole: niente nomi');
+eq(
+  M.a('Ha telefonato Somma alle 21', []),
+  'Ha telefonato [COLLABORATORE] alle 21',
+  'cognome comune con la maiuscola nella frase',
+);
+eq(
+  giro('Ha telefonato Somma alle 21', []),
+  'Ha telefonato Somma alle 21',
+  'torna come scritto, senza aggiungere il nome',
+);
+eq(M.a('Somma totale di cassa', []), 'Somma totale di cassa', 'a inizio frase e la parola comune');
+eq(
+  M.a('Il collega Della Pace era assente, Del Prete no', []),
+  'Il collega [COLLABORATORE 2] era assente, [COLLABORATORE] no',
+  'cognomi con particella',
+);
+eq(M.a('de santis e DE SANTIS PIA', []), '[COLLABORATORE] e [COLLABORATORE]', 'cognome non comune anche minuscolo');
+eq(M.a('Nora Bianchi e bianchi', ['Bianchi Nora']), '[COLLABORATORE] e bianchi', 'nome al contrario; colore minuscolo');
+eq(
+  M.a('Luca era in cassa con Neri Luca', []),
+  '[COLLABORATORE] era in cassa con [COLLABORATORE]',
+  'nome di piu persone: chi e gia nel testo',
+);
+eq(
+  M.a('Verdi ha chiamato Bianchi', ['Bianchi Nora']),
+  'Verdi ha chiamato [COLLABORATORE]',
+  'la persona del modulo e la prima',
+);
+eq(
+  giro('il cliente Rossi Aldo ha chiesto; Rossi poi è uscito'),
+  'il cliente Rossi Aldo ha chiesto; Rossi poi è uscito',
+  'cliente: giro completo',
+);
+eq(M.a('al cliente CHF 500'), 'al cliente CHF 500', 'cliente seguito da una valuta');
+eq(
+  M.a('Il cliente ha pagato. Cliente non identificato'),
+  'Il cliente ha pagato. Cliente non identificato',
+  'cliente senza nome',
+);
+M.a('Bianchi Nora in cassa', ['Sig.ra Bianchi Nora']);
+eq(M.r('la Sig.ra [COLLABORATORE] Sig.ra [COLLABORATORE] ha'), 'la Sig.ra Bianchi Nora ha', 'nome doppio');
+eq(
+  M.r('la [Collaboratore] e [COLLABORATORE 7]'),
+  'la Bianchi Nora e [COLLABORATORE 7]',
+  'segnaposto sconosciuto resta visibile',
+);
+// lei / lui
+eq(
+  [
+    M.g('Sig.ra Bianchi Nora', ''),
+    M.g('Sig. Verdi Luca', ''),
+    M.g('Bianchi Nora', 'la collaboratrice [COLLABORATORE] ha'),
+    M.g('Verdi', 'il collaboratore ha'),
+    M.g('Verdi Luca', 'alle 21 ha'),
+  ],
+  ['f', 'm', 'f', 'm', ''],
+  'genere',
+);
+eq(M.g('X', 'la Sig.ra [COLLABORATORE] ha'), 'f', 'genere da Sig.ra nel testo');
+eq(M.acc('Si invita formalmente il collaboratore a:', 'f'), 'Si invita formalmente la collaboratrice a:', 'accordo');
+eq(
+  M.acc('Il/la collaboratore/trice è tenuto. Al collaboratore', 'f'),
+  'La collaboratrice è tenuto. Alla collaboratrice',
+  'accordo forme doppie',
+);
+eq(
+  M.acc('con il collaboratore [COLLABORATORE 2]', 'f'),
+  'con il collaboratore [COLLABORATORE 2]',
+  'un altro collega resta com e',
+);
+eq(M.acc('la collaboratrice', 'm'), 'il collaboratore', 'accordo al maschile');
+// numeri
+eq(
+  M.n("EUR 4210,50 alle 21:49, CHF 3'000", "alle ore 21.49 EUR 4'210.50 e CHF 3000.-"),
+  { persi: [], nuovi: [] },
+  'stessi numeri scritti in altro modo',
+);
+eq(
+  M.n('CHF 910 alle 21:49 il 5.12.2026', 'CHF 950 alle 21:49 il 05/12/2026 (QM 5-003, art. 33)'),
+  { persi: ['910'], nuovi: ['950'] },
+  'numero cambiato; procedura e articolo non contano',
+);
+// procedure
+const rg = M.p({
+  regole: [
+    { codice: 'QM 5-003', titolo: 'T', parole: 'cambi,placche', testo: 'x', controllata: true },
+    { codice: '4-003', titolo: 'G', parole: 'guardaroba', testo: 'y' },
+    { codice: '5-003', testo: 'doppia' },
+    { codice: '', testo: 'z' },
+  ],
+});
+eq(
+  rg.regole.map((r) => r.codice),
+  ['5-003', '4-003'],
+  'elenco pulito: niente doppioni ne vuote',
+);
+eq(
+  M.ad(rg.regole, 'Cambio di CHF in placche').map((r) => r.codice),
+  ['5-003'],
+  'solo la procedura che c entra',
+);
+eq(M.ad(rg.regole, 'niente di tutto questo'), [], 'nessuna procedura adatta');
+eq(
+  M.c('viola QM 5-003, 4-003 e 9-999', '', rg),
+  { fuori: ['9-999'], daControllare: ['4-003'] },
+  'citazioni fuori elenco e da controllare',
+);
+eq(/è una DONNA/.test(M.pr('rdi', 'f', '', 'x', 'I')), true, 'istruzioni al femminile');
+const co = M.comp(
+  'rdi',
+  {
+    fatto: 'Ha sbagliato. Per i dettagli si rimanda al LOG 123.',
+    valutazione: 'La procedura',
+    obiettivi: ['- Verificare i valori;', '2) Avvisare SUP_FBS.'],
+  },
+  'f',
+  'IR 55',
+);
+eq(co.non_conformita, 'Ha sbagliato.\n\nLa procedura.', 'LOG inventato tolto, punto finale');
+eq(
+  co.obiettivo,
+  'Si invita formalmente la collaboratrice a:\n- verificare i valori;\n- avvisare SUP_FBS.',
+  'formula e elenco sempre uguali',
+);
+eq(
+  M.comp('rdi', { fatto: 'X. Per i dettagli si rimanda all’IR 55.' }, 'm', 'IR 55').non_conformita,
+  'X. Per i dettagli si rimanda all’IR 55.\n\n[procedura da indicare]',
+  'IR vero resta; senza procedura lo dice',
+);
+eq(
+  (M.a('ha coperto 3 turni', ['Sig. Verdi Luca']), M.r('il Sig. [COLLABORATORE] ha')),
+  'il Sig. Verdi Luca ha',
+  'persona non nominata negli appunti',
+);
+eq(
+  M.sg("ha avvisato il supervisor slot e l'ispettore di tavolo; il Supervisor Live Game e il supervisore"),
+  "ha avvisato il SUP_FBS e l'ISP; il SUP_LG e il SUP_FBS",
+  'sigle come nelle procedure',
+);
+eq(
+  M.sg('segnalare alla Sorveglianza; il Supervisor FoBoSlot (SUP_FBS); la cassiera; la videosorveglianza'),
+  'segnalare alla SURV; il SUP_FBS; la CAS; la videosorveglianza',
+  'sigle: senza doppioni',
+);
+eq(
+  [
+    M.ve("somma registrata EUR 4210,50, consegnato solo EUR 3'210.50"),
+    M.ve('registrata EUR 100 e consegnato EUR 150'),
+    M.ve('registrata EUR 100, consegnato CHF 90'),
+    M.ve('ritardo di 10 minuti'),
+  ],
+  ['sfavore', 'favore', '', ''],
+  'chi ha avuto di meno',
+);
+eq(
+  [
+    M.av('ha sbagliato', 'La collaboratrice ha riferito di aver omesso.', [], null).length,
+    M.av('dice che era traffico', 'Ha riferito che era traffico.', [], null).length,
+  ],
+  [1, 0],
+  'dichiarazione inventata',
+);
+eq(/CHF 15'000|TRAKA|5-002/.test(src), false, 'le procedure non stanno nel codice pubblico');
+console.log(ok + ' superati, ' + ko + ' falliti');
+process.exit(ko ? 1 : 0);

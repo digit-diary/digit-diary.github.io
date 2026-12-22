@@ -133,6 +133,7 @@ function switchPage(name) {
       if (isAdmin() && typeof renderIdentitaUI === 'function') renderIdentitaUI();
     }
     if (typeof renderModelliUI === 'function') renderModelliUI();
+    if (typeof renderModuliRegoleUI === 'function') renderModuliRegoleUI();
     const ai = document.getElementById('ai-section');
     if (ai) ai.style.display = isAdmin() ? '' : 'none';
     const dbSec = document.getElementById('db-stats-section');

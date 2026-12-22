@@ -176,7 +176,7 @@ async function _aiChiamaUno(f, body, compito) {
       return _aiChiamaUno(Object.assign({}, f, { json: false }), body, compito);
     }
     // Groq: modello dismesso o sovraccarico -> modello di riserva
-    if (f.tipo === 'groq' && [404, 429, 503].includes(r.status) && corpo.model !== tipo.riserva) {
+    if (f.tipo === 'groq' && [404, 413, 429, 503].includes(r.status) && corpo.model !== tipo.riserva) {
       const m = Object.assign({}, f.modelli, { [compito]: tipo.riserva });
       return _aiChiamaUno(Object.assign({}, f, { modelli: m }), body, compito);
     }

@@ -11262,3 +11262,97 @@ tr.org-passato td {
     top: 0;
   }
 }
+
+/* moduli: cose da controllare, confronto del testo corto, elenco delle procedure (v478) */
+.modulo-avvisi {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-left: 3px solid #c9822b;
+  background: rgba(201, 130, 43, 0.12);
+  color: var(--ink);
+  font-size: var(--fs-sm);
+}
+.modulo-avvisi ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+#ai-gen-status:has(.modulo-avvisi) {
+  flex-basis: 100%;
+}
+.finestra-box.modulo-confronto {
+  max-width: 1000px;
+  width: 94vw;
+}
+.modulo-conf-corpo {
+  max-height: 58vh;
+  overflow: auto;
+}
+.modulo-conf-riga {
+  margin-bottom: 14px;
+}
+.modulo-conf-riga > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.modulo-conf-riga small {
+  color: var(--muted);
+}
+.modulo-conf-prima,
+.modulo-conf-riga textarea {
+  width: 100%;
+  height: 210px;
+  box-sizing: border-box;
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-md);
+  line-height: 1.4;
+  white-space: pre-wrap;
+}
+@media (max-width: 700px) {
+  .modulo-conf-riga > div {
+    grid-template-columns: 1fr;
+  }
+  .modulo-conf-prima,
+  .modulo-conf-riga textarea {
+    height: 140px;
+  }
+}
+.mrg-azioni {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mrg-modulo {
+  padding: 12px;
+  margin: 8px 0;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.mrg-modulo > label {
+  display: block;
+  margin: 8px 0 3px;
+  font-size: var(--fs-sm);
+}
+.mrg-modulo input[type='text'],
+.mrg-modulo textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+}
+.mrg-modulo .mrg-spunta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0;
+}

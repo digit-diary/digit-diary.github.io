@@ -130,7 +130,9 @@ function apriModulo(tipo) {
   html +=
     '<div style="display:flex;gap:12px;margin-top:18px"><button class="btn-salva" onclick="generaModuloPDF(\'' +
     tipo +
-    '\')">Genera PDF</button><button class="btn-secondario" onclick="chiudiModulo()">Annulla</button></div>';
+    '\')">Genera PDF</button><button class="btn-secondario" onclick="moduloRiassumi(\'' +
+    tipo +
+    '\')" title="Propone una versione più corta, da confrontare con la tua">Riassumi</button><button class="btn-secondario" onclick="chiudiModulo()">Annulla</button></div>';
   html += '</div></div>';
   area.innerHTML = html;
   applicaVisibilita();
@@ -382,7 +384,11 @@ async function _generaModuloPDFEsegui(tipo) {
     );
     return;
   }
-  let collab = capitalizzaNome((document.getElementById('mod-collaboratore') || {}).value || '');
+  // "Sig.ra Rossi Anna": il titolo va sul documento, il modulo si collega alla persona (v478:
+  // prima con il titolo la persona non si riconosceva e si proponeva di aggiungerla)
+  const scritto = ((document.getElementById('mod-collaboratore') || {}).value || '').trim();
+  const titoloNome = _moduloTitoloNome(scritto);
+  let collab = capitalizzaNome(_aiSenzaTitolo(scritto));
   const resp = ((document.getElementById('mod-resp') || {}).value || '').trim();
   let data = ((document.getElementById('mod-data') || {}).value || '').trim();
   if (!collab) {
@@ -414,7 +420,8 @@ async function _generaModuloPDFEsegui(tipo) {
   // non chiede: il nome e quello del modulo salvato (anche di chi non e piu nella lista)
   if (!_isRistampaSnap) collab = await _verificaNome(collab, true);
   if (!collab) return;
-  document.getElementById('mod-collaboratore').value = collab;
+  const collabDoc = (titoloNome ? titoloNome + ' ' : '') + collab;
+  document.getElementById('mod-collaboratore').value = collabDoc;
   // ALLINEAMENTO e RDI finiscono nel fascicolo personale: se mancano la non
   // conformita' o l'obiettivo il documento esce ufficiale ma vuoto, quindi si
   // chiede conferma invece di stamparlo in silenzio.
@@ -483,25 +490,49 @@ async function _generaModuloPDFEsegui(tipo) {
     (_isRistampaSnap || _isEditSnap) && existingQr
       ? (existingQr.dati && existingQr.dati.modello_testi) || {}
       : undefined;
-  const doc = _pdfModuloDisciplinare(
-    tipo,
-    {
-      collab: collab,
-      resp: resp,
-      data: data,
-      settore: repartoNomeDocumento((existingQr && existingQr.reparto_dip) || currentReparto),
-      nonConf: (document.getElementById('mod-non-conf') || {}).value || '',
-      obiettivo: (document.getElementById('mod-obiettivo') || {}).value || '',
-      scadenza: (document.getElementById('mod-scadenza') || {}).value,
-      livello: (document.getElementById('mod-livello') || {}).value || 'I',
-      desc: (document.getElementById('mod-descrizione') || {}).value || '',
-      oss: (document.getElementById('mod-osservazioni') || {}).value || '',
-      fResp: _fResp,
-      fCollab: _fCollab,
-      qrId: moduloQrId,
-    },
-    testiSalvati,
-  );
+  const contenuto = () => ({
+    collab: collabDoc,
+    resp: resp,
+    data: data,
+    settore: repartoNomeDocumento((existingQr && existingQr.reparto_dip) || currentReparto),
+    nonConf: (document.getElementById('mod-non-conf') || {}).value || '',
+    obiettivo: (document.getElementById('mod-obiettivo') || {}).value || '',
+    scadenza: (document.getElementById('mod-scadenza') || {}).value,
+    livello: (document.getElementById('mod-livello') || {}).value || 'I',
+    desc: (document.getElementById('mod-descrizione') || {}).value || '',
+    oss: (document.getElementById('mod-osservazioni') || {}).value || '',
+    fResp: _fResp,
+    fCollab: _fCollab,
+    qrId: moduloQrId,
+  });
+  // TUTTO IN UN FOGLIO (v478): la ristampa usa la misura con cui il modulo e stato fatto; per gli
+  // altri si stringe un po e, se non basta, si propone di riassumere (decide chi scrive)
+  let misura = 0;
+  let doc;
+  if (_isRistampaSnap) {
+    misura = Math.min(MODULO_MISURE - 1, parseInt(_datiOrig.misura) || 0);
+    doc = _pdfModuloDisciplinare(tipo, Object.assign(contenuto(), { misura }), testiSalvati);
+  } else {
+    let r = pdfModuloUnFoglio(tipo, contenuto(), testiSalvati);
+    while (r.pagine > 1) {
+      const scelta = await chiediScelta(
+        'Il testo è lungo: il documento occupa ' +
+          r.pagine +
+          ' fogli. Vuoi una versione più corta da confrontare con la tua?',
+        [
+          { valore: 'corto', etichetta: 'Riassumi in un foglio' },
+          { valore: 'lungo', etichetta: 'Lascia su ' + r.pagine + ' fogli' },
+        ],
+        { titolo: 'Più di un foglio' },
+      );
+      if (!scelta) return;
+      if (scelta === 'lungo') break;
+      if (!(await moduloRiassumi(tipo, _moduloCaratteriFoglio(tipo, contenuto(), testiSalvati)))) return;
+      r = pdfModuloUnFoglio(tipo, contenuto(), testiSalvati);
+    }
+    doc = r.doc;
+    misura = r.misura;
+  }
   mostraPdfPreview(
     doc,
     'Modulo_' +
@@ -517,6 +548,10 @@ async function _generaModuloPDFEsegui(tipo) {
   // mostra (testi di allora, campi di versioni vecchie) restano come sono
   const dati = _isEditSnap ? JSON.parse(JSON.stringify(_datiOrig)) : {};
   dati.qr_code = moduloQrId;
+  if (titoloNome) dati.titolo_nome = titoloNome;
+  else delete dati.titolo_nome;
+  if (misura) dati.misura = misura;
+  else delete dati.misura;
   delete dati.firma_resp;
   delete dati.firma_collab;
   if (_fResp) dati.firma_resp = _fResp;
@@ -639,13 +674,20 @@ function _pdfModuloDisciplinare(tipo, c, testiSovra) {
   const doc = new jspdf.jsPDF({ unit: 'mm', format: 'a4' });
   const pw = doc.internal.pageSize.getWidth();
   const ph = doc.internal.pageSize.getHeight();
-  const mx = 20;
-  let y = 12;
+  // MISURA (v478, tutto in un foglio): 0 = quella di sempre, 1 e 2 stringono logo, caratteri dei
+  // testi (9,5 > 9 > 8,5) e spazi. La sceglie pdfModuloUnFoglio e resta scritta nel modulo.
+  const M = [
+    { mx: 20, y0: 12, logo: 40, testo: 9.5, riga: 4, k: 1, fondo: 25 },
+    { mx: 18, y0: 9, logo: 34, testo: 9, riga: 3.8, k: 0.75, fondo: 18 },
+    { mx: 16, y0: 7, logo: 28, testo: 8.5, riga: 3.6, k: 0.5, fondo: 12 },
+  ][c.misura || 0];
+  const mx = M.mx;
+  let y = M.y0;
   // logo dell azienda (js/identita.js), riquadro 40 x 22,5 mm
-  identitaLogoPdf(doc, pw / 2, y, 40, 40 / 1.78, true);
-  y += 28;
+  identitaLogoPdf(doc, pw / 2, y, M.logo, M.logo / 1.78, true);
+  y += c.misura ? M.logo / 1.78 + 4 : 28;
   function checkPage(need) {
-    if (y + need > ph - 25) {
+    if (y + need > ph - M.fondo) {
       doc.addPage();
       y = 20;
       return true;
@@ -665,7 +707,7 @@ function _pdfModuloDisciplinare(tipo, c, testiSovra) {
   // titolo del documento (stile gia impostato)
   function scriviTitolo(testo) {
     y += scriviRighe(testo, mx, pw - mx * 2, 5.6);
-    y += 8;
+    y += 8 * M.k;
   }
   // spiegazione accanto a un titolo sottolineato (" (termine di verifica...)"): sulla
   // stessa riga se ci sta, altrimenti sotto
@@ -698,8 +740,8 @@ function _pdfModuloDisciplinare(tipo, c, testiSovra) {
       theme: 'grid',
       styles: {
         font: 'helvetica',
-        fontSize: 9.5,
-        cellPadding: { top: 2, bottom: 2, left: 4, right: 4 },
+        fontSize: M.testo,
+        cellPadding: { top: 2 * M.k, bottom: 2 * M.k, left: 4, right: 4 },
         textColor: [0, 0, 0],
         lineColor: [0, 0, 0],
         lineWidth: 0.3,
@@ -710,7 +752,7 @@ function _pdfModuloDisciplinare(tipo, c, testiSovra) {
       },
       didDrawPage: function () {},
     });
-    y = doc.lastAutoTable.finalY + 6;
+    y = doc.lastAutoTable.finalY + 6 * (c.misura ? 0.9 : 1);
   }
   // Sezione con titolo sottolineato (come Word)
   function drawSection(title, text) {
@@ -727,22 +769,23 @@ function _pdfModuloDisciplinare(tipo, c, testiSovra) {
       const lw2 = doc.getTextWidth(line);
       doc.line(mx, y + 1.2 + i * 4.5, mx + lw2, y + 1.2 + i * 4.5);
     });
-    y += titleLines.length * 4.5 + 4;
+    y += titleLines.length * 4.5 + 4 * M.k;
     if (text) {
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(9.5);
+      doc.setFontSize(M.testo);
       doc.setTextColor(0);
       const lines = doc.splitTextToSize(text, maxW);
       lines.forEach(function (line) {
         checkPage(5);
         doc.text(line, mx, y);
-        y += 4;
+        // riga vuota tra due paragrafi: mezza riga quando si stringe
+        y += c.misura && !line.trim() ? M.riga / 2 : M.riga;
       });
-      y += 2;
+      y += 2 * M.k;
     } else {
       y += 4;
     }
-    y += 2;
+    y += 2 * M.k;
   }
   // Riquadro "Scadenza": titolo sottolineato, nota esplicativa e valore. Il
   // valore va a capo se e' lungo (prima usciva dal bordo destro e si perdeva) ed
@@ -764,7 +807,7 @@ function _pdfModuloDisciplinare(tipo, c, testiSovra) {
     scriviAccanto(t('scad_nota'), mx, lw);
     y += 6;
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(9.5);
+    doc.setFontSize(M.testo);
     doc.setTextColor(0);
     doc.splitTextToSize(_moduloScadenza(valore, tipo, T), maxW).forEach(function (riga) {
       checkPage(5);
@@ -1226,7 +1269,8 @@ async function apriModuloSalvato(id) {
   // caricate in modo asincrono: la Promise si risolve quando sono sui canvas,
   // cosi' la ristampa del PDF le trova davvero.
   const ce = document.getElementById('mod-collaboratore');
-  if (ce) ce.value = m.collaboratore;
+  // il titolo (Sig.ra / Sig.) torna davanti al nome come sul documento
+  if (ce) ce.value = (((m.dati || {}).titolo_nome || '') + ' ' + m.collaboratore).trim();
   const re = document.getElementById('mod-resp');
   if (re) re.value = m.resp_settore;
   const de = document.getElementById('mod-data');
@@ -2453,107 +2497,8 @@ async function importaCollaboratori(input) {
   if (aggiunti) logAzione('Importa collaboratori', aggiunti + ' nomi importati da ' + file.name);
 }
 
-// ASSISTENTE AI: fornitori, modelli e chiamate in js/ai.js (aiChat, aiModello, aiPronta)
-// PRIVACY: i dati personali dei collaboratori non escono mai verso l'AI
-// esterna (regola aziendale). Prima dell'invio ogni nome in anagrafica, anche
-// scritto al contrario o con il solo cognome/nome, diventa un segnaposto
-// [COLLABORATORE], [COLLABORATORE 2]...; la risposta viene rimessa a posto con
-// _aiRipristina. La mappa vale per una sola chiamata. Le foto non partono piu'.
-const _AI_SEGNAPOSTO_RE = /\[\s*COLLABORATORE(?:\s*(\d+))?\s*\]/gi;
-let _aiNomiMappa = [];
-function _aiNomeRe(parte) {
-  const esc = parte.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp('(^|[^\\p{L}])' + esc + '(?![\\p{L}])', 'giu');
-}
-function _aiAnonimizza(testo, nomi) {
-  _aiNomiMappa = [];
-  let out = String(testo || '');
-  if (!out.trim()) return out;
-  const visti = {};
-  const tutti = [];
-  (nomi || []).concat((collaboratoriCache || []).map((c) => c.nome)).forEach((n) => {
-    const k = String(n || '').trim();
-    if (k.length < 3 || visti[k.toLowerCase()]) return;
-    visti[k.toLowerCase()] = true;
-    tutti.push(k);
-  });
-  tutti.forEach((nome) => {
-    // pezzi corti (es. "Di", "Lo") da soli non si toccano: troppi falsi positivi
-    const parti = nome.split(/\s+/).filter((p) => p.length >= 3);
-    const varianti = [nome];
-    if (parti.length > 1) varianti.push(parti.slice().reverse().join(' '));
-    parti
-      .slice()
-      .sort((a, b) => b.length - a.length)
-      .forEach((p) => varianti.push(p));
-    let seg = null;
-    varianti.forEach((v) => {
-      if (!_aiNomeRe(v).test(out)) return;
-      if (!seg) {
-        seg = _aiNomiMappa.length ? '[COLLABORATORE ' + (_aiNomiMappa.length + 1) + ']' : '[COLLABORATORE]';
-        _aiNomiMappa.push({ seg, nome });
-      }
-      out = out.replace(_aiNomeRe(v), '$1' + seg);
-    });
-  });
-  return out;
-}
-function _aiRipristina(testo) {
-  return String(testo || '').replace(_AI_SEGNAPOSTO_RE, (tutto, n) => {
-    const seg = n ? '[COLLABORATORE ' + parseInt(n) + ']' : '[COLLABORATORE]';
-    const m = _aiNomiMappa.find((x) => x.seg === seg);
-    return m ? m.nome : tutto;
-  });
-}
-const _AI_REGOLA_SEGNAPOSTO =
-  '\n- I nomi dei collaboratori compaiono come segnaposto [COLLABORATORE], [COLLABORATORE 2]...: lasciali ESATTAMENTE così, non inventare nomi. Il genere si ricava solo dal testo (es. "la collaboratrice"); se non è indicato usa "il/la collaboratore/trice"';
-async function miglioraTesto(fieldId, contesto) {
-  const el = document.getElementById(fieldId);
-  if (!el) return;
-  const testo = el.value.trim();
-  if (!testo) {
-    toast('Scrivi prima un testo da migliorare');
-    return;
-  }
-  if (!aiPronta()) {
-    toast('Intelligenza artificiale non configurata: Impostazioni > Settori e moduli > Intelligenza artificiale');
-    return;
-  }
-  const btn = el.parentElement.querySelector('.btn-ai');
-  if (btn) {
-    btn.disabled = true;
-    btn.textContent = 'Elaborazione...';
-  }
-  try {
-    const testoAnon = _aiAnonimizza(testo, [(document.getElementById('mod-collaboratore') || {}).value || '']);
-    const prompt =
-      'Sei il Responsabile del Settore del ' +
-      _idAziendaPrompt() +
-      ', casa da gioco regolata dalla CFCG. Devi riscrivere il seguente testo per un documento formale di ' +
-      contesto +
-      '.\n\nSTILE RICHIESTO:\n- Italiano formale e professionale, tipico di documenti di un casinò svizzero\n- Terza persona: "il/la collaboratore/trice", "il Sig./la Sig.ra [COLLABORATORE]"' +
-      _AI_REGOLA_SEGNAPOSTO +
-      '\n- MANTIENI tutti i dettagli specifici: date, orari, luoghi, importi, circostanze\n- Per fatti: "In data [data], durante il turno [turno], presso [luogo]..." → "si è verificato quanto segue:"\n- Per telecamere: "dalla revisione delle immagini del sistema CCTV risulta che..."\n- Per violazioni: "Tale comportamento costituisce una violazione della procedura QM [codice]" citando la procedura specifica\n- Per soglie: usa SEMPRE "pari o superiore a" (NON "superiore a")\n- Per obiettivi: "Si invita formalmente il/la collaboratore/trice a:" seguito da elenco puntato con -\n- Chiudi con: "consapevole che il ripetersi di tale comportamento potrà comportare l\'adozione di provvedimenti disciplinari più severi"\n- NON inventare fatti, migliora SOLO la forma professionale del testo esistente\n- Scrivi come un RESPONSABILE DI SETTORE esperto, NON come un\'intelligenza artificiale. Il testo deve sembrare scritto da una persona reale con esperienza nel settore. Evita frasi generiche, template o formule troppo perfette. Usa il linguaggio naturale di chi lavora in un casinò svizzero ogni giorno.\n- Rispondi SOLO con il testo migliorato, senza commenti o spiegazioni\n\nABBREVIAZIONI E TERMINOLOGIA CASINO:\nDIR=Direttore, CdA=Consiglio Amministrazione, CdD=Collegio Direzione, MgrTeam=Management Team, CO=Compliance, RLRD=Resp.LRD, RCS=Resp.Concezione Sociale, RSS=Resp.Sicurezza&Sorveglianza, R_FBS=Resp.FoBoSlot, SUP_FBS=Supervisor FoBoSlot, R_LG=Resp.Live Game, SUP_LG=Supervisor Live Game, CAS=Cassiere, REC=Receptionist, SA=Slot Attendant, GUARD=Guardaroba, BOK=Back Office, CT=Counting Team, CR=Croupier, ISP=Ispettore tavolo, SIC=Sicurezza, SURV=Sorveglianza, SECC=Sistema elettronico conteggio/controllo, AAGA=Apparecchi automatici da gioco, IR=Incident Report, SOL=Surveillance Operator Log, TRAKA=sistema gestione chiavi, GD=giornata di gioco, PLG=prodotto lordo giochi, RDI=Rapporto Disciplinare Interno, LRD=Legge riciclaggio denaro, CFCG=Commissione federale case da gioco, QM=Quality Management, VP=Valet Parking, MG=Manutenzione Giochi, FAC=Facility, PUL=Pulizie, F&C=Finanze&Controlling, F&B=Food&Beverage, MKTG=Marketing, VC=gettoni valore, NN=fiches non negoziabili, CLI/CLO=Cashless In/Out, NRT=Note Recycler Terminal, JP=Jackpot, CD=Cassa.\n\nPRINCIPI TRASVERSALI:\n- Pulizia delle mani: sfregamento palmi verso alto verso CCTV\n- Principio dei quattro occhi: un funzionario esegue, uno+ indipendenti attestano\n- Percorso più breve: rientro immediato alla postazione senza soste\n- Tutte le operazioni sotto copertura CCTV (art.33 OCG-DFGP)\n\nSOGLIE CHF:\n- CHF 3\'000: identificazione LRD obbligatoria (pari o superiore)\n- CHF 4\'000: registrazione Form III (pari o superiore)\n- CHF 10: discrepanza cassa → verifica con SUP_FBS\n- CHF 100: discrepanza cassa → indagine formale + IR\n- CHF 15\'000: pagamento → notifica preventiva SURV + verifica KYC/PEP immediata\n- CHF 30\'000: acquisto gettoni → chiarimento speciale con SUP_FBS\n- CHF 50\'000: riscossione/jackpot → chiarimento speciale + fax CFCG entro fine GD\n\nLIVELLI DISCIPLINARI: 1)Allineamento verbale 2)Allineamento scritto 3)RDI 1°grado 4)RDI 2°grado (può portare a disdetta). Dal 3° allineamento scritto stesso motivo → scatta RDI.\n\nTesto originale:\n' +
-      testoAnon;
-    const migliorato = await aiChat({
-      model: aiModello('testo'),
-      messages: [{ role: 'user', content: prompt }],
-      temperature: 0.3,
-      max_tokens: 2000,
-    });
-    el.value = _aiRipristina(migliorato).trim();
-    el.style.height = 'auto';
-    el.style.height = Math.max(80, el.scrollHeight) + 'px';
-    toast('Testo migliorato!');
-  } catch (e) {
-    console.error(e);
-    toast(e && e.message ? e.message : 'Errore AI');
-  }
-  if (btn) {
-    btn.disabled = false;
-    btn.textContent = 'Migliora testo con AI';
-  }
-}
+// ASSISTENTE AI: fornitori e chiamate in js/ai.js; nomi, genere, procedure e testi dei moduli
+// in js/moduli-testi.js (v478)
 let _moduloFotoB64 = null;
 function moduloFotoPreview(inp) {
   const file = inp.files[0];
@@ -2580,134 +2525,6 @@ function moduloFotoRimuovi() {
   document.getElementById('modulo-foto-name').textContent = '';
   document.getElementById('modulo-foto-remove').style.display = 'none';
 }
-async function generaModuloAI(tipo) {
-  const promptRaw = (document.getElementById('ai-gen-prompt') || {}).value || '';
-  if (!promptRaw.trim()) {
-    toast("Scrivi una descrizione: la foto resta locale e non viene inviata all'AI");
-    return;
-  }
-  if (!aiPronta()) {
-    toast('Intelligenza artificiale non configurata: Impostazioni > Settori e moduli > Intelligenza artificiale');
-    return;
-  }
-  // l AI riscrive tutti i campi: quelli compilati a mano si perderebbero
-  const scritti = ['mod-non-conf', 'mod-obiettivo', 'mod-descrizione', 'mod-osservazioni'].some((k) => {
-    const el = document.getElementById(k);
-    return el && el.value.trim() && _moduloPartenza && _moduloPartenza.get(el) !== el.value;
-  });
-  if (
-    scritti &&
-    !(await chiediConferma('I campi hanno già del testo scritto: l’AI lo sostituisce. Continuare?', {
-      titolo: 'Testo già scritto',
-      ok: 'Sostituisci il testo',
-      annulla: 'Tieni il mio testo',
-      pericolo: true,
-      attenzione: true,
-    }))
-  )
-    return;
-  const btn = document.getElementById('btn-ai-gen');
-  const status = document.getElementById('ai-gen-status');
-  if (btn) {
-    btn.disabled = true;
-    btn.textContent = 'Generazione in corso...';
-  }
-  if (status)
-    status.textContent =
-      "L'AI sta compilando i campi..." + (_moduloFotoB64 ? ' (la foto resta locale, non viene inviata)' : '');
-  // nomi in anagrafica -> segnaposto; il nome gia' scritto nel campo ha la priorita'
-  const prompt = _aiAnonimizza(promptRaw, [(document.getElementById('mod-collaboratore') || {}).value || '']);
-  let sysPrompt = '';
-  if (tipo === 'allineamento' || tipo === 'rdi') {
-    sysPrompt =
-      'Sei un assistente aziendale esperto per ' +
-      identita().azienda +
-      " (casa da gioco in Svizzera, regolata dalla CFCG - Commissione Federale delle Case da Gioco). Genera un \"Rilevamento di non conformità e colloquio di allineamento\".\nTesto: formale, chiaro, oggettivo, solo fatti.\n\nABBREVIAZIONI: DIR=Direttore, CO=Compliance, RLRD=Resp.LRD, RCS=Resp.Concezione Sociale, RSS=Resp.Sicurezza&Sorveglianza, R_FBS=Resp.FoBoSlot, SUP_FBS=Supervisor FoBoSlot, SUP_LG=Supervisor Live Game, R_LG=Resp.Live Game, CAS=Cassiere, REC=Receptionist, SA=Slot Attendant, GUARD=Guardaroba, BOK=Back Office, CR=Croupier, ISP=Ispettore tavolo, SIC=Sicurezza, SURV=Sorveglianza, CT=Counting Team, VP=Valet Parking, SECC=Sistema elettronico conteggio/controllo, AAGA=Apparecchi automatici da gioco, IR=Incident Report, SOL=Surveillance Operator Log, TRAKA=sistema gestione chiavi, QM=Quality Management, GD=giornata di gioco, CD=Cassa/Differenza cassa, PLG=prodotto lordo giochi, RDI=Rapporto Disciplinare Interno. Il programma cassa si chiama Asterix. Il programma controllo documenti alla reception si chiama Reception. Le postazioni NRT si chiamano Kiosk.\n\nCONTESTO NORMATIVO E PROCEDURALE DEL CASINÒ (usa per spiegare PERCHÉ una condotta è non conforme, citando la procedura QM specifica):\n\n• LRD - IDENTIFICAZIONE (QM 3-002): obbligo documento identità valido per transazioni a partire da CHF 3'000 (da CHF 3'000 in su, sotto i CHF 3'000 non si identifica), apertura deposito gettoni e carta Lugano Class (senza soglia). CAS deve verificare se cliente già identificato nel programma LRD, richiedere documento, registrare dati anagrafici completi, scansionare documento, far firmare Form I/II per avente economicamente diritto, chiedere esplicitamente se è PEP. Se transazione ≥CHF 15'000: SIC verifica KYC/PEP immediata. Se acquisto crediti/cambio valuta ≥CHF 30'000: chiarimento speciale con SUP_FBS prima di procedere. Se riscossione ≥CHF 50'000: idem. Smurfing (frazionamento per aggirare soglia) VIETATO. Al tavolo: CR deve avvisare ISP se importo da CHF 3'000 in su; se ≥CHF 30'000 rifiutare e indirizzare a cassa.\n\n• LRD - REGISTRAZIONE (QM 3-003): Form III obbligatorio per riscossioni ≥CHF 4'000, acquisti gettoni/cashless ≥CHF 30'000, movimenti deposito (senza soglia). Tutti i collaboratori devono segnalare comportamenti sospetti (Red Flags LRD) a SUP_FBS e RLRD.\n\n• CASSA (QM 5-001/5-002/5-003/5-004): CAS deve timbrare in divisa, recarsi alla postazione per via più breve senza soste. Pulizia mani obbligatoria (sfregamento palmi verso alto) ogni volta che tocca valori/corpo/entra-esce postazione. Valori sempre nel carrello quando si allontana. Apertura cassa con doppia chiave (CAS+SUP_FBS), conteggio fisico obbligatorio, confronto con formulario chiusura precedente. Discrepanza >CHF 10: contatta SUP_FBS. Transazioni sotto copertura CCTV (art.33 OCG-DFGP). Principio quattro occhi per transazioni interne. Verifica autenticità banconote con lampada UV. Carte credito: verificare autenticità, firma, documento; rifiutare carte aziendali. Hand Pay/Jackpot: documento identità obbligatorio, ricevuta firmata da cliente+CAS+SUP_FBS. Deposito gettoni: procedura LRD senza soglia, avvisare SURV e SUP_FBS.\n\n• RECEPTION (QM 4-001/4-002/4-004): REC deve verificare volto visibile, stato di decoro, no alterazione. Documento identità valido obbligatorio (≥18 anni). Inserimento dati nel sistema Reception (VETO). Divieto accesso assoluto: negare ingresso, informare SUP_FBS e SIC. Accesso con divieto gioco: compilare registro visitatori, targhetta Visitor, informare SUP_FBS e SURV. Carta Lugano Class: verifica periodica annuale obbligatoria, disabilitazione immediata se esclusione.\n\n• GUARDAROBA (QM 4-003): targhetta numerata per ogni capo, mostrare al cliente cosa si inserisce nel sacchetto. Convalida autosilo: verificare coincidenza orario ingresso autosilo/CLSA, importi >CHF 30: avvisare SUP_FBS. VIETATO convalidare biglietto autosilo per uso personale (nessun collaboratore). Cassa Ward: cassetta trasferita sempre chiusa.\n\n• CROUPIER/LIVE GAME (QM 8-001/8-002/8-003/8-014): CR deve presentarsi in divisa, pulizia mani obbligatoria (entrata/uscita tavolo, prima di toccare dolly, prima di scalinare numero, dopo prelevare gettoni da chipping machine, dopo aver toccato corpo). Apertura/chiusura tavolo: autorizzazione SURV, conta fisica ad alta voce, formulario firmato da ISP+CR, copia nel Drop Box. Principio quattro occhi (Gaming+SURV). Fill/Credit: conteggio ad alta voce, formulario firmato, corrispondenza sistema. Banconote CHF 200/1'000 e TUTTE le EUR: controllo UV una a una. Gettoni mai passati mano a mano al cliente. Cambio gettoni colore ≥CHF 20: controllo chipping machine; ≥CHF 50: taglio stecche da 5. Errori pagamento/dispute: notifica SUP_LG e SURV, decisione solo dopo verifica CCTV. Circostanze particolari: SURV redige IR e salva immagini.\n\n• MATERIALE DI GIOCO (QM 8-011): accesso locale carte con doppio badge, SURV informata. Trasporto carte sotto CCTV con almeno 2 membri staff. Controllo carte prima del gioco: completezza, danni, lampada UV, marchio sicurezza. Carta danneggiata: SUP_LG taglia a metà, avvisa SURV. Distruzione carte: SIC+SUP_LG presenti, monitoraggio SURV. Gettoni colore: verifica giornaliera, differenza >10 pezzi: avviso SURV, indagine. Caduta materiale: annuncio ad alta voce, ISP chiama SURV.\n\n• SLOTS/AAGA (QM 7-001/7-002/7-003): SA deve mantenersi in movimento nell'area assegnata, no soste non autorizzate. Mance: mostrare platealmente palmo verso alto verso CCTV, recarsi immediatamente al box raccolta, pulizia mani dopo. Hand Pay: verificare display AAGA, informare SURV e SUP_FBS per ≥CHF 15'000. Jackpot: comunicare tipologia/numero AAGA/importo a SUP_FBS, richiedere documento identità. Swiss Jackpot: SURV e CFCG da avvisare, AAGA sigillata. Carte cashless: autorizzazione SUP_FBS per raccolta, separare con/senza credito. Contestazioni Kiosk: trattenere carta cashless, chiedere ricevuta failed, contattare SUP_FBS. Rimborso >CHF 2'000: conferma collega/R_FBS. Jackpot >CHF 50'000: modulo fax CFCG entro fine giornata.\n\n• CONCEZIONE SOCIALE (QM 2-001/2-002) - LGD 2017: Art.52: vietato giocare a minorenni, esclusi, impiegati, CDA/CFCG. Ingresso minorenne/escluso: notifica immediata SUP_FBS, SURV verifica video, IR dettagliato, comunicazione CFCG obbligatoria (art.43 LGD). Opuscoli: generici (≥26 residenti TI=Progetto Residenti), giovani (<25=Progetto Giovani). Riconoscimento precoce: notifica per criteri A (gravi: problemi finanziari, richiesta prestiti) e B (frequenza, recupero). Cassetta piano 0/spogliatoi o ufficio CS. Coinvolgere Supervisor per criteri A. Ogni notifica va fatta anche se cliente già segnalato. Monitoraggio: 8 settimane (max 16), osservazione mirata, REC avvisa colleghi ingresso monitorato. Colloqui: prevenzione (Supervisor) e comportamento (RCS/SRCS). Esclusione imposta (art.80 cpv 1/2): debiti, poste sproporzionate, servizi sociali. Esclusione volontaria (art.80 cpv 5): revoca dopo 3 mesi. Revoca (art.81): documentazione finanziaria+IRGA+Direzione, monitoraggio 8 sett. post-revoca. Allarme TI 50K: identificare possessore cashcard anonima.\n\n• SICUREZZA (QM 13-001/13-003/13-006/13-007/13-008): SIC in divisa, badge, chiavi TRAKA. Ronde regolari. Accesso locali solo con autorizzazione e badge personale. Chiavi: registrazione ogni transazione, restituzione TRAKA fine turno, perdita chiave=informare RSS immediatamente. Personale esterno: solo con comunicazione scritta del Resp.settore. Esclusioni: inserimento VETO immediato con motivo e articolo di legge. Gestione conflitti: CR resta concentrato sul gioco, SUP_LG/SUP_FBS informano SURV e SIC prima di intervenire, colloquio in VIP Room. Denaro falso: segnalare immediatamente a SIC, trattenere banconota e cliente, chiamare Polizia, VIETATO restituire banconota falsa.\n\n• SORVEGLIANZA/CCTV (QM 14-001/14-002/14-003/14-004): SURV deve monitorare attività di gioco, redigere IR per ogni irregolarità/mancanza procedurale, salvare filmati CCTV. Camera check obbligatorio ogni turno. Guasto CCTV prima apertura: tavoli/AAGA NON in esercizio. Guasto durante giornata: interrompere esercizio fine unità di gioco. Guasto CCTV: comunicazione CFCG il giorno stesso. Accesso locale CCTV solo SURV/SIC. Registrazioni conservate minimo 4 settimane, VIETATO cancellare senza autorizzazione CFCG. Mancata segnalazione anomalie=negligenza/coinvolgimento diretto=procedimento disciplinare.\n\n• PRESENZE/HR (QM 16-003/16-005): timbratura entrata/uscita obbligatoria. Malattia: informare tempestivamente + certificato medico. Corsi aggiornamento obbligatori. Sistema disciplinare: allineamento verbale → allineamento scritto → RDI 1° → RDI 2° (può portare a disdetta). Dal 3° allineamento stesso motivo scatta RDI automatico.\n\n• CAVEAU/BACKOFFICE (QM 6-002): apertura sempre con principio quattro occhi (BOK+SIC). Conteggio fisico, confronto formulario chiusura precedente. Trapasso straordinario: avvisare SURV e SIC prima, registrare nel sistema. Assegni pre-firmati: accesso solo a 2 persone delegate. Chiavi nel TRAKA prima di uscire.\n\n• VALET PARKING: verifica tagliando/numero prima della consegna veicolo. Errore=rischio patrimoniale/sicurezza cliente.\n\n• REGOLE GENERALI: tutte le operazioni sotto CCTV. Obblighi comunicazione (art.43 LGD): segnalare immediatamente eventi che pregiudicano sicurezza/trasparenza giochi. Nuovi dipendenti: formazione LRD prima dell'impiego, refresh biennale. Dati personali (QM 1-002): documentazione buona reputazione obbligatoria, mancata presentazione=disdetta contratto.\n\nCAMPO non_conformita (STRINGA):\n- PIÙ PARAGRAFI separati da \\n\\n\n- Par 1: Descrizione del FATTO (cosa, quando, dove, chi)\n- Par 2: Spiega PERCHÉ è una non conformità, citando il regolamento/procedura/legge specifica violata (LRD, procedure interne, organigramma, ecc.)\n- Par 3 (SOLO se LOG/IR nei dati): \"Per i dettagli operativi si faccia riferimento al LOG / IR {numero}.\" Se NON c'è LOG/IR: ometti questo paragrafo, NON scrivere \"non disponibile\"\n- NON inventare fatti non presenti nei dati\n- Se CCTV nei dati: \"Dalla revisione delle immagini CCTV risulta che...\"\n\nCAMPO obiettivo (STRINGA):\n- Inizia con \"Si invita formalmente il collaboratore a:\"\n- Elenco puntato con \\n- per ogni punto\n- Minimo 3 punti SPECIFICI alla situazione\n- RIPRENDI OGNI dettaglio/indicazione dell'operatore come punto\n\nCAMPO scadenza: SEMPRE \"A partire da subito\"\nCAMPO collaboratore: Sig./Sig.ra + il segnaposto [COLLABORATORE] così com'è (il nome vero lo rimette il programma)" +
-      _AI_REGOLA_SEGNAPOSTO +
-      '\n\nREGOLE: donna→la collaboratrice/l\'impiegata, uomo→il collaboratore/l\'impiegato. Menziona reparto. Importi: CHF X\'XXX.·\nScrivi come un RESPONSABILE DI SETTORE esperto che lavora nel casinò ogni giorno, NON come un\'intelligenza artificiale. Il testo deve sembrare scritto da una persona reale. Evita frasi generiche o troppo perfette. Usa il linguaggio naturale e diretto di chi conosce le procedure. Per le soglie usa SEMPRE "pari o superiore a" (MAI "superiore a")\n\nFORMATO: JSON con 4 campi STRINGA: {"collaboratore":"...","non_conformita":"...","obiettivo":"...","scadenza":"..."}\n\nDATI:\n' +
-      prompt;
-  } else if (tipo === 'apprezzamento') {
-    sysPrompt =
-      'Sei un responsabile di settore esperto del ' +
-      _idAziendaPrompt() +
-      '. Scrivi come una persona REALE, NON come un\'AI. Genera un "Colloquio di apprezzamento" (procedura QM 16-005).\nTono: formale ma naturale, sintetico, professionale. Evidenzia il contributo positivo con fatti concreti. Frasi brevi e dirette come le scriverebbe un responsabile di settore.\n\nAbbreviazioni: DIR=Direttore, SUP_FBS=Supervisor FoBoSlot, SUP_LG=Supervisor Live Game, CAS=Cassiere, REC=Receptionist, SA=Slot Attendant, CR=Croupier, ISP=Ispettore, SIC=Sicurezza, SURV=Sorveglianza, AAGA=Apparecchi automatici da gioco.\n\nRispondi SOLO con un JSON valido con questi campi:\n- collaboratore: Sig./Sig.ra + il segnaposto [COLLABORATORE] così com\'è (il nome vero lo rimette il programma)\n- descrizione: testo del merito/apprezzamento\n- osservazioni: breve nota di apprezzamento del Resp. Settore' +
-      _AI_REGOLA_SEGNAPOSTO +
-      '\n\nDATI DA ELABORARE:\n' +
-      prompt;
-  }
-  try {
-    // solo testo anonimizzato: la foto resta sul dispositivo
-    const model = aiModello('json');
-    const messages = [{ role: 'user', content: sysPrompt }];
-    const bodyOpts = { temperature: 0.2, top_p: 0.9, max_tokens: 1500, response_format: { type: 'json_object' } };
-    let txt = await aiChat(Object.assign({ model: model, messages: messages }, bodyOpts));
-    txt = txt
-      .replace(/```json\s*/g, '')
-      .replace(/```\s*/g, '')
-      .trim();
-    const jsonMatch = txt.match(/\{[\s\S]*\}/);
-    if (jsonMatch) txt = jsonMatch[0];
-    let parsed;
-    try {
-      parsed = JSON.parse(txt);
-    } catch (pe) {
-      console.error('JSON parse error:', txt);
-      throw new Error('Risposta AI non valida');
-    }
-    // i segnaposto tornano nomi veri solo qui, in locale
-    Object.keys(parsed).forEach((k) => {
-      if (typeof parsed[k] === 'string') parsed[k] = _aiRipristina(parsed[k]);
-    });
-    if (parsed.collaboratore) {
-      const el = document.getElementById('mod-collaboratore');
-      if (el) el.value = parsed.collaboratore;
-    }
-    if (tipo === 'allineamento' || tipo === 'rdi') {
-      if (parsed.non_conformita) {
-        const el = document.getElementById('mod-non-conf');
-        if (el) el.value = parsed.non_conformita;
-      }
-      if (parsed.obiettivo) {
-        const el = document.getElementById('mod-obiettivo');
-        if (el) el.value = parsed.obiettivo;
-      }
-      if (parsed.scadenza) {
-        const el = document.getElementById('mod-scadenza');
-        if (el) el.value = parsed.scadenza;
-      }
-    } else if (tipo === 'apprezzamento') {
-      if (parsed.descrizione) {
-        const el = document.getElementById('mod-descrizione');
-        if (el) el.value = parsed.descrizione;
-      }
-      if (parsed.osservazioni) {
-        const el = document.getElementById('mod-osservazioni');
-        if (el) el.value = parsed.osservazioni;
-      }
-    }
-    if (status)
-      status.innerHTML =
-        '<span style="color:var(--c-verde,#2c6e49)">Campi compilati! Verifica e modifica se necessario.</span>';
-    // Auto-resize textarea dopo AI
-    document.querySelectorAll('#modulo-form-area textarea').forEach((ta) => {
-      if (ta.value) {
-        ta.style.height = 'auto';
-        ta.style.height = Math.max(80, ta.scrollHeight) + 'px';
-      }
-    });
-    toast("Campi compilati dall'AI!");
-  } catch (e) {
-    console.error(e);
-    const msg = e.message || 'Errore AI';
-    if (status) status.innerHTML = '<span style="color:var(--c-rosso,#c0392b)">' + escP(msg) + '</span>';
-    toast(msg);
-  }
-  if (btn) {
-    btn.disabled = false;
-    btn.textContent = 'Genera tutti i campi';
-  }
-}
-
 // ASSISTENTE TESTO
 let _assistFotoB64 = null;
 function assistenteFotoPreview(inp) {
@@ -2783,6 +2600,17 @@ async function assistenteGenera() {
     fr: '\n- IMPORTANTE: il testo finale deve essere in FRANCESE formale (standard svizzero). Mantieni nomi propri, sigle e importi CHF invariati.',
     en: '\n- IMPORTANTE: il testo finale deve essere in INGLESE professionale. Mantieni nomi propri, sigle e importi CHF invariati.',
   };
+  // abbreviazioni e principi: dall elenco delle procedure (Impostazioni), non dal codice
+  let abbreviazioni = '';
+  try {
+    const rg = await moduliRegoleCarica();
+    abbreviazioni =
+      (rg.abbreviazioni ? '\n\nABBREVIAZIONI: ' + rg.abbreviazioni : '') +
+      (rg.principi ? '\nPRINCIPI: ' + rg.principi : '');
+  } catch (e) {}
+  // risposta a un cliente o a un reclamo: chi legge non conosce le sigle interne
+  const conSigle = tipo !== 'risposta' && tipo !== 'correzione';
+  if (!conSigle) abbreviazioni += '\nNel testo scrivi le funzioni per esteso, senza sigle interne.';
   let promptText =
     'Sei un responsabile di settore esperto del ' +
     _idAziendaPrompt() +
@@ -2790,7 +2618,12 @@ async function assistenteGenera() {
     tipoLabels[tipo] +
     '.\n\n' +
     tonoLabels[tono] +
-    "\n\nREGOLE:\n- Italiano corretto e professionale, linguaggio naturale e diretto\n- Il testo deve sembrare scritto da un essere umano esperto del settore\n- Mantieni TUTTI i dettagli specifici (nomi, date, orari, importi, circostanze)\n- Usa le abbreviazioni ufficiali del casinò quando pertinente\n- Per le soglie usa SEMPRE \"pari o superiore a\" (MAI \"superiore a\")\n- NON inventare fatti non presenti nel testo originale\n- NON aggiungere saluti/chiusure se non richiesto\n- Rispondi SOLO con il testo riscritto, senza commenti o spiegazioni\n\nABBREVIAZIONI CASINO LUGANO:\nDIR=Direttore, CdA=Consiglio Amministrazione, CdD=Collegio Direzione, MgrTeam=Management Team, CO=Compliance, RLRD=Resp.LRD, RCS=Resp.Concezione Sociale, RSS=Resp.Sicurezza&Sorveglianza, R_FBS=Resp.FoBoSlot, SUP_FBS=Supervisor FoBoSlot, R_LG=Resp.Live Game, SUP_LG=Supervisor Live Game, CAS=Cassiere, REC=Receptionist, SA=Slot Attendant, GUARD=Guardaroba, BOK=Back Office, CT=Counting Team, CR=Croupier, ISP=Ispettore tavolo, SIC=Sicurezza, SURV=Sorveglianza, SECC=Sistema elettronico conteggio/controllo, AAGA=Apparecchi automatici da gioco, IR=Incident Report, SOL=Surveillance Operator Log, TRAKA=sistema gestione chiavi, GD=giornata di gioco, PLG=prodotto lordo giochi, RDI=Rapporto Disciplinare Interno, LRD=Legge riciclaggio denaro, CFCG=Commissione federale case da gioco, QM=Quality Management, VP=Valet Parking, MG=Manutenzione Giochi, FAC=Facility, PUL=Pulizie, F&C=Finanze&Controlling, F&B=Food&Beverage, MKTG=Marketing, VC=gettoni valore, NN=fiches non negoziabili, CLI/CLO=Cashless In/Out, NRT=Note Recycler Terminal, JP=Jackpot, CD=Cassa, CS=Concezione Sociale, RAP=Regolamento aziendale e del personale.\n\nPRINCIPI: Pulizia delle mani (palmi verso CCTV), Principio dei quattro occhi, Percorso più breve, Copertura CCTV (art.33 OCG-DFGP).\nSOGLIE: CHF 3'000 identificazione LRD, CHF 4'000 registrazione, CHF 15'000 notifica SURV, CHF 30'000 chiarimento speciale, CHF 50'000 fax CFCG.\nDISCIPLINARE: allineamento verbale → scritto → RDI 1° → RDI 2° (disdetta). 3° allineamento stesso motivo → RDI" +
+    '\n\nREGOLE:\n- Italiano corretto e professionale, linguaggio naturale e diretto\n- Il testo deve sembrare scritto da un essere umano esperto del settore\n- Mantieni TUTTI i dettagli specifici (nomi, date, orari, importi, circostanze)\n- Chi scrive dà pochi appunti: dì LE STESSE COSE in modo professionale e diretto, chiaro e completo, senza premesse, giri di parole o frasi che non aggiungono niente\n- Tieni tutte le informazioni, anche le motivazioni; non aggiungere richieste, promesse o motivi che non ci sono\n' +
+    (conSigle
+      ? '- Per funzioni e settori usa le sigle delle procedure senza spiegarle (SUP_FBS, SUP_LG, CAS, SURV, ISP, CR, SA, REC, HR...)\n'
+      : '') +
+    '- Per le soglie usa SEMPRE "pari o superiore a" (MAI "superiore a")\n- NON inventare fatti non presenti nel testo originale\n- NON aggiungere saluti/chiusure se non richiesto\n- Rispondi SOLO con il testo riscritto, senza commenti o spiegazioni' +
+    abbreviazioni +
     (lunghLabels[lunghezza] || '') +
     (linguaLabels[lingua] || '');
   // Modalità "solo correzione": niente riscrittura, il testo resta com'è
@@ -2809,9 +2642,13 @@ async function assistenteGenera() {
       temperature: 0.3,
       max_tokens: 2000,
     });
-    document.getElementById('assist-output').value = _aiRipristina(result).trim();
+    let esito = String(result || '');
+    if (conSigle && lingua === 'it') esito = _aiSigle(esito);
+    esito = _aiRipristina(esito).trim();
+    document.getElementById('assist-output').value = esito;
+    const avvisi = _moduloAvvisi(input, esito, [], null);
     document.getElementById('assist-output-wrap').style.display = 'block';
-    if (status) status.innerHTML = '<span style="color:var(--c-verde,#2c6e49)">Testo riscritto!</span>';
+    if (status) status.innerHTML = _moduloAvvisiHtml(avvisi, 'Testo riscritto!').replace(' prima di firmare', '');
     toast('Testo riscritto!');
   } catch (e) {
     console.error(e);
