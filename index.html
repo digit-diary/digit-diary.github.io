@@ -3258,58 +3258,58 @@
       <div class="main-card">
         <div class="card-header">Assistente · scrittura veloce</div>
         <div class="form-area">
-          <p
-            style="color: var(--muted); font-size: var(--fs-md,.875rem); margin-bottom: 16px"
-          >
-            Scrivi un testo veloce e l'AI lo riscrive in modo formale e
-            professionale, usando le procedure e regole del casinò. Nessun dato
-            viene salvato.
+          <p class="assist-nota">
+            Scrivi due appunti: diventano un testo professionale, scritto
+            conoscendo le procedure. Nomi dei collaboratori e dei clienti,
+            telefoni, indirizzi mail e IBAN riconosciuti non vengono inviati
+            all'esterno. Qui non resta salvato niente.
           </p>
-          <div class="form-row">
+          <div class="field">
+            <label for="assist-input">I tuoi appunti</label>
+            <textarea
+              id="assist-input"
+              placeholder="Es: ricordare ai cassieri che nel cambio valuta le banconote vanno contate davanti al cliente, da subito"
+            ></textarea>
+          </div>
+          <div class="assist-scelte">
             <div class="field">
-              <label>Tipo di testo</label>
-              <select id="assist-tipo">
-                <option value="mail_formale">
-                  Mail formale (a Direzione / HR / CFCG)
-                </option>
-                <option value="mail_colleghi">
-                  Mail colleghi / comunicazione interna
-                </option>
-                <option value="nota_collaboratore">
-                  Nota al collaboratore
-                </option>
-                <option value="comunicazione_servizio">
-                  Comunicazione di servizio
-                </option>
-                <option value="segnalazione">Segnalazione / rapporto</option>
-                <option value="risposta">Risposta a richiesta / reclamo</option>
-                <option value="libero">
-                  Testo libero (migliora solo la forma)
-                </option>
-                <option value="correzione">
-                  Solo correzione (grammatica e refusi, testo intatto)
-                </option>
+              <label for="assist-tipo">Che cosa scrivi</label>
+              <select id="assist-tipo" onchange="assistenteTipoCambiato()">
+                <option value="mail">Mail</option>
+                <option value="nota_collaboratore">Nota al collaboratore</option>
+                <option value="comunicazione_servizio">Comunicazione di servizio</option>
+                <option value="segnalazione">Segnalazione o rapporto</option>
+                <option value="risposta">Risposta a richiesta o reclamo</option>
+                <option value="libero">Testo libero</option>
+                <option value="correzione">Solo correzione degli errori</option>
               </select>
             </div>
             <div class="field">
-              <label>Tono</label>
+              <label for="assist-destinatario" title="Interno: colleghi, Direzione, HR. Esterno: clienti, CFCG, ditte (niente sigle e procedure interne)">Per chi</label>
+              <select id="assist-destinatario">
+                <option value="interno">Interno</option>
+                <option value="esterno">Esterno</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="assist-tono">Tono</label>
               <select id="assist-tono">
                 <option value="formale">Formale</option>
-                <option value="cordiale">Cordiale ma professionale</option>
-                <option value="diretto">Diretto e conciso</option>
+                <option value="cordiale">Cordiale</option>
+                <option value="diretto">Diretto</option>
               </select>
             </div>
             <div class="field">
-              <label>Lunghezza</label>
+              <label for="assist-lunghezza">Lunghezza</label>
               <select id="assist-lunghezza">
                 <option value="auto">Automatica</option>
-                <option value="breve">Breve (poche righe)</option>
+                <option value="breve">Breve</option>
                 <option value="media">Media</option>
                 <option value="lunga">Dettagliata</option>
               </select>
             </div>
             <div class="field">
-              <label>Lingua</label>
+              <label for="assist-lingua">Lingua</label>
               <select id="assist-lingua">
                 <option value="it">Italiano</option>
                 <option value="de">Tedesco</option>
@@ -3318,181 +3318,41 @@
               </select>
             </div>
           </div>
-          <div class="field" style="margin-bottom: 16px">
-            <label
-              >Il tuo testo
-              <small
-                style="
-                  color: var(--muted);
-                  font-weight: 300;
-                  text-transform: none;
-                  letter-spacing: 0;
-                  font-size: var(--fs-xs,.75rem);
-                "
-                >Scrivi in modo veloce, anche appunti – l'AI sistema
-                tutto</small
-              ></label
-            >
-            <textarea
-              id="assist-input"
-              placeholder="Es: scrivi a hr che domani mario rossi è malato e serve sostituto per turno sera cassa..."
-              style="min-height: 120px"
-            ></textarea>
+          <div class="assist-azioni">
+            <button class="btn-salva" id="btn-assist-gen" onclick="assistenteGenera()">Scrivi il testo</button>
+            <button class="btn-secondario" onclick="assistenteReset()">Pulisci tutto</button>
           </div>
-          <div class="field" style="margin-bottom: 16px">
-            <label
-              >Foto allegata
-              <small
-                style="
-                  color: var(--muted);
-                  font-weight: 300;
-                  text-transform: none;
-                  letter-spacing: 0;
-                  font-size: var(--fs-xs,.75rem);
-                "
-                >Opzionale – l'AI analizzerà anche l'immagine</small
-              ></label
-            >
-            <div
-              style="
-                display: flex;
-                gap: 10px;
-                align-items: center;
-                flex-wrap: wrap;
-              "
-            >
-              <button
-                class="btn-secondario"
-                onclick="document.getElementById('assist-foto-input').click()"
-                style="
-                  font-size: var(--fs-sm,.8125rem);
-                  padding: 8px 16px;
-                "
-              >
-                Allega foto
-              </button>
-              <input
-                type="file"
-                id="assist-foto-input"
-                accept="image/*"
-                style="display: none"
-                onchange="assistenteFotoPreview(this)"
-              />
-              <span
-                id="assist-foto-name"
-                style="font-size: var(--fs-sm,.8125rem); color: var(--muted)"
-                >Nessuna foto</span
-              >
-              <button
-                id="assist-foto-remove"
-                onclick="assistenteFotoRimuovi()"
-                style="
-                  display: none;
-                  background: none;
-                  border: 1px solid var(--accent);
-                  color: var(--accent);
-                  padding: 4px 10px;
-                  border-radius: 2px;
-                  font-size: var(--fs-xs,.75rem);
-                  font-weight: 700;
-                  cursor: pointer;
-                  font-family: &quot;Source Sans 3&quot;, sans-serif;
-                "
-              >
-                Rimuovi
-              </button>
+          <div id="assist-status" role="status" aria-live="polite"></div>
+          <div id="assist-output-wrap" style="display: none">
+            <div class="field" id="assist-oggetto-riga">
+              <label for="assist-oggetto">Oggetto</label>
+              <div class="assist-riga">
+                <input type="text" id="assist-oggetto" />
+                <button class="btn-secondario" onclick="assistenteCopia('oggetto')">Copia oggetto</button>
+              </div>
             </div>
-            <div
-              id="assist-foto-preview"
-              style="display: none; margin-top: 10px"
-            >
-              <img
-                id="assist-foto-img"
-                style="
-                  max-width: 300px;
-                  max-height: 200px;
-                  border-radius: 3px;
-                  border: 1px solid var(--line);
-                "
-              />
-            </div>
-          </div>
-          <div
-            style="
-              display: flex;
-              gap: 10px;
-              align-items: center;
-              flex-wrap: wrap;
-            "
-          >
-            <button
-              class="btn-salva"
-              id="btn-assist-gen"
-              onclick="assistenteGenera()"
-            >
-              Riscrivi con AI
-            </button>
-            <span
-              id="assist-status"
-              style="font-size: var(--fs-sm,.8125rem); color: var(--muted)"
-            ></span>
-          </div>
-          <div id="assist-output-wrap" style="display: none; margin-top: 20px">
             <div class="field">
-              <label>Risultato</label>
-              <textarea
-                id="assist-output"
-                readonly
-                style="
-                  min-height: 180px;
-                  background: var(--paper2);
-                  font-size: var(--fs-base,.9375rem);
-                  line-height: 1.6;
-                "
-              ></textarea>
+              <label for="assist-output">Testo pronto <small>si può correggere qui</small></label>
+              <textarea id="assist-output"></textarea>
             </div>
-            <div
-              style="
-                display: flex;
-                gap: 10px;
-                margin-top: 10px;
-                flex-wrap: wrap;
-              "
-            >
-              <button
-                class="btn-salva"
-                onclick="assistenteCopia()"
-                style="
-                  font-size: var(--fs-sm,.8125rem);
-                  padding: 10px 20px;
-                "
-              >
-                Copia negli appunti
-              </button>
-              <button
-                class="btn-secondario"
-                onclick="assistenteGenera()"
-                style="
-                  font-size: var(--fs-sm,.8125rem);
-                  padding: 10px 20px;
-                "
-              >
-                Riprova
-              </button>
-              <button
-                class="btn-salva"
-                onclick="assistenteReset()"
-                style="
-                  background: var(--paper2);
-                  color: var(--muted);
-                  border: 1px solid var(--line);
-                  font-size: var(--fs-sm,.8125rem);
-                  padding: 10px 20px;
-                  box-shadow: none;
-                "
-              >
-                Pulisci tutto
-              </button>
+            <div class="assist-azioni">
+              <button class="btn-salva" onclick="assistenteCopia()">Copia testo</button>
+              <button class="btn-secondario" onclick="assistenteRitocca('breve')">Più breve</button>
+              <button class="btn-secondario" onclick="assistenteRitocca('formale')">Più formale</button>
+              <button class="btn-secondario" onclick="assistenteRitocca('cordiale')">Più cordiale</button>
+              <button class="btn-secondario" id="assist-indietro" onclick="assistenteIndietro()">Testo di prima</button>
+            </div>
+            <div class="field">
+              <label for="assist-cambia">Cambia qualcosa</label>
+              <div class="assist-riga">
+                <input
+                  type="text"
+                  id="assist-cambia"
+                  placeholder="Es: togli l'ultima frase, aggiungi che vale da lunedì"
+                  onkeydown="if (event.key === 'Enter') assistenteCambia()"
+                />
+                <button class="btn-secondario" onclick="assistenteCambia()">Cambia</button>
+              </div>
             </div>
           </div>
         </div>
@@ -3645,6 +3505,7 @@
     <script src="js/ai.js"></script>
     <script src="js/moduli.js"></script>
     <script src="js/moduli-testi.js"></script>
+    <script src="js/assistente.js"></script>
     <script src="js/modelli-documenti.js"></script>
     <script src="js/formazione.js"></script>
     <script src="js/punti-proposte.js"></script>

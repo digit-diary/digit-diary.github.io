@@ -17,7 +17,7 @@
  */
 
 // ---------------------------------------------------------------- nomi
-const _AI_SEGNAPOSTO_RE = /\[\s*(COLLABORATORE|CLIENTE)(?:\s*(\d+))?\s*\]/gi;
+const _AI_SEGNAPOSTO_RE = /\[\s*(COLLABORATORE|CLIENTE|PERSONA|DATO)(?:\s*(\d+))?\s*\]/gi;
 let _aiNomiMappa = []; // { seg, nome, scritto, intero } della chiamata in corso
 const _AI_TITOLO_RE = /^(?:sig\.?\s?ra|sig\.?\s?na|signor[ae]?|sig|s\.re)\.?\s+/i;
 const _AI_PARTICELLE = new Set(
@@ -101,7 +101,8 @@ const _AI_CLIENTE_SCRITTO = new RegExp(
     ")))((?:\\p{Lu}[\\p{L}'’-]+)(?:\\s+\\p{Lu}[\\p{L}'’-]+){0,3})",
   'gu',
 );
-function _aiNascondiClienti(testo, altra, tranne) {
+function _aiNascondiClienti(testo, altra, tranne, tipo) {
+  const T = tipo || 'CLIENTE';
   const re =
     altra ||
     /((?:^|[^\p{L}])(?:client[ei]|ospit[ei]|giocat(?:ore|rice|ori))\s*:?\s+(?:(?:sig\.?\s?ra|sig\.?\s?r?|signor[ae]?|s\.re)\.?\s+)?)((?:\p{Lu}[\p{L}'’-]+)(?:\s+\p{Lu}[\p{L}'’-]+){0,3})/giu;
@@ -114,9 +115,9 @@ function _aiNascondiClienti(testo, altra, tranne) {
     if (!k) return tutto;
     const scritto = parole.slice(0, k).join(' ');
     if (tranne && tranne(scritto)) return tutto;
-    let v = _aiNomiMappa.find((x) => x.tipo === 'CLIENTE' && x.scritto.toLowerCase() === scritto.toLowerCase());
+    let v = _aiNomiMappa.find((x) => x.tipo === T && x.scritto.toLowerCase() === scritto.toLowerCase());
     if (!v) {
-      v = { tipo: 'CLIENTE', seg: _aiSeg('CLIENTE'), nome: scritto, scritto, intero: true };
+      v = { tipo: T, seg: _aiSeg(T), nome: scritto, scritto, intero: true };
       _aiNomiMappa.push(v);
       trovati.push(v);
     }
@@ -125,18 +126,34 @@ function _aiNascondiClienti(testo, altra, tranne) {
   // lo stesso cliente nominato di nuovo piu avanti, anche con il solo cognome
   trovati.forEach((v) => {
     [v.scritto].concat(v.scritto.split(/\s+/).filter((x) => x.length >= 4)).forEach((p) => {
-      out = out.replace(_aiNomeRe(p), (t, a, m) =>
-        /^\p{Lu}/u.test(m) && !_AI_PAROLE_COMUNI.has(m.toLowerCase()) ? a + v.seg : t,
+      // cognome che e anche una parola comune: solo con la maiuscola dentro la frase
+      out = out.replace(_aiNomeRe(p), (t, a, m, pos, tutto) =>
+        /^\p{Lu}/u.test(m) && (!_AI_PAROLE_COMUNI.has(m.toLowerCase()) || !_aiInizioFrase(tutto.slice(0, pos) + a))
+          ? a + v.seg
+          : t,
       );
     });
   });
   return out;
 }
+// "dott. Ferri", "Sig.ra Conti"
+const _AI_PERSONA_TITOLO =
+  /((?:^|[^\p{L}])(?:[Ss]ig\.?\s?(?:ra|na)|[Ss]ig\.?|[Ss]ignor[ae]?|[Dd]ott\.?\s?(?:ssa)?|[Dd]r\.?\s?(?:ssa)?|[Aa]vv\.?|[Ii]ng\.?|[Pp]rof\.?\s?(?:ssa)?)\.?\s+)((?:\p{Lu}[\p{L}'’-]+)(?:\s+\p{Lu}[\p{L}'’-]+){0,2})/gu;
+// indirizzi mail, IBAN e telefoni
+const _AI_CONTATTI =
+  /[\w.+-]+@[\w-]+(?:\.[\w-]+)+|\b[A-Z]{2}(?=(?:\s?[A-Z]?\d){10})\d{2}(?:\s?[A-Z0-9]{4}){3,7}(?:\s?[A-Z0-9]{1,3})?\b|(?<![\d.,'’])(?:(?:\+|00)[1-9]\d(?:[\s./-]?\(?0?\)?\d){8,10}|0\d{2}[\s./-]?\d{3}[\s./-]?\d{2}[\s./-]?\d{2})(?!\d)/g;
+function _aiNascondiContatti(testo) {
+  return testo.replace(_AI_CONTATTI, (x) => {
+    let v = _aiNomiMappa.find((y) => y.tipo === 'DATO' && y.scritto === x);
+    if (!v) _aiNomiMappa.push((v = { tipo: 'DATO', seg: _aiSeg('DATO'), nome: x, scritto: x, intero: true }));
+    return v.seg;
+  });
+}
 function _aiAnonimizza(testo, nomi) {
   _aiNomiMappa = [];
   let out = String(testo || '');
   if (!out.trim()) return out;
-  out = _aiNascondiClienti(out);
+  out = _aiNascondiClienti(_aiNascondiContatti(out));
   // prima dei collaboratori: il nome di un cliente puo essere anche quello di un collega.
   // Chi e in anagrafica con nome e cognome, o e la persona del modulo, non diventa un cliente
   const chiave = (n) => _aiSenzaTitolo(n).toLowerCase().split(/\s+/).sort().join(' ');
@@ -211,7 +228,8 @@ function _aiAnonimizza(testo, nomi) {
         return a + segna(p, m, false);
       });
     });
-  return _aiTogliNascita(out);
+  // ultima: persone esterne con il titolo davanti (chi era in anagrafica e gia un segnaposto)
+  return _aiTogliNascita(_aiNascondiClienti(out, _AI_PERSONA_TITOLO, null, 'PERSONA'));
 }
 // "(ITA 22.04.1974)" accanto al cliente: non si invia e non va scambiata per la data del fatto.
 // Il programma la rimette dopo il nome, la prima volta che compare
@@ -240,10 +258,16 @@ function _aiRipristina(testo) {
   let t = String(testo || '');
   // "Sig.ra [COLLABORATORE] Sig.ra [COLLABORATORE]" -> una volta sola
   t = t.replace(
-    new RegExp('(' + S + '\\[\\s*(?:COLLABORATORE|CLIENTE)(?:\\s*\\d+)?\\s*\\])(?:\\s+' + S + '\\1)+', 'gi'),
+    new RegExp(
+      '(' + S + '\\[\\s*(?:COLLABORATORE|CLIENTE|PERSONA|DATO)(?:\\s*\\d+)?\\s*\\])(?:\\s+' + S + '\\1)+',
+      'gi',
+    ),
     '$1',
   );
-  t = t.replace(new RegExp('(\\[\\s*(COLLABORATORE|CLIENTE)(?:\\s*\\d+)?\\s*\\])(?:\\s+' + S + '\\1)+', 'gi'), '$1');
+  t = t.replace(
+    new RegExp('(\\[\\s*(COLLABORATORE|CLIENTE|PERSONA|DATO)(?:\\s*\\d+)?\\s*\\])(?:\\s+' + S + '\\1)+', 'gi'),
+    '$1',
+  );
   return _aiRimettiNascita(t).replace(_AI_SEGNAPOSTO_RE, (tutto, tipo, n) => {
     const seg = '[' + tipo.toUpperCase() + (n && parseInt(n) > 1 ? ' ' + parseInt(n) : '') + ']';
     const m = _aiNomiMappa.find((x) => x.seg === seg);
@@ -251,7 +275,7 @@ function _aiRipristina(testo) {
   });
 }
 const _AI_REGOLA_SEGNAPOSTO =
-  '\n- Le persone compaiono come segnaposto [COLLABORATORE], [COLLABORATORE 2], [CLIENTE]...: lasciali ESATTAMENTE così, scrivi ognuno una volta sola per frase e non inventare nomi';
+  '\n- Le persone compaiono come segnaposto [COLLABORATORE], [COLLABORATORE 2], [CLIENTE], [PERSONA], e i contatti come [DATO]: lasciali ESATTAMENTE così, scrivi ognuno una volta sola per frase e non inventare nomi';
 
 // ---------------------------------------------------------------- lei o lui
 // 'f', 'm' oppure '' quando non si capisce. testo: gia con i segnaposto
@@ -358,8 +382,23 @@ function _moduloVersoImporti(dati) {
   return dato.v < dovuto.v ? 'sfavore' : 'favore';
 }
 // ---------------------------------------------------------------- numeri: persi o aggiunti
+const _MODULO_MESI = [
+  'gennaio|januar|janvier|january',
+  'febbraio|februar|février|february',
+  'marzo|märz|mars|march',
+  'aprile|april|avril',
+  'maggio|mai|may',
+  'giugno|juni|juin|june',
+  'luglio|juli|juillet|july',
+  'agosto|august|août',
+  'settembre|september|septembre',
+  'ottobre|oktober|octobre|october',
+  'novembre|november',
+  'dicembre|dezember|décembre|december',
+];
 function _moduloNumeri(testo) {
-  let t = ' ' + String(testo || '') + ' ';
+  // i contatti non sono numeri del fatto: si controllano a parte
+  let t = ' ' + String(testo || '').replace(_AI_CONTATTI, ' ') + ' ';
   const out = new Set();
   const togli = (re, fn) => {
     t = t.replace(re, (...a) => {
@@ -374,8 +413,29 @@ function _moduloNumeri(testo) {
   togli(/\b(\d{1,2})[./-](\d{1,2})[./-](\d{4}|\d{2})\b/g, (m, g, me, a) =>
     [g.padStart(2, '0'), me.padStart(2, '0'), a.length === 2 ? '20' + a : a].join('.'),
   );
+  // "5 gennaio 2027" = 05.01.2027, "5 gennaio" = 05.01 (anche nelle altre lingue)
+  _MODULO_MESI.forEach((nomi, i) => {
+    const me = String(i + 1).padStart(2, '0');
+    const data = (g, a) => g.padStart(2, '0') + '.' + me + (a ? '.' + a : '');
+    togli(
+      new RegExp(
+        '(?<!\\d)(\\d{1,2})(?:[.°º]|st|nd|rd|th|er)?\\s+(?:' + nomi + ')(?!\\p{L})(?:,?\\s+(\\d{4})(?!\\d))?',
+        'giu',
+      ),
+      (m, g, a) => data(g, a),
+    );
+    togli(new RegExp('(?<!\\p{L})(?:' + nomi + ')\\s+(\\d{1,2})(?!\\d)(?:,?\\s+(\\d{4})(?!\\d))?', 'giu'), (m, g, a) =>
+      data(g, a),
+    );
+  });
   togli(/\b([01]?\d|2[0-3]):([0-5]\d)\b/g, (m, h, mi) => h.padStart(2, '0') + ':' + mi);
   togli(/\bore\s+([01]?\d|2[0-3])[.,]([0-5]\d)\b/gi, (m, h, mi) => h.padStart(2, '0') + ':' + mi);
+  // "alle 14" = 14:00
+  togli(
+    /\b(?:alle|dalle|ore|um)\s+(?:ore\s+)?([01]?\d|2[0-3])(?![\d.,:'’]*\d|\s*(?:chf|eur))/gi,
+    (m, h) => h.padStart(2, '0') + ':00',
+  );
+  togli(/\b([01]?\d|2[0-3])\s*(?:uhr|h|heures?)\b/gi, (m, h) => h.padStart(2, '0') + ':00');
   // importi e altri numeri: 4'210,50 = 4210.50 = 4210.5
   togli(/\d{1,3}(?:['’ .]\d{3})+(?:[.,]\d{1,2})?(?!\d)|\d+(?:[.,]\d{1,2})?(?!\d)/g, (m) => {
     let x = m.replace(/['’ ]/g, '');
@@ -389,7 +449,12 @@ function _moduloNumeri(testo) {
 function _moduloNumeriDiversi(prima, dopo) {
   const a = _moduloNumeri(prima);
   const b = _moduloNumeri(dopo);
-  return { persi: [...a].filter((x) => !b.has(x)), nuovi: [...b].filter((x) => !a.has(x)) };
+  // "05.01" e "05.01.2027" sono lo stesso giorno, se l anno e scritto da una parte sola
+  const manca = (x, dove) =>
+    !dove.has(x) &&
+    !(/^\d\d\.\d\d$/.test(x) && [...dove].some((y) => y.startsWith(x + '.'))) &&
+    !(/^\d\d\.\d\d\.\d{4}$/.test(x) && dove.has(x.slice(0, 5)));
+  return { persi: [...a].filter((x) => manca(x, b)), nuovi: [...b].filter((x) => manca(x, a)) };
 }
 
 // ---------------------------------------------------------------- procedure citate

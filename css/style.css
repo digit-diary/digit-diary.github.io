@@ -9938,16 +9938,71 @@ body:not(.piano-segn-mostra):not(.segn-aperte):has(#page-piano.active #piano-avv
 body:not(.piano-segn-mostra):not(.segn-aperte):has(#page-piano.active #piano-avvisi-mese) #rischio-alerts-container {
   display: none !important;
 }
-/* Assistente al telefono: le tendine restano nel riquadro (prima la scritta lunga
-   della prima voce allargava la colonna e tagliava le frecce) */
-#page-assistente .form-row > .field {
-  min-width: 0;
+/* Assistente (v481): prima gli appunti, poi le scelte; al telefono due per riga */
+.assist-nota {
+  color: var(--muted);
+  font-size: var(--fs-md, 0.875rem);
+  margin-bottom: 16px;
 }
-#page-assistente .field select {
+#assist-input {
+  min-height: 120px;
+}
+.assist-scelte {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 0 14px;
+}
+#page-assistente .field {
+  min-width: 0;
+  margin-bottom: 14px;
+}
+#page-assistente label small {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 400;
+}
+.assist-scelte select {
   width: 100%;
-  max-width: 100%;
   min-width: 0;
   text-overflow: ellipsis;
+}
+.assist-scelte select:disabled {
+  opacity: 0.5;
+}
+.assist-azioni,
+.assist-riga {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.assist-azioni {
+  margin: 10px 0 16px;
+}
+#page-assistente .assist-azioni button,
+#page-assistente .assist-riga button {
+  width: auto;
+  margin: 0;
+  min-height: 40px;
+  padding: 8px 16px;
+  font-size: var(--fs-sm, 0.8125rem);
+}
+.assist-riga input {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+#assist-status {
+  font-size: var(--fs-sm, 0.8125rem);
+  color: var(--muted);
+  margin-bottom: 16px;
+}
+#assist-output {
+  line-height: 1.6;
+}
+@media (max-width: 600px) {
+  .assist-scelte {
+    grid-template-columns: 1fr 1fr;
+  }
 }
 @media (max-width: 600px) {
   .pam-tit,

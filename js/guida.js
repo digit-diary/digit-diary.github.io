@@ -181,8 +181,10 @@ function GUIDA_CAPITOLI() {
       titolo: 'Assistente (scrittura veloce)',
       vis: () => _guidaVis('assistente'),
       righe: [
-        "Aiuta a scrivere testi di servizio: comunicazioni, richieste, correzione di bozze, traduzioni nelle lingue dell'azienda.",
-        '<b>Non vanno mai inseriti dati personali dei clienti o dei colleghi</b>: si scrive in forma generica.',
+        'Si scrivono due appunti e si preme <b>Scrivi il testo</b>: mail (con oggetto, saluto e chiusura), comunicazioni, note, segnalazioni, correzione di bozze, anche in tedesco, francese e inglese. Il programma tiene conto delle procedure caricate in Impostazioni.',
+        '<b>Per chi</b>: con <b>Esterno</b> (clienti, CFCG, ditte) il testo non usa sigle e procedure interne.',
+        'Il testo si corregge direttamente; <b>Più breve</b>, <b>Più formale</b>, <b>Più cordiale</b> e <b>Cambia</b> lo ritoccano, <b>Testo di prima</b> torna indietro.',
+        "I nomi in anagrafica, i clienti e le persone con il titolo davanti (Sig., dott.), i telefoni, gli indirizzi mail e gli IBAN vengono sostituiti prima dell'invio. <b>Altri dati personali non vanno scritti</b>.",
         'Il testo prodotto è sempre da rileggere e correggere prima di usarlo.',
       ],
     },

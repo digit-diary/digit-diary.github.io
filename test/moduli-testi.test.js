@@ -207,6 +207,30 @@ eq(
   [1, 0],
   'dichiarazione inventata',
 );
+// Assistente (v481): contatti e persone esterne, date e ore scritte in modo diverso
+{
+  const t =
+    'Gentile dott. Ferri, tel 079 123 45 67 o +41 91 123 45 67, a.ferri@prova.ch, IBAN CH93 0076 2011 6238 5295 7. Sig. Verdi Luca avvisato, poi Ferri risponde.';
+  const an = M.a(t, []);
+  eq(/ferri|079|\+41|prova|CH93|verdi/i.test(an), false, 'contatti e persone esterne non inviati');
+  eq(M.r(an), t, 'contatti: andata e ritorno identica');
+  eq(
+    M.a("alla CD08 BERTOLDO ANNA paga CHF 3'000, LOG 7834, 14.12.2026", []).includes('[DATO'),
+    false,
+    'importi, casse e date non sono contatti',
+  );
+  const z = { persi: [], nuovi: [] };
+  eq(M.n('il 05.01.2027 alle 14', 'il 5 gennaio 2027, alle ore 14:00'), z, 'stessa data e ora');
+  eq(M.n('5 gennaio alle 14', 'am 5. Januar 2027 um 14:00 Uhr'), z, 'stessa data in tedesco');
+  eq(M.n('5 gennaio alle 9', 'le 5 janvier à 9h'), z, 'francese');
+  eq(
+    M.n('5 gennaio alle 14', '6 gennaio alle 15'),
+    { persi: ['05.01', '14:00'], nuovi: ['06.01', '15:00'] },
+    'data e ora cambiate',
+  );
+  eq(M.n('05.01.2026', '05.01.2027').persi.length, 1, 'anno cambiato');
+  eq(M.n('alle 14 CHF 20', 'alle 14 CHF 20'), z, 'uguale');
+}
 eq(/CHF 15'000|TRAKA|5-002/.test(src), false, 'le procedure non stanno nel codice pubblico');
 // "Migliora testo" senza procedura e senza "Dalla revisione delle immagini" (22/12/2026)
 {
