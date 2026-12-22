@@ -93,8 +93,17 @@ function _aiSeg(tipo) {
   return '[' + tipo + (n ? ' ' + (n + 1) : '') + ']';
 }
 // clienti: le parole con la maiuscola dopo "cliente", "ospite", "giocatore" (anche con Sig.)
-function _aiNascondiClienti(testo) {
+// clienti senza la parola "cliente" davanti: "il S.re ROSSI Mario" o "Rossi Mario (ITA 01.02.1970)"
+const _AI_NASCITA = '\\((?:[A-Z]{2,3}[\\s,.-]+)?(?:nat[oa]\\s+(?:il\\s+)?)?\\d{1,2}[./-]\\d{1,2}[./-]\\d{4}\\)';
+const _AI_CLIENTE_SCRITTO = new RegExp(
+  "((?:^|[^\\p{L}])(?:[Ss]\\.re\\s+|(?:[Ss]ig\\.?\\s?(?:ra)?\\.?\\s+)?(?=(?:\\p{Lu}[\\p{L}'’-]+\\s+){1,4}" +
+    _AI_NASCITA +
+    ")))((?:\\p{Lu}[\\p{L}'’-]+)(?:\\s+\\p{Lu}[\\p{L}'’-]+){0,3})",
+  'gu',
+);
+function _aiNascondiClienti(testo, altra, tranne) {
   const re =
+    altra ||
     /((?:^|[^\p{L}])(?:client[ei]|ospit[ei]|giocat(?:ore|rice|ori))\s*:?\s+(?:(?:sig\.?\s?ra|sig\.?\s?r?|signor[ae]?|s\.re)\.?\s+)?)((?:\p{Lu}[\p{L}'’-]+)(?:\s+\p{Lu}[\p{L}'’-]+){0,3})/giu;
   const trovati = [];
   let out = testo.replace(re, (tutto, prima, nome) => {
@@ -104,6 +113,7 @@ function _aiNascondiClienti(testo) {
     while (k < parole.length && /^\p{Lu}/u.test(parole[k]) && !_AI_NON_NOMI.test(parole[k])) k++;
     if (!k) return tutto;
     const scritto = parole.slice(0, k).join(' ');
+    if (tranne && tranne(scritto)) return tutto;
     let v = _aiNomiMappa.find((x) => x.tipo === 'CLIENTE' && x.scritto.toLowerCase() === scritto.toLowerCase());
     if (!v) {
       v = { tipo: 'CLIENTE', seg: _aiSeg('CLIENTE'), nome: scritto, scritto, intero: true };
@@ -127,6 +137,20 @@ function _aiAnonimizza(testo, nomi) {
   let out = String(testo || '');
   if (!out.trim()) return out;
   out = _aiNascondiClienti(out);
+  // prima dei collaboratori: il nome di un cliente puo essere anche quello di un collega.
+  // Chi e in anagrafica con nome e cognome, o e la persona del modulo, non diventa un cliente
+  const chiave = (n) => _aiSenzaTitolo(n).toLowerCase().split(/\s+/).sort().join(' ');
+  const noti = new Set(
+    (nomi || [])
+      .concat(((typeof collaboratoriCache !== 'undefined' && collaboratoriCache) || []).map((c) => c.nome))
+      .map(chiave),
+  );
+  const delModulo = new Set((nomi || []).flatMap((n) => chiave(n).split(' ')));
+  out = _aiNascondiClienti(
+    out,
+    _AI_CLIENTE_SCRITTO,
+    (n) => noti.has(chiave(n)) || (!/\s/.test(n) && delModulo.has(n.toLowerCase())),
+  );
   const visti = {};
   const persone = [];
   const aggiungi = (n, principale) => {
@@ -187,7 +211,27 @@ function _aiAnonimizza(testo, nomi) {
         return a + segna(p, m, false);
       });
     });
-  return out;
+  return _aiTogliNascita(out);
+}
+// "(ITA 22.04.1974)" accanto al cliente: non si invia e non va scambiata per la data del fatto.
+// Il programma la rimette dopo il nome, la prima volta che compare
+function _aiTogliNascita(testo) {
+  return testo.replace(new RegExp('(\\[CLIENTE(?: \\d+)?\\])\\s*(' + _AI_NASCITA + ')', 'g'), (t, seg, nascita) => {
+    const v = _aiNomiMappa.find((x) => x.seg === seg);
+    if (!v || v.nascita) return t;
+    v.nascita = nascita;
+    return seg;
+  });
+}
+function _aiRimettiNascita(testo) {
+  return _aiNomiMappa.reduce(
+    (t, v) => {
+      if (!v.nascita || v.nascitaMessa || !t.includes(v.seg)) return t;
+      v.nascitaMessa = true;
+      return t.replace(v.seg, () => v.seg + ' ' + v.nascita);
+    },
+    String(testo || ''),
+  );
 }
 // nella risposta tornano i nomi: per intero la persona del modulo e chi era scritto per intero,
 // gli altri come li ha scritti l utente (mai un nome che nel testo non c era)
@@ -200,7 +244,7 @@ function _aiRipristina(testo) {
     '$1',
   );
   t = t.replace(new RegExp('(\\[\\s*(COLLABORATORE|CLIENTE)(?:\\s*\\d+)?\\s*\\])(?:\\s+' + S + '\\1)+', 'gi'), '$1');
-  return t.replace(_AI_SEGNAPOSTO_RE, (tutto, tipo, n) => {
+  return _aiRimettiNascita(t).replace(_AI_SEGNAPOSTO_RE, (tutto, tipo, n) => {
     const seg = '[' + tipo.toUpperCase() + (n && parseInt(n) > 1 ? ' ' + parseInt(n) : '') + ']';
     const m = _aiNomiMappa.find((x) => x.seg === seg);
     return m ? (m.intero ? m.nome : m.scritto) : tutto;
@@ -298,15 +342,18 @@ function _aiSigle(testo) {
 // (caso del 22/12/2026: "a favore del cliente" con meno soldi consegnati; l AI lo ripeteva)
 function _moduloVersoImporti(dati) {
   const t = String(dati || '');
-  const num = "(EUR|CHF|Euro)\\.?\\s*(\\d[\\d'’.,]*\\d|\\d)";
+  const n = "(\\d[\\d'’.,]*\\d|\\d)";
+  // "EUR 4210,50" oppure "4210,50 in banconote euro"
+  const num =
+    '(?:(EUR|CHF|Euro)\\.?\\s*' + n + '|' + n + '\\s*(?:in\\s+)?(?:banconote\\s+|gettoni\\s+)?(EUR|CHF|Euro)\\b)';
   const cerca = (verbo) => {
     const m = t.match(new RegExp(verbo + '[^;\\n]{0,90}?' + num, 'i'));
     if (!m) return null;
-    const v = [..._moduloNumeri(m[2])][0];
-    return v ? { valuta: m[1].toUpperCase().slice(0, 2), v: parseFloat(v) } : null;
+    const v = [..._moduloNumeri(m[2] || m[3])][0];
+    return v ? { valuta: (m[1] || m[4]).toUpperCase().slice(0, 2), v: parseFloat(v) } : null;
   };
   const dovuto = cerca('(?:registrat[ao]|dovut[ao]|spettante)');
-  const dato = cerca('(?:consegnat[ao]|pagat[ao]|versat[ao]|dat[oi])');
+  const dato = cerca('\\b(?:consegnat[ao]|consegna|fornit[ao]|fornisce|pagat[ao]|versat[ao]|dat[oi])\\b');
   if (!dovuto || !dato || dovuto.valuta !== dato.valuta || dovuto.v === dato.v) return '';
   return dato.v < dovuto.v ? 'sfavore' : 'favore';
 }
@@ -442,15 +489,20 @@ function _moduloPromptGenere(g) {
       ? '\nLa persona è un UOMO: "il collaboratore", "il Sig. [COLLABORATORE]", ovunque.'
       : '';
 }
-function _moduloPromptCampi(tipo) {
+function _moduloPromptCampi(tipo, soloFatto) {
   if (tipo === 'apprezzamento')
     return 'CAMPI DEL JSON, in quest’ordine:\n- descrizione (testo): che cosa ha fatto, in 1-3 frasi che cominciano con "In data ..." o "Nel mese di ..." se c’è, poi "la collaboratrice Sig.ra [COLLABORATORE]" o "il collaboratore Sig. [COLLABORATORE]".\n- osservazioni (testo): UNA frase, "Ringraziamo la Sig.ra [COLLABORATORE] per ..." (o "il Sig."), legata a quel fatto, senza raccontarlo di nuovo.';
-  return 'CAMPI DEL JSON, in quest’ordine:\n- analisi (testo, non va nel documento): elenca i fatti degli appunti uno per uno; per gli importi: quanto era dovuto, quanto è stato consegnato, chi ha avuto di MENO; che cosa si contraddice; quale procedura è adatta.\n- fatto (testo): un paragrafo in ordine di tempo con TUTTI i fatti elencati nell’analisi. Comincia con "In data ..., alle ore ..., presso ..." (solo le parti che ci sono), poi "la collaboratrice Sig.ra [COLLABORATORE]" o "il collaboratore Sig. [COLLABORATORE]"; dopo basta "la collaboratrice" o "il collaboratore". Il cliente compra, cambia o deposita; CAS vende, registra o consegna. Gli importi seguono i numeri: se il cliente ha ricevuto meno del dovuto la differenza è a SUO SFAVORE, anche se negli appunti c’è scritto "a favore". Una spiegazione data dalla persona si riporta in modo neutro. Un LOG o un IR si cita alla fine ("Per i dettagli si rimanda al LOG ..." o "all’IR ...") SOLO se il numero è negli appunti.\n- valutazione (testo): un paragrafo di 2-4 frasi che chi legge capisce senza aprire la procedura. "La procedura QM (codice) prevede che ..." spiegando con chiarezza la parte che riguarda questo fatto; poi che cosa, fra i fatti degli appunti, non è conforme e, se la procedura lo dice, a che cosa serve quel passaggio. Non ripetere data, luogo e importi. Una procedura, due solo se indispensabile. Se fra quelle elencate nessuna tratta questo comportamento scrivi solo: "Il comportamento non è conforme a [procedura da indicare]."\n- obiettivi (elenco di 1-3 testi): che cosa deve fare la persona perché QUESTO fatto non si ripeta; frase chiara e precisa che comincia con un verbo all’infinito minuscolo. Solo ciò che chiedono la procedura o gli appunti; ogni mancanza un punto; niente tempi in minuti, firme o passaggi inventati, niente punti generici.\n- scadenza (testo): il termine scritto negli appunti, altrimenti "A partire da subito".';
+  return (
+    'CAMPI DEL JSON, in quest’ordine:\n- analisi (testo, non va nel documento): elenca i fatti degli appunti uno per uno; per gli importi: quanto era dovuto, quanto è stato consegnato, chi ha avuto di MENO; che cosa si contraddice; quale procedura è adatta.\n- fatto (testo): un paragrafo in ordine di tempo con TUTTI i fatti elencati nell’analisi. Comincia con "In data ..., alle ore ..., presso ..." (solo le parti che ci sono: se manca la data comincia dall’ora, mai "in data non specificata"). Se il fatto emerge dalle immagini la prima frase comincia con "Dalla revisione delle immagini CCTV si rileva che" e poi data, ora e luogo. Poi "la collaboratrice Sig.ra [COLLABORATORE]" o "il collaboratore Sig. [COLLABORATORE]"; dopo basta "la collaboratrice" o "il collaboratore". Il cliente compra, cambia o deposita; CAS vende, registra o consegna. Gli importi seguono i numeri: se il cliente ha ricevuto meno del dovuto la differenza è a SUO SFAVORE, anche se negli appunti c’è scritto "a favore". Una spiegazione data dalla persona si riporta in modo neutro. Un LOG o un IR si cita alla fine ("Per i dettagli si rimanda al LOG ..." o "all’IR ...") SOLO se il numero è negli appunti.\n- valutazione (testo): SEMPRE presente, un paragrafo di 3-4 frasi che chi legge capisce senza aprire la procedura, in quest’ordine: 1) "La procedura QM (codice) prevede che ..." con i passaggi che riguardano questo fatto; 2) quale di questi passaggi non risulta rispettato e perché lo si vede dai fatti; 3) perché quel passaggio è importante, in modo concreto (per esempio: ciò che si consegna al cliente deve corrispondere a ciò che è registrato). Tono fermo e professionale ma senza giudizi: mai "grave", "negligenza", "inaccettabile". Non raccontare di nuovo il fatto. Una procedura, due solo se indispensabile. Se fra quelle elencate nessuna tratta questo comportamento scrivi solo: "Il comportamento non è conforme a [procedura da indicare]."' +
+    (soloFatto
+      ? ''
+      : '\n- obiettivi (elenco di 1-3 testi): che cosa deve fare la persona perché QUESTO fatto non si ripeta; frase chiara e precisa che comincia con un verbo all’infinito minuscolo. Solo ciò che chiedono la procedura o gli appunti; ogni mancanza un punto; niente tempi in minuti, firme o passaggi inventati, niente punti generici.\n- scadenza (testo): il termine scritto negli appunti, altrimenti "A partire da subito".')
+  );
 }
 // esempio di stile (fatto inventato): il modello imita il registro, non il contenuto
 const _MODULO_ESEMPIO =
-  '\n\nESEMPIO (fatto inventato: imita il modo, NON copiare fatti o frasi):\nappunti: "14.03.2025 20:15 lasciata aperta porta deposito dopo consegna merce, chiusa da un collega alle 20:40, dice che si è dimenticato"\nfatto: "In data 14.03.2025, alle ore 20:15, il collaboratore Sig. [COLLABORATORE] ha lasciato aperta la porta del deposito dopo la consegna della merce. La porta è stata chiusa da un collega alle ore 20:40. Il collaboratore ha riferito di essersene dimenticato."\nvalutazione: "La procedura QM 99-001 prevede che il deposito venga chiuso a ogni uscita; in questa occasione non è stato fatto."\nobiettivi: ["chiudere la porta del deposito a ogni uscita"]';
-function _moduloPromptGenera(tipo, genere, regoleTesto, dati, livello) {
+  '\n\nESEMPIO (fatto inventato: imita il modo, NON copiare fatti o frasi):\nappunti: "14.03.2025 20:15 lasciata aperta porta deposito dopo consegna merce, chiusa da un collega alle 20:40, dice che si è dimenticato"\nfatto: "In data 14.03.2025, alle ore 20:15, il collaboratore Sig. [COLLABORATORE] ha lasciato aperta la porta del deposito dopo la consegna della merce. La porta è stata chiusa da un collega alle ore 20:40. Il collaboratore ha riferito di essersene dimenticato."\nvalutazione: "La procedura QM 99-001 prevede che il deposito venga chiuso a ogni uscita e che chi esce per ultimo ne verifichi la chiusura. Dai fatti risulta che questa verifica non è stata eseguita, poiché la porta è rimasta aperta fino all’intervento di un collega. Il controllo è necessario affinché alla merce acceda soltanto il personale autorizzato."\nobiettivi: ["chiudere la porta del deposito a ogni uscita"]';
+function _moduloPromptGenera(tipo, genere, regoleTesto, dati, livello, soloFatto) {
   return (
     'Sei un responsabile di settore del ' +
     _idAziendaPrompt() +
@@ -467,7 +519,10 @@ function _moduloPromptGenera(tipo, genere, regoleTesto, dati, livello) {
     regoleTesto +
     (tipo === 'apprezzamento' ? '' : _MODULO_ESEMPIO) +
     '\n\n' +
-    _moduloPromptCampi(tipo) +
+    _moduloPromptCampi(tipo, soloFatto) +
+    (soloFatto
+      ? '\nGli appunti possono essere già un testo quasi finito: tieni tutti i dettagli e, se è adatta, la procedura che vi è citata.'
+      : '') +
     '\n\nRispondi SOLO con il JSON.\n\nAPPUNTI:\n' +
     dati
   );
@@ -504,7 +559,7 @@ function _moduloPulisci(t, dati) {
 function _moduloComponi(tipo, r, genere, dati) {
   if (tipo === 'apprezzamento')
     return { descrizione: _moduloPulisci(r.descrizione, dati), osservazioni: _moduloPulisci(r.osservazioni, dati) };
-  const fatto = _moduloPulisci(r.fatto, dati);
+  const fatto = _moduloInizioFatto(_moduloPulisci(r.fatto, dati), dati);
   const val = _moduloPulisci(r.valutazione, dati);
   const punti = (Array.isArray(r.obiettivi) ? r.obiettivi : String(r.obiettivi || '').split('\n'))
     .map((x) =>
@@ -583,6 +638,8 @@ function _moduloAvvisi(dati, testo, daControllare, rg, regoleTesto) {
   const n = _moduloNumeriDiversi(dati, testo);
   const nelleRegole = _moduloNumeri(regoleTesto || '');
   n.nuovi = n.nuovi.filter((x) => !nelleRegole.has(x));
+  if (n.persi.length) out.push('Dati dei tuoi appunti che nel testo non trovo: ' + n.persi.join(', '));
+  if (n.nuovi.length) out.push('Numeri che non erano nei tuoi appunti: ' + n.nuovi.join(', '));
   // parole messe in bocca alla persona (prova vera del 22/12/2026)
   if (
     /\bha(?:nno)?\s+(?:riferito|dichiarato|ammesso|affermato|spiegato|riconosciuto|confermato)\b/i.test(testo) &&
@@ -590,6 +647,10 @@ function _moduloAvvisi(dati, testo, daControllare, rg, regoleTesto) {
   )
     out.push('Il testo riporta una dichiarazione della persona che non era nei tuoi appunti: toglila se non è vera');
   if (rg) {
+    if (!rg.regole.length)
+      out.push(
+        'L’elenco delle procedure è vuoto: un amministratore lo carica in Impostazioni › Settori e moduli › Procedure citate nei moduli',
+      );
     const c = _moduliRegoleCitate(testo, dati, rg);
     if (c.fuori.length) out.push('Procedure citate che non sono nel tuo elenco: ' + c.fuori.join(', '));
     if (c.daControllare.length)
@@ -609,6 +670,62 @@ function _moduloAvvisiHtml(avvisi, inizio) {
         '</ul></div>'
       : '')
   );
+}
+// la data del fatto c e? le date di nascita non contano
+function _moduloHaData(dati) {
+  const t = String(dati || '');
+  if (/\b\d{1,2}°?\s+(?:gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic)/i.test(t)) return true;
+  const minimo = new Date().getFullYear() - 5;
+  return [...t.matchAll(/\b\d{1,2}[./-]\d{1,2}[./-](\d{4}|\d{2})\b/g)].some(
+    (m) => +(m[1].length === 2 ? '20' + m[1] : m[1]) >= minimo,
+  );
+}
+// uguale per "Genera tutti i campi" e per "Migliora testo": nomi nascosti (mappa di QUESTA
+// chiamata), verso degli importi, avvisi, procedure adatte
+function _moduloPrepara(tipo, dati, campoNome, rg) {
+  const verso = _moduloVersoImporti(dati);
+  const controlli = [];
+  const giusto = (t) =>
+    verso
+      ? t.replace(/\ba\s+(s?favore)\s+(del|della|dei)\s+(client\w)/gi, (m, f, d, c) => 'a ' + verso + ' ' + d + ' ' + c)
+      : t;
+  if (giusto(dati) !== dati)
+    controlli.push(
+      'Avevi scritto "a ' +
+        (verso === 'favore' ? 'sfavore' : 'favore') +
+        ' del cliente", ma dagli importi il cliente ha ricevuto ' +
+        (verso === 'favore' ? 'di più' : 'di meno') +
+        ': nel testo c’è "a ' +
+        verso +
+        '"',
+    );
+  if (tipo !== 'apprezzamento' && !_moduloHaData(dati)) controlli.push('Manca la data del fatto: aggiungila nel testo');
+  const anon = _aiAnonimizza(giusto(dati), [campoNome]);
+  const regole =
+    tipo === 'apprezzamento'
+      ? '\n\nSIGLE: ' + rg.abbreviazioni
+      : _moduliRegoleTesto(rg, _moduliRegoleAdatte(rg.regole, dati));
+  return { giusto, controlli, anon, mappa: _aiNomiMappa, regole };
+}
+// da dove si sa il fatto resta sempre scritto (titolare 22/12/2026: "lo dice la CCTV, cioè la SURV");
+// una data che manca non diventa "in data non specificata"
+function _moduloInizioFatto(fatto, dati) {
+  let t = String(fatto || '').replace(
+    /\bin data\s+(?:non (?:specificata|indicata|precisata|nota)|sconosciuta|da (?:specificare|indicare))\s*,?\s*(\p{L})/giu,
+    (m, x, pos) => (pos === 0 ? x.toUpperCase() : x),
+  );
+  if (
+    t &&
+    /\b(?:cctv|videosorveglianza|(?:immagini|revisione|visione|filmat[oi])\s+(?:delle?|dei|di)?\s*(?:immagini|telecamer[ae]|filmat[oi]|video))/i.test(
+      dati,
+    ) &&
+    !/\b(?:cctv|immagini|filmat[oi]|videosorveglianza|telecamer[ae])\b/i.test(t)
+  )
+    t =
+      'Dalla revisione delle immagini CCTV si rileva che' +
+      (/^(?:in data|alle ore|alle|il giorno|presso)\b/i.test(t) ? ', ' : ' ') +
+      (/^(?:\[|Sig|[A-Z]{2})/.test(t) ? t : t[0].toLowerCase() + t.slice(1));
+  return t;
 }
 async function generaModuloAI(tipo) {
   const dati = _moduloVal('ai-gen-prompt');
@@ -650,39 +767,7 @@ async function generaModuloAI(tipo) {
       "L'AI sta compilando i campi..." + (_moduloFotoB64 ? ' (la foto resta locale, non viene inviata)' : '');
   try {
     const rg = await moduliRegoleCarica();
-    // nomi in anagrafica e clienti -> segnaposto (mappa di QUESTA chiamata)
-    const verso = _moduloVersoImporti(dati);
-    const controlli = [];
-    const giusto = (t) =>
-      verso
-        ? t.replace(
-            /\ba\s+(s?favore)\s+(del|della|dei)\s+(client\w)/gi,
-            (m, f, d, c) => 'a ' + verso + ' ' + d + ' ' + c,
-          )
-        : t;
-    if (giusto(dati) !== dati)
-      controlli.push(
-        'Avevi scritto "a ' +
-          (verso === 'favore' ? 'sfavore' : 'favore') +
-          ' del cliente", ma dagli importi il cliente ha ricevuto ' +
-          (verso === 'favore' ? 'di più' : 'di meno') +
-          ': nel testo c’è "a ' +
-          verso +
-          '"',
-      );
-    if (
-      tipo !== 'apprezzamento' &&
-      !/\b\d{1,2}[./-]\d{1,2}[./-]\d{2,4}\b|\b\d{1,2}°?\s+(?:gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic)/i.test(
-        dati,
-      )
-    )
-      controlli.push('Manca la data del fatto: aggiungila nel testo');
-    const anon = _aiAnonimizza(giusto(dati), [campoNome]);
-    const mappa = _aiNomiMappa;
-    const regole =
-      tipo === 'apprezzamento'
-        ? '\n\nSIGLE: ' + rg.abbreviazioni
-        : _moduliRegoleTesto(rg, _moduliRegoleAdatte(rg.regole, dati));
+    const { giusto, controlli, anon, mappa, regole } = _moduloPrepara(tipo, dati, campoNome, rg);
     let r = await _moduloChiediJson(_moduloPromptGenera(tipo, genere, regole, anon, _moduloVal('mod-livello')));
     if (status) status.textContent = 'Rilettura del testo: fatti, importi, procedure...';
     let riletto = false;
@@ -756,6 +841,24 @@ async function miglioraTesto(fieldId, contesto) {
   }
   try {
     const rg = await moduliRegoleCarica();
+    // la non conformità ha sempre fatto + procedura, come con "Genera tutti i campi" (22/12/2026:
+    // qui la procedura spariva). Gli altri campi cambiano solo la forma
+    if (fieldId === 'mod-non-conf') {
+      const tipo = document.getElementById('mod-livello') ? 'rdi' : 'allineamento';
+      const p = _moduloPrepara(tipo, testo, campoNome, rg);
+      const r = await _moduloChiediJson(
+        _moduloPromptGenera(tipo, genere, p.regole, p.anon, _moduloVal('mod-livello'), true),
+      );
+      _aiNomiMappa = p.mappa;
+      const nc = _moduloComponi(tipo, r, genere, testo).non_conformita;
+      const nuovo = _aiRipristina(_aiSigle(p.giusto(_moduloAccorda(nc, genere)))).trim();
+      if (!nuovo) throw new Error('Risposta AI vuota: riprova');
+      _moduloScrivi(fieldId, nuovo);
+      const avvisi = _moduloAvvisi(testo, nuovo, p.controlli, rg, p.regole);
+      if (avvisi.length) await mostraAvviso('• ' + avvisi.join('\n• '), { titolo: 'Testo migliorato: da controllare' });
+      else toast('Testo migliorato!');
+      return;
+    }
     const anon = _aiAnonimizza(testo, [campoNome]);
     const mappa = _aiNomiMappa;
     const migliorato = await aiChat({
@@ -768,7 +871,7 @@ async function miglioraTesto(fieldId, contesto) {
             _idAziendaPrompt() +
             '. Riscrivi il testo per un documento formale (' +
             contesto +
-            '): migliora SOLO la forma, tieni tutti i fatti e la stessa lunghezza o meno.\n' +
+            '): migliora la forma e tieni tutti i fatti; non serve essere brevi, serve essere chiari.\n' +
             _MODULO_STILE +
             _AI_REGOLA_SEGNAPOSTO +
             _moduloPromptGenere(genere) +
@@ -790,10 +893,11 @@ async function miglioraTesto(fieldId, contesto) {
   } catch (e) {
     console.error(e);
     toast(e && e.message ? e.message : 'Errore AI');
-  }
-  if (btn) {
-    btn.disabled = false;
-    btn.textContent = 'Migliora testo con AI';
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = 'Migliora testo con AI';
+    }
   }
 }
 

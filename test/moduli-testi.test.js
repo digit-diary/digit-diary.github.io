@@ -18,7 +18,7 @@ const M = new Function(
   'collaboratoriCache',
   '_idAziendaPrompt',
   src +
-    ';return {a:_aiAnonimizza,r:_aiRipristina,g:_moduloGenere,acc:_moduloAccorda,n:_moduloNumeriDiversi,ad:_moduliRegoleAdatte,p:_moduliRegolePulisci,c:_moduliRegoleCitate,pr:_moduloPromptGenera,comp:_moduloComponi,sg:_aiSigle,ve:_moduloVersoImporti,av:_moduloAvvisi,mappa:()=>_aiNomiMappa};',
+    ';return {a:_aiAnonimizza,r:_aiRipristina,g:_moduloGenere,acc:_moduloAccorda,n:_moduloNumeriDiversi,ad:_moduliRegoleAdatte,p:_moduliRegolePulisci,c:_moduliRegoleCitate,pr:_moduloPromptGenera,comp:_moduloComponi,sg:_aiSigle,ve:_moduloVersoImporti,av:_moduloAvvisi,pp:_moduloPrepara,hd:_moduloHaData,campi:_moduloPromptCampi,mappa:()=>_aiNomiMappa};',
 )(
   persone.map((nome) => ({ nome })),
   () => 'Casinò',
@@ -208,5 +208,74 @@ eq(
   'dichiarazione inventata',
 );
 eq(/CHF 15'000|TRAKA|5-002/.test(src), false, 'le procedure non stanno nel codice pubblico');
+// "Migliora testo" senza procedura e senza "Dalla revisione delle immagini" (22/12/2026)
+{
+  const RG = M.p({
+    regole: [
+      {
+        codice: '99-003',
+        titolo: 'Cambi',
+        parole: 'valuta,placche',
+        testo: 'si verificano i valori',
+        controllata: true,
+      },
+    ],
+  });
+  const t =
+    'Dalla revisione delle immagini CCTV si rileva che alle ore 20:15 presso CD03 si presenta il S.re VERDINI Aldo (ITA 01.02.1970) che vuole banconote euro con CHF 4000 in placche. (vendita valuta)\nLa somma correttamente registrata nel sistema corrisponde a Euro 4210,50, tuttavia CAS Bianchi Nora fornisce al cliente solo 3210,50 in banconote euro, quindi 1000 euro in meno.';
+  const p = M.pp('rdi', t, 'Sig.ra Bianchi Nora', RG);
+  eq(/verdini|aldo|1970|bianchi/i.test(p.anon), false, 'cliente senza la parola cliente e nascita: non inviati');
+  eq(M.r(p.anon), t, 'nome e nascita tornano identici');
+  M.pp('rdi', t, 'Sig.ra Bianchi Nora', RG);
+  eq(
+    M.r('[CLIENTE] ha chiesto. [CLIENTE] ha avuto meno.'),
+    'VERDINI Aldo (ITA 01.02.1970) ha chiesto. VERDINI Aldo ha avuto meno.',
+    'nascita solo la prima volta',
+  );
+  eq(
+    M.a('arriva il S.re VERDINI Luca (ITA 01.02.1970)', []),
+    'arriva il S.re [CLIENTE]',
+    'cliente con il nome di un collega',
+  );
+  eq(
+    M.a('il S.re Verdi Luca e il S.re Bianchi', ['Bianchi Nora']),
+    'il S.re [COLLABORATORE 2] e il S.re [COLLABORATORE]',
+    'chi e in anagrafica resta collaboratore',
+  );
+  eq(M.ve(t), 'sfavore', 'importo prima della valuta, "fornisce"');
+  eq(
+    [/99-003/.test(p.regole), p.controlli],
+    [true, ['Manca la data del fatto: aggiungila nel testo']],
+    'procedura proposta; la nascita non e la data',
+  );
+  eq([M.hd('il 14.12.2026'), M.hd('5 marzo'), M.hd('ITA 01.02.1970')], [true, true, false], 'data del fatto');
+  const nc = (f, v) => M.comp('rdi', { fatto: f, valutazione: v }, 'f', t).non_conformita;
+  eq(
+    nc('In data non specificata, alle ore 20:15, presso CD03, X.', 'La procedura QM 99-003 prevede Y.'),
+    'Dalla revisione delle immagini CCTV si rileva che, alle ore 20:15, presso CD03, X.\n\nLa procedura QM 99-003 prevede Y.',
+    'CCTV sempre all inizio, niente data non specificata',
+  );
+  eq(
+    nc('Dalla revisione delle immagini CCTV si rileva che X.', 'V.'),
+    'Dalla revisione delle immagini CCTV si rileva che X.\n\nV.',
+    'CCTV non ripetuta',
+  );
+  eq(
+    M.comp('rdi', { fatto: 'Alle ore 20:15 X.', valutazione: 'V.' }, 'f', 'alle 20:15 X').non_conformita,
+    'Alle ore 20:15 X.\n\nV.',
+    'CCTV non inventata',
+  );
+  eq(
+    [/obiettivi/.test(M.campi('rdi', true)), /obiettivi/.test(M.campi('rdi'))],
+    [false, true],
+    'solo la non conformita',
+  );
+  eq(
+    M.av('alle 20:15 EUR 4210,50', "alle 20:15 EUR 4'210.50 e CHF 77", [], null),
+    ['Numeri che non erano nei tuoi appunti: 77'],
+    'numeri aggiunti',
+  );
+  eq(M.av('EUR 4210,50', 'x', [], M.p({})).length, 2, 'dato perso ed elenco vuoto');
+}
 console.log(ok + ' superati, ' + ko + ' falliti');
 process.exit(ko ? 1 : 0);
