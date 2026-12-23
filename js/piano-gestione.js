@@ -815,7 +815,7 @@ function _renderPianoTurniCard() {
         (t.tipo === 'DIURNO' ? ' selected' : '') +
         '>DIURNO</option><option' +
         (t.tipo === 'NOTTURNO' ? ' selected' : '') +
-        '>NOTTURNO</option></select></td><td><input type="color" value="' +
+        '>NOTTURNO</option></select></td><td><input type="color" list="pt-colori" value="' +
         (t.colore && /^#[0-9a-fA-F]{6}$/.test(t.colore) ? t.colore : '#ffffff') +
         '" onchange="salvaPianoTurno(' +
         t.id +
@@ -855,6 +855,14 @@ function _renderPianoTurniCard() {
         ')">Elimina</button></td></tr>';
     });
   h += '</tbody></table></div>';
+  // i colori gia' dati alle altre sigle, da scegliere con un clic
+  h +=
+    '<datalist id="pt-colori">' +
+    [...new Set(_pianoTurniReparto().map((t) => String(t.colore || '').toUpperCase()))]
+      .filter((c) => /^#[0-9A-F]{6}$/.test(c))
+      .map((c) => '<option value="' + c + '"></option>')
+      .join('') +
+    '</datalist>';
   h +=
     '<div class="add-tipo-row" style="margin-top:8px"><div class="field"><label>Codice</label><input type="text" id="pt-nuovo-codice" placeholder="S9" style="width:80px"></div>' +
     '<div class="field"><label>Area</label><input type="text" id="pt-nuovo-gruppo" placeholder="SALA" style="width:110px"></div>' +

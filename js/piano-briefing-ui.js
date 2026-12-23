@@ -695,16 +695,18 @@ async function _renderPianoBriefingTab() {
         '</span></button>' +
         '<button class="btn-export brief-btn brief-btn-col" style="padding-left:7px;padding-right:7px" title="Scegli colore o formato" onclick="event.stopPropagation();briefColoriToggle()">&#9662;</button>' +
         '<div id="brief-colori-bar" style="display:none;position:absolute;top:110%;left:0;z-index:1000;background:var(--paper);border:1px solid var(--line);border-radius:4px;padding:8px;box-shadow:0 4px 14px rgba(0,0,0,.25);white-space:nowrap">' +
-        PIANO_COLORI_CELLA.map(
-          (c) =>
-            '<span data-c="' +
-            c +
-            '" onclick="briefColoreApplica(\'' +
-            c +
-            '\')" style="display:inline-block;width:22px;height:22px;background:' +
-            c +
-            ';border:1px solid #999;border-radius:3px;margin:2px;cursor:pointer;vertical-align:middle"></span>',
-        ).join('') +
+        PIANO_COLORI_CELLA.concat(_briefColoriUsati(righe))
+          .map(
+            (c) =>
+              '<span data-c="' +
+              c +
+              '" onclick="briefColoreApplica(\'' +
+              c +
+              '\')" style="display:inline-block;width:22px;height:22px;background:' +
+              c +
+              ';border:1px solid #999;border-radius:3px;margin:2px;cursor:pointer;vertical-align:middle"></span>',
+          )
+          .join('') +
         '<button data-c="" class="btn-export" style="font-size:var(--fs-sm,.8125rem);padding:2px 8px;margin-left:6px;vertical-align:middle" onclick="briefColoreApplica(null)">Nessuno</button>' +
         '<span style="display:inline-block;width:1px;height:20px;background:var(--line);margin:0 8px;vertical-align:middle"></span>' +
         '<button class="btn-export" style="font-size:var(--fs-sm,.8125rem);font-weight:700;padding:2px 10px;vertical-align:middle" title="Grassetto sulle celle o righe marcate (vista e stampa)" onclick="briefFormatoApplica(\'b\')">G</button> ' +
@@ -1430,6 +1432,34 @@ async function briefTestoApplica(col) {
   toast(col ? 'Testo colorato (' + n + ')' : 'Colore del testo tolto (' + n + ')');
   renderPiano();
 }
+// sfondo di una cella senza colore proprio: sigla del turno, numero cassa, nome evidenziato
+function _briefSfondoDiBase(r, campo) {
+  const c =
+    campo === 'turno'
+      ? _pianoColore(r.turno)
+      : campo === 'cd'
+        ? r.cd && '#FFFF00'
+        : campo === 'nome'
+          ? _coloreExcel(r.col) || (r.fm && '#FFFF00')
+          : '';
+  return c || '';
+}
+// colori che si vedono nel briefing di oggi e mancano nella tavolozza (es. il verde delle casse)
+function _briefColoriUsati(righe) {
+  const visti = new Set(PIANO_COLORI_CELLA.map((c) => c.toUpperCase()).concat('#FFFFFF'));
+  const out = [];
+  (righe || []).forEach((r) => {
+    const colori = Object.keys(r.cs || {}).map((k) => _stileCella(r.cs[k]).c);
+    colori.push(_briefSfondoDiBase(r, 'turno'), _briefSfondoDiBase(r, 'nome'));
+    colori.forEach((c) => {
+      const C = String(c || '').toUpperCase();
+      if (!/^#[0-9A-F]{6}$/.test(C) || visti.has(C)) return;
+      visti.add(C);
+      out.push(C);
+    });
+  });
+  return out.slice(0, 8);
+}
 function briefCopiaFormato() {
   const b = document.getElementById('brief-colori-bar');
   if (b) b.style.display = 'none';
@@ -1440,7 +1470,11 @@ function briefCopiaFormato() {
   }
   const k = [...selC][0];
   const r = _briefState.righe[parseInt(k.split('|')[0])];
-  window._briefFormatoCopiato = (r && r.cs && r.cs[k.split('|')[1]]) || null;
+  const campo = k.split('|')[1];
+  const stR = _stileCella(r && r.cs && r.cs[campo]);
+  // si copia il colore che si VEDE: anche quello della sigla (Piano > Turni), non solo quello dato a mano
+  if (r && !stR.c) stR.c = _briefSfondoDiBase(r, campo);
+  window._briefFormatoCopiato = _stileStr(stR);
   const st = _stileCella(window._briefFormatoCopiato);
   toast(
     'Formato copiato' +
@@ -1549,6 +1583,7 @@ function briefColoriToggle() {
     s.style.outlineOffset = on ? '1px' : '0';
   });
   b.style.display = 'block';
+  _popColoriPosiziona(b);
 }
 // SEMPLICE come nel piano: clicchi le righe per MARCARLE (bordo arancione),
 // poi scegli il colore in alto e si applica alle righe marcate

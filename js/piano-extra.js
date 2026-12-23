@@ -1573,6 +1573,30 @@ if (!window._popupCloseBound) {
       bb.style.display = 'none';
   });
 }
+// La tavolozza sta SOPRA la pagina, agganciata al suo bottone e sempre intera nello schermo:
+// dentro il riquadro (che taglia quello che esce) a destra se ne vedeva solo un pezzo
+function _popColoriPosiziona(pop) {
+  if (!pop || pop.style.display === 'none' || !pop.parentElement) return;
+  const a = pop.parentElement.getBoundingClientRect();
+  const W = document.documentElement.clientWidth;
+  const H = window.innerHeight;
+  pop.style.position = 'fixed';
+  pop.style.maxWidth = W - 16 + 'px';
+  pop.style.boxSizing = 'border-box';
+  pop.style.whiteSpace = 'normal';
+  pop.style.width = 'max-content';
+  pop.style.left = Math.max(8, Math.min(a.left, W - 8 - pop.offsetWidth)) + 'px';
+  const sotto = a.bottom + 4;
+  const sopra = a.top - 4 - pop.offsetHeight;
+  pop.style.top = (sotto + pop.offsetHeight > H - 8 && sopra >= 8 ? sopra : sotto) + 'px';
+}
+if (!window._popColoriBound) {
+  window._popColoriBound = true;
+  const segui = () =>
+    ['piano-colori-pop', 'brief-colori-bar'].forEach((id) => _popColoriPosiziona(document.getElementById(id)));
+  window.addEventListener('scroll', segui, true);
+  window.addEventListener('resize', segui);
+}
 function pianoColoriToggle() {
   const p = document.getElementById('piano-colori-pop');
   if (!p) return;
@@ -1602,6 +1626,7 @@ function pianoColoriToggle() {
     s.style.outlineOffset = on ? '1px' : '0';
   });
   p.style.display = 'block';
+  _popColoriPosiziona(p);
 }
 async function pianoApplicaColore(colore) {
   const p = document.getElementById('piano-colori-pop');
