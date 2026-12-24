@@ -6463,6 +6463,18 @@ body.ge-trascino * {
   background: rgba(44, 110, 73, 0.12);
   color: var(--c-verde, #2c6e49);
 }
+.fzp-card:not(.ok) {
+  border-left-color: var(--c-rosso, #c0392b);
+}
+.fzp-card:not(.ok) .fzp-stato,
+.fzp-avvisi.fzp-errore {
+  background: rgba(192, 57, 43, 0.12);
+  color: var(--c-rosso, #c0392b);
+}
+.fzp-rosso,
+.fzp-numeri .fzp-rosso b {
+  color: var(--c-rosso, #c0392b);
+}
 .fzp-numeri {
   display: flex;
   gap: 18px;

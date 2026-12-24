@@ -22,6 +22,9 @@
  *  - finita: formazione svolta nella scheda Formazione (storico HR), competenza
  *    certificata (il livello si aggiorna da solo), punti a formatore e allievo se gli
  *    incentivi sono attivi.
+ *  - v483: presti e notti a scelta, formatori anche con altri turni (il loro turno passa a chi
+ *    lo puo fare), solo proposte corrette dalla piu semplice, alternative con altre date o altri
+ *    formatori quando si cambiano meno turni.
  * Le formazioni si salvano nella tabella moduli (tipo formazione_piano), come i fogli
  * dei cambi turno: resta lo storico di ognuno.
  */
@@ -128,6 +131,35 @@ function _formSequenza(comp, n) {
   for (let i = 0; i < nd; i++) out.push({ codice: m.diurni[i % lD], fase: 'D' });
   for (let i = 0; i < n - nd; i++) out.push({ codice: m.notti[i % lN], fase: 'N' });
   return out;
+}
+// sequenza con i PRESTI e le NOTTI scelti (es. 2 e 3)
+function _formSequenzaDN(comp, nd, nn) {
+  const m = _formModello(comp);
+  const d = m.diurni || [];
+  const no = m.notti || [];
+  const out = [];
+  for (let i = 0; i < nd && d.length; i++) out.push({ codice: d[i % d.length], fase: 'D' });
+  for (let i = 0; i < nn && no.length; i++) out.push({ codice: no[i % no.length], fase: 'N' });
+  return out;
+}
+// presti e notti proposti per la competenza scelta (secondo il modello dei turni)
+function formazioneProponiGiorni(pre) {
+  const sel = document.getElementById('fz-comp');
+  const comp = sel && _formCompetenze().find((c) => c.key === sel.value);
+  if (!comp) return;
+  const m = _formModello(comp);
+  const seq = _formSequenza(comp, (pre && pre.n) || 5);
+  [
+    ['fz-nd', 'D', m.diurni, pre && pre.nd],
+    ['fz-nn', 'N', m.notti, pre && pre.nn],
+  ].forEach(([id, fase, turni, dato]) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const ha = !!(turni || []).length;
+    el.disabled = !ha;
+    el.value = !ha ? 0 : dato != null ? dato : seq.filter((x) => x.fase === fase).length;
+    el.title = ha ? 'Turni del modello: ' + turni.join(', ') : 'Nessun turno di questo tipo nel modello';
+  });
 }
 // formatori di una competenza: spunta fmt_<chiave> nelle competenze del collaboratore
 function _formFormatori(compKey) {
@@ -719,7 +751,7 @@ async function formazioneNuova(pre) {
     ) +
     riga(
       'Competenza',
-      '<select id="fz-comp" onchange="formazioneAggiornaFormatori()" style="width:100%;padding:6px 8px">' +
+      '<select id="fz-comp" onchange="formazioneAggiornaFormatori();formazioneProponiGiorni()" style="width:100%;padding:6px 8px">' +
         comps
           .map(
             (c) =>
@@ -740,7 +772,7 @@ async function formazioneNuova(pre) {
     riga(
       'Formatori diurni',
       '<div id="fz-box-d"></div>',
-      "Uno o più: per ogni giorno si prende il primo libero, nell'ordine scelto.",
+      'Uno o più, in ordine di preferenza. Vanno bene anche se in quei giorni hanno sala, reception, notti o riposo.',
     ) +
     riga(
       'Formatori notti',
@@ -748,10 +780,20 @@ async function formazioneNuova(pre) {
     ) +
     riga(
       'Giorni',
-      '<input id="fz-n" type="number" min="1" max="10" value="' +
-        (parseInt(pre.n) || 5) +
-        '" style="width:80px;padding:6px 8px">',
-      'Di fila, con i turni del modello del reparto (prima i diurni, poi le notti).',
+      '<label>Presti <input id="fz-nd" type="number" min="0" max="10" style="width:64px;padding:6px 8px"></label> &nbsp; <label>Notti <input id="fz-nn" type="number" min="0" max="10" style="width:64px;padding:6px 8px"></label>' +
+        '<div style="margin-top:6px"><select id="fz-modo" style="width:100%;padding:6px 8px">' +
+        [
+          ['pausa', 'Di fila, al massimo un giorno libero in mezzo'],
+          ['fila', 'Sempre di fila'],
+          ['sparsi', 'Anche sparsi nel periodo (segue i turni che i formatori hanno già)'],
+        ]
+          .map(
+            (o) =>
+              '<option value="' + o[0] + '"' + (pre.modo === o[0] ? ' selected' : '') + '>' + escP(o[1]) + '</option>',
+          )
+          .join('') +
+        '</select></div>',
+      'Prima i presti, poi le notti, con i turni del modello del reparto.',
     ) +
     riga(
       'Periodo',
@@ -764,11 +806,13 @@ async function formazioneNuova(pre) {
         '" min="' +
         oggi +
         '">',
-      'Anche in un altro mese o a cavallo di due mesi (al massimo 3 mesi). I giorni di una proposta stanno dentro lo stesso mese.',
+      'Le date esatte (es. dal 10 al 15) o un periodo più lungo, al massimo 3 mesi. Se nel periodo i formatori hanno altri turni, il programma li dà a chi li può fare. I giorni di una proposta stanno dentro lo stesso mese.',
     ) +
     riga(
       'Preferenze',
-      '<label style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="fz-weekend" checked> notti nel fine settimana se possibile</label>',
+      '<label style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="fz-weekend"' +
+        (pre.weekend === false ? '' : ' checked') +
+        '> notti nel fine settimana se possibile</label>',
     ) +
     riga(
       'Tempo di ricerca',
@@ -780,7 +824,12 @@ async function formazioneNuova(pre) {
   // scelte di una finestra precedente: si riparte da capo
   delete window._selPers['fz-fmt-d'];
   delete window._selPers['fz-fmt-n'];
-  formazioneAggiornaFormatori(pre.formatore);
+  formazioneAggiornaFormatori(pre.formatoriD || pre.formatore, pre.formatoriN);
+  formazioneProponiGiorni(pre);
+  if (pre.formatoriN && String(pre.formatoriN) !== String(pre.formatoriD)) {
+    document.getElementById('fz-stessi').checked = false;
+    document.getElementById('fz-box-n').hidden = false;
+  }
   await new Promise((fine) => {
     document.getElementById('fz-no').onclick = () => {
       _formTogliAllievoProvvisorio();
@@ -848,13 +897,21 @@ async function formazioneNuova(pre) {
         comp: comps.find((c) => c.key === v('fz-comp')),
         formatoriD: formatoriD,
         formatoriN: formatoriN.length ? formatoriN : formatoriD.slice(),
-        n: Math.max(1, Math.min(10, parseInt(v('fz-n')) || 5)),
+        stessi: stessi,
+        nd: Math.max(0, Math.min(10, parseInt(v('fz-nd')) || 0)),
+        nn: Math.max(0, Math.min(10, parseInt(v('fz-nn')) || 0)),
+        modo: v('fz-modo') || 'pausa',
         dal: v('fz-dal'),
         al: v('fz-al'),
         weekend: !!(document.getElementById('fz-weekend') || {}).checked,
         secondi: parseInt(v('fz-tempo')) || 45,
       };
-      if (!richiesta.formatoriD.length) {
+      richiesta.n = richiesta.nd + richiesta.nn;
+      if (!richiesta.n) {
+        toastErrore('Scrivi quanti presti e quante notti');
+        return;
+      }
+      if (!richiesta.formatoriD.length && !richiesta.formatoriN.length) {
         toastErrore('Scegli almeno un formatore');
         return;
       }
@@ -875,7 +932,8 @@ async function formazioneNuova(pre) {
         return;
       }
       // numero di giorni: si conferma prima di generare
-      const seq = _formSequenza(richiesta.comp, richiesta.n);
+      const seq = _formSequenzaDN(richiesta.comp, richiesta.nd, richiesta.nn);
+      richiesta.n = seq.length;
       if (!seq.length) {
         toastErrore('Nessun modello di turni per ' + richiesta.comp.gruppo);
         return;
@@ -904,7 +962,11 @@ async function formazioneNuova(pre) {
           ': ' +
           richiesta.n +
           (richiesta.n === 1 ? ' giorno' : ' giorni') +
-          ' con questi turni: ' +
+          ' (presti ' +
+          seq.filter((x) => x.fase === 'D').length +
+          ', notti ' +
+          seq.filter((x) => x.fase === 'N').length +
+          '), di regola ' +
           seq.map((x) => x.codice).join(', ') +
           '\nFormatori: ' +
           elenco(richiesta.formatoriD) +
@@ -933,7 +995,7 @@ async function formazioneNuova(pre) {
 }
 // formatori proposti per la competenza scelta: prima i formatori, poi gli abilitati.
 // Le scelte gia fatte restano se la persona e ancora nella lista.
-function formazioneAggiornaFormatori(preferito) {
+function formazioneAggiornaFormatori(preferito, preferitoN) {
   const sel = document.getElementById('fz-comp');
   if (!sel) return;
   const comp = _formCompetenze().find((c) => c.key === sel.value);
@@ -971,70 +1033,293 @@ function formazioneAggiornaFormatori(preferito) {
     if (!el) return;
     const prima = selPersValori(id).filter(nonAllievo);
     // di partenza: il formatore indicato (da Organico) o tutti i formatori della competenza
-    const scelti = prima.length ? prima : preferito ? [preferito] : fm.slice();
+    const pref = [].concat((id === 'fz-fmt-n' && preferitoN) || preferito || []);
+    const scelti = prima.length ? prima : pref.length ? pref : fm.slice();
     el.innerHTML = _selPersHtml(id, gruppi, scelti, { numeri: true, segnaposto: 'Cerca formatore...' });
     selPersDisegna(id);
   });
 }
 
 // ---------------------------------------------------------------- proposte
-// giorni candidati nel mese ym: n giorni di fila dentro il periodo e dentro il mese,
-// senza assenze dell allievo; per ogni giorno il primo formatore libero nell ordine
-// scelto (lo stesso del giorno prima se possibile: meno cambi di formatore)
-async function _formCandidati(r, seq, ym, righe, vacanze) {
-  const out = [];
+// GIORNI POSSIBILI nel mese ym (24/12/2026): presti e poi notti dentro il periodo, di fila, con un
+// giorno libero in mezzo o sparsi. Per ogni giorno si prova OGNI formatore scelto, anche se ha un
+// turno di un altro reparto o e di riposo: il suo turno lo prende un altro (lo cerca il motore).
+// costo = quanto lavoro chiede al piano: 0 se il formatore ha gia quel turno. I piu bassi si
+// provano per primi. Prima il formatore era il primo libero nell ordine scelto, e basta.
+function _formCandidati(r, seq, ym, righe, vacanze, fabb) {
   const malattie = Object.assign({}, _pianoMalattieMese(ym), _pianoCnpMese(ym), _pianoFineMese(ym), _pianoNdMese(ym));
-  const cellaDi = (n, d) => righe.find((x) => x.collaboratore === n && String(x.data).startsWith(d));
+  const celle = {};
+  righe.forEach((x) => {
+    const k = x.collaboratore + '|' + String(x.data).substring(0, 10);
+    if (!celle[k]) celle[k] = x;
+  });
   const piu = _formPiu;
+  const oggi = oggiLocale();
   // libero: niente assenze nel Diario, vacanze confermate (anche non ancora scritte come V),
-  // codici di assenza, celle bloccate o di un altro settore, e nessun altra formazione quel
-  // giorno (prima lo stesso formatore poteva avere due allievi negli stessi giorni)
+  // codici di assenza, celle bloccate, riservate o di un altro settore, e nessun altra formazione
+  // quel giorno (prima lo stesso formatore poteva avere due allievi negli stessi giorni)
   const libero = (n, d) => {
     if (malattie[n + '|' + d] || (vacanze && vacanze[n + '|' + d])) return false;
-    const c = cellaDi(n, d);
-    return !(c && (c.motivo_blocco || !_formCodiceLibero(c.codice) || !_pianoCopreQui(c) || _formCellaDiFormazione(c)));
+    const c = celle[n + '|' + d];
+    return !(
+      c &&
+      (_pianoCellaRiservata(c) || !_formCodiceLibero(c.codice) || !_pianoCopreQui(c) || _formCellaDiFormazione(c))
+    );
   };
+  const turno = (n, d) => {
+    const c = celle[n + '|' + d];
+    return c && _pianoTurnoInfo(c.codice) ? c.codice : '';
+  };
+  const riposoAMano = (n, d) => {
+    const c = celle[n + '|' + d];
+    return !!(c && c.protetto && FORM_RIPOSI.includes(String(c.codice).toUpperCase()));
+  };
+  const modello = _formModello(r.comp);
+  const turniFase = { D: [...new Set(modello.diurni || [])], N: [...new Set(modello.notti || [])] };
+  const fine = r.al.startsWith(ym) ? r.al : ym + '-' + String(_pianoUltimoGiorno(ym)).padStart(2, '0');
   const inizio = r.dal > ym + '-01' ? r.dal : ym + '-01';
-  for (let s = inizio; s.startsWith(ym) && piu(s, seq.length - 1) <= r.al; s = piu(s, 1)) {
-    const giorni = seq.map((x, i) => Object.assign({ data: piu(s, i) }, x));
-    if (!giorni.every((g) => g.data.startsWith(ym))) break;
-    let ok = true;
-    let conflitti = 0;
-    let weekend = 0;
-    let prec = null;
-    giorni.forEach((g) => {
-      if (_pianoGiornoBloccato(g.data) && !_pianoGiornoSbloccato(g.data)) ok = false;
-      if (!libero(r.allievo, g.data)) ok = false;
-      const lista = (g.fase === 'N' ? r.formatoriN : r.formatoriD).filter((n) => libero(n, g.data));
-      if (!lista.length) {
-        ok = false;
-        return;
-      }
-      const giaQui = lista.find((n) => {
-        const c = cellaDi(n, g.data);
-        return c && c.codice === g.codice;
+  const memo = {};
+  const scelteDi = (d, fase) => {
+    const k = d + fase;
+    if (memo[k]) return memo[k];
+    const out = (memo[k] = []);
+    // si cambia solo da domani: i colleghi di oggi non si possono piu spostare
+    if (d <= oggi || (_pianoGiornoBloccato(d) && !_pianoGiornoSbloccato(d)) || !libero(r.allievo, d)) return out;
+    const dow = new Date(d + 'T12:00:00').getDay();
+    const weekend = fase === 'N' && (dow === 5 || dow === 6 || dow === 0);
+    const suo = turno(r.allievo, d);
+    (fase === 'N' ? r.formatoriN : r.formatoriD).forEach((n, k2) => {
+      if (n === r.allievo || !libero(n, d)) return;
+      const ha = turno(n, d);
+      const t = ha && _pianoTurnoInfo(ha);
+      const codici = turniFase[fase].slice();
+      // un altro turno dello stesso reparto che il formatore ha gia (es. C8): va bene cosi com e
+      if (
+        t &&
+        String(t.gruppo || '').toUpperCase() === r.comp.gruppo &&
+        (t.tipo === 'NOTTURNO' ? 'N' : 'D') === fase &&
+        !codici.includes(ha)
+      )
+        codici.push(ha);
+      codici.forEach((cod) => {
+        let costo = (r.tuttiUguali ? 0 : k2 * 0.15) + (weekend && r.weekend ? -0.5 : 0);
+        if (ha !== cod) {
+          costo += ha ? 2 : 2.5;
+          // nessuno fa quel turno quel giorno: non c e uno scambio semplice
+          if (!((fabb[d] || {})[cod] > 0)) costo += 1.5;
+          if (riposoAMano(n, d)) costo += 2;
+        }
+        if (suo !== cod) costo += suo ? 1 : 0.5;
+        if (riposoAMano(r.allievo, d)) costo += 2;
+        out.push({ data: d, fase: fase, codice: cod, formatore: n, costo: costo, weekend: weekend ? 1 : 0, ha: ha });
       });
-      g.formatore = prec && lista.includes(prec) ? prec : giaQui || lista[0];
-      prec = g.formatore;
-      // conflitto = un TURNO diverso da spostare (un riposo non lo e: prima ogni C contava e
-      // tutti i periodi di un mese pieno avevano lo stesso numero)
-      [r.allievo, g.formatore].forEach((n) => {
-        const c = cellaDi(n, g.data);
-        if (c && c.codice !== g.codice && _pianoTurnoInfo(c.codice)) conflitti++;
-      });
-      // notte di venerdi, sabato o domenica: piu lavoro, si vede di piu
-      const dow = new Date(g.data + 'T12:00:00').getDay();
-      if (g.fase === 'N' && (dow === 5 || dow === 6 || dow === 0)) weekend++;
     });
-    if (ok) out.push({ inizio: s, ym: ym, giorni: giorni, conflitti: conflitti, weekend: weekend });
+    return out;
+  };
+  const pauseMax = r.modo === 'fila' ? 0 : r.modo === 'sparsi' ? 31 : 1;
+  const costoPausa = r.modo === 'sparsi' ? 0.05 : 0.6;
+  const out = [];
+  for (let s = inizio; s <= fine; s = piu(s, 1)) {
+    let fascio = [{ giorni: [], costo: 0, pause: 0 }];
+    for (let i = 0; i < seq.length && fascio.length; i++) {
+      const nuovi = [];
+      fascio.forEach((b) => {
+        const prec = b.giorni[i - 1];
+        const base = prec ? piu(prec.data, 1) : s;
+        for (let p = 0; p <= (prec ? pauseMax - b.pause : 0); p++) {
+          const d = piu(base, p);
+          if (d > fine) break;
+          scelteDi(d, seq[i].fase).forEach((x) => {
+            // alternative: al massimo due formatori, l allievo non cambia insegnante ogni giorno
+            if (r.tuttiUguali && new Set(b.giorni.map((g) => g.formatore).concat(x.formatore)).size > 2) return;
+            const fatto = b.giorni.some((g) => g.codice === x.codice);
+            const varia = turniFase[x.fase].some((c) => !b.giorni.some((g) => g.codice === c));
+            nuovi.push({
+              giorni: b.giorni.concat([x]),
+              pause: b.pause + p,
+              costo:
+                b.costo +
+                x.costo +
+                p * costoPausa +
+                (prec && prec.formatore !== x.formatore ? (r.tuttiUguali ? 1 : 0.3) : 0) +
+                (x.codice === seq[i].codice ? 0 : 0.2) +
+                (fatto && varia ? 0.2 : 0),
+            });
+          });
+        }
+      });
+      fascio = nuovi.sort((a, b) => a.costo - b.costo).slice(0, 14);
+    }
+    fascio.slice(0, 5).forEach((b) => {
+      if (b.giorni.length !== seq.length) return;
+      out.push({
+        inizio: s,
+        ym: ym,
+        giorni: b.giorni.map((g) => ({
+          data: g.data,
+          fase: g.fase,
+          codice: g.codice,
+          formatore: g.formatore,
+          ha: g.ha,
+        })),
+        costo: b.costo,
+        weekend: b.giorni.reduce((t, g) => t + g.weekend, 0),
+      });
+    });
   }
   return out;
 }
-function _formOrdinaCandidati(r, lista) {
-  return lista.sort(
-    (a, b) =>
-      (r.weekend ? b.weekend - a.weekend : 0) * 2 + (a.conflitti - b.conflitti) || a.inizio.localeCompare(b.inizio),
+// i candidati da provare: dal piu semplice, diversi fra loro in almeno due giorni
+function _formScegliCandidati(lista, quanti) {
+  const ord = lista.slice().sort((a, b) => a.costo - b.costo || a.inizio.localeCompare(b.inizio));
+  const firma = (c) => c.giorni.map((g) => g.data + g.codice + g.formatore);
+  const scelti = [];
+  [2, 1].forEach((minimo) =>
+    ord.forEach((c) => {
+      if (scelti.length >= quanti || scelti.includes(c)) return;
+      const f = firma(c);
+      if (scelti.every((x) => f.filter((y) => !firma(x).includes(y)).length >= Math.min(minimo, f.length)))
+        scelti.push(c);
+    }),
   );
+  return scelti;
+}
+// ALTRI FORMATORI per le alternative: quelli della competenza (Formatori) oppure, se non ce ne
+// sono altri, chi ha la competenza ed e abilitato ai turni; mai chi fa tutti i turni (RESP, SUP)
+function _formAltriFormatori(r) {
+  const usati = new Set((r.formatoriD || []).concat(r.formatoriN || [], [r.allievo]));
+  const fm = _formFormatori(r.comp.key).filter((n) => !usati.has(n));
+  if (fm.length) return fm;
+  const t = _pianoTurniReparto().find((x) => String(x.gruppo || '').toUpperCase() === r.comp.gruppo);
+  const storia = _formIdoneitaStoria();
+  return collaboratoriCache
+    .filter(
+      (c) =>
+        c.attivo !== false &&
+        !usati.has(c.nome) &&
+        !c.turni_solo_a_mano &&
+        _pianoAppartieneAlReparto(c) &&
+        (c.competenze || {})[r.comp.key] === true &&
+        !/^(RESP|SOSTRESP|SUP)$/i.test(String(c.funzione || '')) &&
+        (!t || _pianoIdoneoStatico(c.nome, t, null, storia)),
+    )
+    .map((c) => c.nome);
+}
+// perche con le date e i formatori scelti non si puo: chi manca e quando
+function _formMotivi(r, righePerMese, vacanze) {
+  const out = [];
+  [...new Set([r.allievo].concat(r.formatoriD, r.formatoriN))].forEach((n) => {
+    const giorni = [];
+    for (let d = r.dal; d <= r.al && giorni.length < 8; d = _formPiu(d, 1)) {
+      const ym = d.substring(0, 7);
+      const c = (righePerMese[ym] || []).find((x) => x.collaboratore === n && String(x.data).startsWith(d));
+      const assente = Object.assign(
+        {},
+        _pianoMalattieMese(ym),
+        _pianoCnpMese(ym),
+        _pianoFineMese(ym),
+        _pianoNdMese(ym),
+      )[n + '|' + d];
+      if (c && !_formCodiceLibero(c.codice)) giorni.push(_formGg(d) + ' ' + c.codice);
+      else if (c && _formCellaDiFormazione(c)) giorni.push(_formGg(d) + ' altra formazione');
+      else if (c && _pianoCellaRiservata(c)) giorni.push(_formGg(d) + ' giorno riservato');
+      else if (assente || vacanze[n + '|' + d]) giorni.push(_formGg(d) + ' assente');
+    }
+    if (giorni.length) out.push(n + (n === r.allievo ? ' (allievo)' : '') + ': ' + giorni.join(', '));
+  });
+  return out;
+}
+// persone in piu rispetto al fabbisogno (doppioni), senza l allievo
+function _formDoppioni(righe, fabb, form) {
+  const giorni = new Set(form.giorni.map((g) => g.data));
+  const cnt = {};
+  righe.forEach((x) => {
+    const d = String(x.data).substring(0, 10);
+    if (!_pianoCopreFabbisogno(x) || !_pianoTurnoInfo(x.codice)) return;
+    if (x.collaboratore === form.allievo && giorni.has(d)) return;
+    cnt[d + '|' + x.codice] = (cnt[d + '|' + x.codice] || 0) + 1;
+  });
+  return Object.keys(cnt).reduce((t, k) => {
+    const [d, c] = k.split('|');
+    return t + Math.max(0, cnt[k] - ((fabb[d] || {})[c] || 0));
+  }, 0);
+}
+// violazioni che ci sono dopo e non prima: stesso tipo per la stessa persona e lo stesso giorno =
+// non e nuova (le ore del mese cambiano di qualche decimale ma non sono una violazione nuova)
+function _formViolNuove(prima, dopo) {
+  const chiave = (x) => x.replace(/: .*$/, '') + ': ' + x.replace(/^[^:]*: /, '').replace(/[0-9]+([.,][0-9]+)?/g, '#');
+  const resto = (prima || []).map(chiave);
+  return (dopo || []).filter((x) => {
+    const k = resto.indexOf(chiave(x));
+    if (k >= 0) resto.splice(k, 1);
+    return k < 0;
+  });
+}
+// MENO CAMBI POSSIBILE: ogni cambio trovato si prova a togliere (tutti quelli di una persona, uno
+// solo, due dello stesso giorno); resta tolto se il piano non peggiora: stessi posti coperti,
+// nessun doppione e nessuna regola in piu
+async function _formSemplifica(prep, stato, fissi, fabb, form, prima) {
+  const persone = prep.problema.persone;
+  const st = {};
+  persone.forEach((n) => (st[n] = Object.assign({}, stato[n])));
+  const partenza = prep.problema.stato;
+  const lista = () => {
+    const l = [];
+    persone.forEach((n) =>
+      Object.keys(st[n]).forEach((d) => {
+        if (fissi[n] && fissi[n][d] != null) return;
+        if ((st[n][d] || '') !== ((partenza[n] || {})[d] || '')) l.push([n, d]);
+      }),
+    );
+    return l;
+  };
+  const conta = () => {
+    const righe = _ricercaRigheDa(prep, st);
+    const eAll = (x) => x.collaboratore === form.allievo && form.giorni.some((g) => String(x.data).startsWith(g.data));
+    return {
+      righe: righe,
+      scoperti: _ricercaScoperti(
+        righe.filter((x) => !eAll(x)),
+        fabb,
+      ),
+      doppi: _formDoppioni(righe, fabb, form),
+    };
+  };
+  let ora = conta();
+  let nuove = _formViolNuove(prima.voci, _formMisura(ora.righe, fabb, form).voci).length;
+  const prova = (gruppo) => {
+    const salva = gruppo.map(([n, d]) => st[n][d]);
+    gruppo.forEach(([n, d]) => (st[n][d] = (partenza[n] || {})[d] || ''));
+    const c = conta();
+    if (c.scoperti <= ora.scoperti && c.doppi <= ora.doppi) {
+      const v = _formViolNuove(prima.voci, _formMisura(c.righe, fabb, form).voci).length;
+      if (v <= nuove) {
+        ora = c;
+        nuove = v;
+        return true;
+      }
+    }
+    gruppo.forEach(([n, d], i) => (st[n][d] = salva[i]));
+    return false;
+  };
+  for (let giro = 0; giro < 3; giro++) {
+    let tolto = false;
+    const l = lista();
+    const perPersona = {};
+    l.forEach((x) => (perPersona[x[0]] = perPersona[x[0]] || []).push(x));
+    const gruppi = Object.values(perPersona)
+      .filter((g) => g.length > 1)
+      .concat(l.map((x) => [x]));
+    l.forEach((a, i) => l.slice(i + 1).forEach((b) => a[1] === b[1] && gruppi.push([a, b])));
+    const diverso = ([n, d]) => (st[n][d] || '') !== ((partenza[n] || {})[d] || '');
+    for (const g of gruppi) {
+      if (!g.every(diverso)) continue;
+      if (prova(g)) tolto = true;
+      await pianoCedi();
+    }
+    if (!tolto) break;
+  }
+  return st;
 }
 async function _formCercaProposte(r, seq) {
   const reparto = _formNomeReparto(r.comp);
@@ -1061,6 +1346,7 @@ async function _formCercaProposte(r, seq) {
     if (b) b.style.width = Math.round(f * 100) + '%';
   };
   const proposte = [];
+  let motivi = [];
   const meseAperto = _pianoMeseSel;
   // il mese aperto nel calendario torna com era (prima restavano in memoria le righe
   // dell ultimo mese cercato: dopo una ricerca su gennaio, dicembre mostrava dati di gennaio)
@@ -1077,7 +1363,7 @@ async function _formCercaProposte(r, seq) {
   // vacanze confermate di allievo e formatori (anche non ancora scritte come V nel piano)
   const vacanze = {};
   try {
-    const persone = new Set([r.allievo].concat(r.formatoriD || [], r.formatoriN || []));
+    const persone = new Set([r.allievo].concat(r.formatoriD || [], r.formatoriN || [], _formAltriFormatori(r)));
     const anni = [...new Set([r.dal.substring(0, 4), r.al.substring(0, 4)])].map((a) => parseInt(a));
     const vac =
       (await secGet(
@@ -1092,6 +1378,7 @@ async function _formCercaProposte(r, seq) {
   }
   // dati di ogni mese del periodo: celle, fabbisogno e misura di partenza
   const mesi = {};
+  const righeMesi = () => Object.keys(mesi).reduce((o, k) => Object.assign(o, { [k]: mesi[k].righe }), {});
   const caricaMese = async (ym) => {
     _pianoMeseSel = ym;
     if (!mesi[ym]) {
@@ -1108,12 +1395,38 @@ async function _formCercaProposte(r, seq) {
   try {
     // il periodo puo toccare piu mesi: si cercano i giorni in ognuno
     let tutti = [];
-    for (let ym = r.dal.substring(0, 7); ym <= r.al.substring(0, 7) && !fermato; ym = _formMeseDopo(ym)) {
+    // ALTERNATIVE (24/12/2026): stessi formatori in date vicine (due settimane prima e dopo) e
+    // stesse date con altri formatori abilitati. Si mostrano a parte, solo se convengono
+    const rDate = Object.assign({}, r, { dal: _formPiu(r.dal, -14), al: _formPiu(r.al, 14) });
+    if (rDate.dal <= oggiLocale()) rDate.dal = _formPiu(oggiLocale(), 1);
+    const altriForm = _formAltriFormatori(r);
+    const rForm = Object.assign({}, r, { formatoriD: altriForm, formatoriN: altriForm, tuttiUguali: true });
+    let altDate = [];
+    let altForm = [];
+    for (let ym = rDate.dal.substring(0, 7); ym <= rDate.al.substring(0, 7) && !fermato; ym = _formMeseDopo(ym)) {
       prog('Cerco i giorni possibili in ' + _formMeseNome(ym) + '...', 0);
       const m = await caricaMese(ym);
-      tutti = tutti.concat(await _formCandidati(r, seq, ym, m.righe, vacanze));
+      m.fabb = await _formFabbisogno();
+      // un mese vicino ancora senza piano non serve per le alternative
+      const nelPeriodo = ym >= r.dal.substring(0, 7) && ym <= r.al.substring(0, 7);
+      if (nelPeriodo) {
+        tutti = tutti.concat(_formCandidati(r, seq, ym, m.righe, vacanze, m.fabb));
+        if (altriForm.length) altForm = altForm.concat(_formCandidati(rForm, seq, ym, m.righe, vacanze, m.fabb));
+      }
+      if (m.righe.length)
+        altDate = altDate.concat(
+          _formCandidati(rDate, seq, ym, m.righe, vacanze, m.fabb).filter((c) =>
+            c.giorni.some((g) => g.data < r.dal || g.data > r.al),
+          ),
+        );
     }
-    const cand = fermato ? [] : _formOrdinaCandidati(r, tutti).slice(0, 5);
+    const quanti = r.secondi >= 90 ? [9, 3] : r.secondi >= 45 ? [6, 2] : [4, 1];
+    const richiesti = fermato ? [] : _formScegliCandidati(tutti, quanti[0]);
+    const cand = richiesti.concat(
+      fermato ? [] : _formScegliCandidati(altDate, quanti[1]).map((c) => Object.assign(c, { alt: 'date' })),
+      fermato ? [] : _formScegliCandidati(altForm, quanti[1]).map((c) => Object.assign(c, { alt: 'formatori' })),
+    );
+    if (!fermato && !richiesti.length) motivi = _formMotivi(r, righeMesi(), vacanze);
     if (fermato) {
       tornaAlMeseAperto();
       _formTogliAllievoProvvisorio();
@@ -1134,7 +1447,9 @@ async function _formCercaProposte(r, seq) {
       }
       await mostraAvviso(
         stanno
-          ? "Nessun periodo possibile: in tutti i giorni scelti allievo o formatori sono assenti (vacanze, malattie, permessi, ND), hanno già un'altra formazione, oppure i giorni sono chiusi.\n\nProva con un periodo più lungo o con altri formatori."
+          ? "Nessun periodo possibile: in tutti i giorni scelti allievo o formatori sono assenti (vacanze, malattie, permessi, ND), hanno già un'altra formazione, oppure i giorni sono chiusi." +
+              (motivi.length ? '\n\n' + motivi.map((x) => '• ' + x).join('\n') : '') +
+              '\n\nProva con un periodo più lungo o con altri formatori.'
           : 'Nessun periodo possibile: i ' +
               r.n +
               ' giorni di fila devono stare nello stesso mese, e dal ' +
@@ -1155,10 +1470,7 @@ async function _formCercaProposte(r, seq) {
       const c = cand[i];
       const inizioPrep = Date.now();
       const m = await caricaMese(c.ym);
-      if (!m.fabb) {
-        m.fabb = await _formFabbisogno();
-        m.prima = _formMisura(m.righe.slice(), m.fabb, null);
-      }
+      if (!m.prima) m.prima = _formMisura(m.righe.slice(), m.fabb, null);
       const fabb = m.fabb;
       const primaUff = m.prima;
       prog('Proposta ' + (i + 1) + ' di ' + cand.length + ': dal ' + _formGg(c.inizio), i / cand.length);
@@ -1173,7 +1485,9 @@ async function _formCercaProposte(r, seq) {
       // formatore e allievo: anche la settimana prima e dopo (giorni di fila, ore della
       // settimana, riposo attorno alla domenica guardano piu lontano)
       const settimane = new Set();
-      for (let k = -7; k < c.giorni.length + 7; k++) settimane.add(_formPiu(c.giorni[0].data, k));
+      c.giorni.forEach((g) => {
+        for (let k = -7; k <= 7; k++) settimane.add(_formPiu(g.data, k));
+      });
       const giorniPersona = {};
       Object.keys(fissi).forEach((n) => (giorniPersona[n] = settimane));
       const prep = await _ricercaPrepara({
@@ -1205,29 +1519,26 @@ async function _formCercaProposte(r, seq) {
       }
       restoLavoro -= trascorso;
       const ris = await motore.risultatoAsync(() => pianoCedi());
-      const righeDopo = _ricercaRigheDa(prep, ris.stato);
-      const dopoUff = _formMisura(righeDopo, fabb, { allievo: r.allievo, giorni: c.giorni });
-      const altri = ris.cambi.filter((x) => !(fissi[x.nome] && fissi[x.nome][x.data] != null));
-      // violazioni che ci sono dopo e non prima: stesso tipo per la stessa persona e lo
-      // stesso giorno = non e nuova (le ore del mese cambiano di qualche decimale ma non
-      // sono una violazione nuova). Si mostrano nella proposta e in stampa.
-      const chiave = (x) =>
-        x.replace(/: .*$/, '') + ': ' + x.replace(/^[^:]*: /, '').replace(/[0-9]+([.,][0-9]+)?/g, '#');
-      const restoPrima = (primaUff.voci || []).map(chiave);
-      const violNuove = (dopoUff.voci || []).filter((x) => {
-        const k = restoPrima.indexOf(chiave(x));
-        if (k >= 0) {
-          restoPrima.splice(k, 1);
-          return false;
-        }
-        return true;
-      });
+      const form = { allievo: r.allievo, giorni: c.giorni };
+      const inizioSempl = Date.now();
+      const statoFinale = await _formSemplifica(prep, ris.stato, fissi, fabb, form, primaUff);
+      if (!pianoPaginaNascosta()) restoLavoro -= Date.now() - inizioSempl;
+      const righeDopo = _ricercaRigheDa(prep, statoFinale);
+      const dopoUff = _formMisura(righeDopo, fabb, form);
+      const altri = [];
+      prep.problema.persone.forEach((n) =>
+        Object.keys(statoFinale[n] || {}).forEach((d) => {
+          const p0 = ((prep.problema.stato[n] || {})[d] || '').replace(/^~/, '');
+          const p1 = (statoFinale[n][d] || '').replace(/^~/, '');
+          if (p0 !== p1 && !(fissi[n] && fissi[n][d] != null)) altri.push({ nome: n, data: d, prima: p0, dopo: p1 });
+        }),
+      );
+      const violNuove = _formViolNuove(primaUff.voci, dopoUff.voci);
       const sotto = (x) => / SOTTO il minimo /.test(x);
       proposte.push({
         ym: c.ym,
         candidato: c,
         prep: prep,
-        cambi: ris.cambi.map((x) => Object.assign({}, x, { dopo: String(x.dopo || '').replace(/^~/, '') })),
         altri: altri,
         persone: [...new Set(altri.map((x) => x.nome))],
         prima: primaUff,
@@ -1236,6 +1547,7 @@ async function _formCercaProposte(r, seq) {
         nuoveLegge: violNuove.filter((x) => _ricercaRegolaDiLegge(x)).length,
         nuoveRegole: violNuove.filter((x) => !_ricercaRegolaDiLegge(x) && !sotto(x)).length,
         nuoveOre: violNuove.filter(sotto).length,
+        scopertiNuovi: Math.max(0, dopoUff.scoperti - primaUff.scoperti),
       });
     }
   } catch (e) {
@@ -1249,16 +1561,33 @@ async function _formCercaProposte(r, seq) {
   // il piano resta sul mese che era aperto; applicando si va al mese della proposta
   tornaAlMeseAperto();
   velo.remove();
-  // le migliori: prima nessuna regola peggiorata, poi meno cambi, poi le notti nel weekend
+  // SOLO LE PROPOSTE CORRETTE (nessuna regola nuova violata, nessun posto scoperto in piu), dalla
+  // piu semplice: meno turni cambiati, poi meno persone da avvisare. Se non ce n e nessuna si
+  // mostrano le meno peggio, dette per quello che sono
+  const problemi = (p) => p.nuoveLegge * 3 + p.nuoveRegole + p.scopertiNuovi * 2;
+  proposte.forEach((p) => (p.corretta = !problemi(p)));
   proposte.sort(
     (a, b) =>
-      a.nuoveLegge - b.nuoveLegge ||
-      a.nuoveRegole - b.nuoveRegole ||
-      a.dopo.scoperti - b.dopo.scoperti ||
+      problemi(a) - problemi(b) ||
       a.altri.length - b.altri.length ||
-      b.candidato.weekend - a.candidato.weekend,
+      a.persone.length - b.persone.length ||
+      a.candidato.costo - b.candidato.costo,
   );
-  window._formProposte = { richiesta: r, reparto: reparto, lista: proposte.slice(0, 3) };
+  const chieste = proposte.filter((p) => !p.candidato.alt);
+  const corrette = chieste.filter((p) => p.corretta);
+  // le alternative si mostrano solo se corrette e con meno turni cambiati della migliore chiesta
+  const alternative = proposte.filter(
+    (p) => p.candidato.alt && p.corretta && (!corrette.length || p.altri.length < corrette[0].altri.length),
+  );
+  const prime = corrette.length ? corrette.slice(0, 5) : chieste.slice(0, alternative.length ? 1 : 3);
+  window._formProposte = {
+    richiesta: r,
+    reparto: reparto,
+    provate: proposte.length,
+    corrette: corrette.length,
+    motivi: motivi,
+    lista: prime.concat(alternative.slice(0, 3)),
+  };
   _formMostraProposte();
 }
 async function _formFabbisogno() {
@@ -1329,12 +1658,39 @@ function _formMostraProposte() {
     _formGg(r.dal) +
     ' al ' +
     _formGg(r.al) +
-    '</div><p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin:4px 0 0">Le proposte sono ordinate dalla migliore. Niente cambia finché non premi Applica; Stampa per farla vedere prima.</p>';
+    '</div><p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin:4px 0 0">' +
+    (P.corrette
+      ? 'Dalla più semplice alla più impegnativa. Nessuna viola regole nuove o lascia posti scoperti in più' +
+        ' (soluzioni provate: ' +
+        P.provate +
+        ')' +
+        '. '
+      : '') +
+    'Niente cambia finché non premi Applica; Stampa per farla vedere prima.</p>';
+  const haAlt = P.lista.some((p) => p.candidato.alt);
+  if (!P.corrette)
+    h +=
+      '<div class="fzp-avvisi fzp-errore"><b>Nessuna soluzione corretta con questi formatori e queste date.</b>' +
+      ((P.motivi || []).length ? '<br>' + P.motivi.map((x) => escP(x)).join('<br>') : '') +
+      '<br>' +
+      (haAlt
+        ? 'Più sotto trovi le alternative corrette.'
+        : 'Prova con altri formatori, con un periodo più lungo o con «Anche sparsi nel periodo».') +
+      '</div>';
+  let titoloAlt = false;
   if (!P.lista.length) h += '<p style="margin-top:12px">Nessuna proposta trovata.</p>';
   P.lista.forEach((p, i) => {
     const c = p.candidato;
-    const ok = !p.nuoveLegge && !p.nuoveRegole;
+    const ok = p.corretta;
     const nViol = p.nuoveLegge + p.nuoveRegole;
+    const livello = p.altri.length <= 5 ? 'Semplice' : p.altri.length <= 10 ? 'Media' : 'Impegnativa';
+    if (c.alt && !titoloAlt) {
+      titoloAlt = true;
+      h +=
+        '<h4 style="margin:18px 0 0">Alternative</h4><p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin:2px 0 0">Diverse da quello che hai chiesto' +
+        (P.corrette ? ', ma con meno turni da cambiare' : '') +
+        '.</p>';
+    }
     h +=
       '<div class="fzp-card' +
       (ok ? ' ok' : '') +
@@ -1348,14 +1704,39 @@ function _formMostraProposte() {
       escP(_formMeseNome(p.ym || c.giorni[0].data.substring(0, 7))) +
       '</b><span class="fzp-stato">' +
       (ok
-        ? 'Nessuna regola nuova violata'
-        : nViol +
-          (nViol === 1 ? ' regola nuova violata' : ' regole nuove violate') +
-          (p.nuoveLegge ? ', ' + p.nuoveLegge + ' di legge' : '')) +
+        ? livello
+        : [
+            nViol
+              ? nViol +
+                (nViol === 1 ? ' regola nuova violata' : ' regole nuove violate') +
+                (p.nuoveLegge ? ', ' + p.nuoveLegge + ' di legge' : '')
+              : '',
+            p.scopertiNuovi
+              ? p.scopertiNuovi + (p.scopertiNuovi === 1 ? ' posto scoperto in più' : ' posti scoperti in più')
+              : '',
+          ]
+            .filter(Boolean)
+            .join(' · ')) +
       '</span></div>' +
+      (c.alt
+        ? '<div style="font-size:var(--fs-sm,.8125rem);font-weight:600;margin-top:4px">' +
+          (c.alt === 'date'
+            ? 'Altre date, stessi formatori'
+            : 'Stesso periodo, altri formatori: ' + escP([...new Set(c.giorni.map((g) => g.formatore))].join(', '))) +
+          '</div>'
+        : '') +
       '<div class="fzp-numeri"><span>Altre celle che cambiano: <b>' +
       p.altri.length +
-      '</b></span><span>Posti scoperti: <b>' +
+      '</b></span><span>Persone da avvisare: <b>' +
+      new Set(
+        p.persone.concat(
+          [r.allievo],
+          c.giorni.filter((g) => g.ha !== g.codice).map((g) => g.formatore),
+        ),
+      ).size +
+      '</b></span><span' +
+      (p.scopertiNuovi ? ' class="fzp-rosso"' : '') +
+      '>Posti scoperti: <b>' +
       p.prima.scoperti +
       ' → ' +
       p.dopo.scoperti +
@@ -1378,7 +1759,7 @@ function _formMostraProposte() {
             '</td><td>' +
             cella(primaDi(r.allievo)) +
             '</td><td>' +
-            cella(primaDi(g.formatore)) +
+            (primaDi(g.formatore) === g.codice ? 'già suo' : cella(primaDi(g.formatore))) +
             '</td></tr>'
           );
         })
@@ -1387,7 +1768,7 @@ function _formMostraProposte() {
     if (p.altri.length) {
       const ord = p.altri.slice().sort((a, b) => a.nome.localeCompare(b.nome) || a.data.localeCompare(b.data));
       h +=
-        '<div class="fzp-sotto">Celle di altri colleghi che cambiano</div><div class="fzp-scorri"><table class="fzp-tab"><thead><tr><th>Collaboratore</th><th>Giorno</th><th>Prima</th><th>Dopo</th></tr></thead><tbody>' +
+        '<div class="fzp-sotto">Altri turni che cambiano</div><div class="fzp-scorri"><table class="fzp-tab"><thead><tr><th>Collaboratore</th><th>Giorno</th><th>Prima</th><th>Dopo</th></tr></thead><tbody>' +
         ord
           .map(
             (x) =>
@@ -1421,6 +1802,22 @@ function _formMostraProposte() {
     '<div class="finestra-pulsanti"><button type="button" class="finestra-no" onclick="document.getElementById(\'fz-proposte\').remove();window._formProposte=null;_formTogliAllievoProvvisorio();toast(\'Nessuna modifica: proposte chiuse\');renderPiano()">Chiudi senza cambiare niente</button></div></div>';
   velo.innerHTML = h;
   document.body.appendChild(velo);
+}
+// elenco di chi avvisare, per persona e giorno (stampe)
+function _formRigheAvvisi(altri) {
+  return altri
+    .slice()
+    .sort((a, b) => a.nome.localeCompare(b.nome) || a.data.localeCompare(b.data))
+    .map((x) => [
+      x.nome,
+      new Date(x.data + 'T12:00:00').toLocaleDateString('it-IT', {
+        weekday: 'short',
+        day: '2-digit',
+        month: '2-digit',
+      }),
+      x.prima || 'riposo',
+      x.dopo || 'riposo',
+    ]);
 }
 // stampa della proposta, prima di confermare
 async function formazioneStampaProposta(i) {
@@ -1468,18 +1865,19 @@ async function formazioneStampaProposta(i) {
   });
   let y = doc.lastAutoTable.finalY + 6;
   doc.setFontSize(11);
-  doc.text(p.altri.length ? 'Altri cambi necessari (' + p.altri.length + ')' : 'Nessun altro cambio necessario', 14, y);
+  doc.text(
+    p.altri.length
+      ? 'Altri turni che cambiano, da avvisare (' + p.altri.length + ')'
+      : 'Nessun altro cambio necessario',
+    14,
+    y,
+  );
   if (p.altri.length) {
     doc.autoTable({
       startY: y + 3,
       theme: 'grid',
       head: [['Collaboratore', 'Giorno', 'Prima', 'Dopo']],
-      body: p.altri.map((x) => [
-        x.nome,
-        new Date(x.data + 'T12:00:00').toLocaleDateString('it-IT'),
-        x.prima || 'riposo',
-        x.dopo || 'riposo',
-      ]),
+      body: _formRigheAvvisi(p.altri),
       headStyles: { fillColor: [139, 105, 20] },
       styles: { fontSize: 9 },
     });
@@ -1640,7 +2038,27 @@ async function formazioneApplicaProposta(i) {
       reparto: P.reparto,
       giorni: p.candidato.giorni.map((g) => ({ data: g.data, codice: g.codice, formatore: g.formatore, fase: g.fase })),
       stato: 'pianificata',
-      altriCambi: p.altri.map((x) => ({ nome: x.nome, data: x.data, prima: x.prima, dopo: x.dopo })),
+      altriCambi: p.altri.map((x) => {
+        // la cella com era (anche un riposo C della bozza): prima Annulla la lasciava vuota
+        const e = (prep.righeDi[x.nome + '|' + x.data] || [])[0];
+        return {
+          nome: x.nome,
+          data: x.data,
+          prima: x.prima,
+          dopo: x.dopo,
+          era: e
+            ? { codice: e.codice, commento: e.commento || '', protetto: !!e.protetto, generato: !!e.generato }
+            : null,
+        };
+      }),
+      richiesta: {
+        nd: r.nd,
+        nn: r.nn,
+        modo: r.modo,
+        weekend: r.weekend,
+        formatoriD: r.formatoriD,
+        formatoriN: r.formatoriN,
+      },
       ripristino: ripristino,
       applicata: ora,
     };
@@ -1713,6 +2131,20 @@ async function formazioneStampa(id) {
     ]),
     headStyles: { fillColor: [26, 74, 122] },
   });
+  // anche a formazione applicata: chi va avvisato del turno cambiato
+  if (d.stato === 'pianificata' && (d.altriCambi || []).length) {
+    const y = doc.lastAutoTable.finalY + 8;
+    doc.setFontSize(11);
+    doc.text('Turni cambiati per farle posto, da avvisare (' + d.altriCambi.length + ')', 14, y);
+    doc.autoTable({
+      startY: y + 3,
+      theme: 'grid',
+      head: [['Collaboratore', 'Giorno', 'Prima', 'Dopo']],
+      body: _formRigheAvvisi(d.altriCambi),
+      headStyles: { fillColor: [139, 105, 20] },
+      styles: { fontSize: 9 },
+    });
+  }
   mostraPdfPreview(
     doc,
     'formazione_' + String(d.allievo || '').replace(/\s+/g, '_') + '.pdf',
@@ -1871,12 +2303,23 @@ async function formazioneAnnulla(id, opz) {
         chiusi.push(a.nome + ' ' + gg(dx));
         continue;
       }
-      if (!a.prima && !cella) continue;
+      if (!a.prima && !a.era && !cella) continue;
       ops.push({
         collaboratore: a.nome,
         data: dx,
         atteso: _pianoAttesoDi(cella || null),
-        dati: a.prima ? { codice: a.prima, operatore: getOperatore(), updated_at: ora } : null,
+        dati: a.era
+          ? {
+              codice: a.era.codice,
+              commento: a.era.commento || null,
+              protetto: a.era.protetto,
+              generato: a.era.generato,
+              operatore: getOperatore(),
+              updated_at: ora,
+            }
+          : a.prima
+            ? { codice: a.prima, operatore: getOperatore(), updated_at: ora }
+            : null,
       });
       altriRimessi++;
     }
@@ -1951,8 +2394,12 @@ async function formazioneModifica(id) {
   await formazioneNuova({
     allievo: d.allievo,
     compKey: (d.comp || {}).key,
-    formatore: (giorni[0] || {}).formatore,
-    n: giorni.length || 5,
+    formatoriD: (d.richiesta || {}).formatoriD || [...new Set(giorni.map((g) => g.formatore))],
+    formatoriN: (d.richiesta || {}).formatoriN,
+    nd: giorni.filter((g) => g.fase !== 'N').length,
+    nn: giorni.filter((g) => g.fase === 'N').length,
+    modo: (d.richiesta || {}).modo,
+    weekend: (d.richiesta || {}).weekend,
     dal: dal,
     al: _formPiu(dal, 27),
   });
