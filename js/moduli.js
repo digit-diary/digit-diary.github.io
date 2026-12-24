@@ -127,6 +127,11 @@ function apriModulo(tipo) {
   }
   html +=
     '<div class="modulo-field" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line)"><label>Modalit\u00E0 firma</label><div style="display:flex;flex-wrap:wrap;gap:8px 18px;margin-bottom:8px"><label style="display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-md,.875rem);font-weight:400;cursor:pointer;width:auto;margin:0"><input type="radio" name="firma-tipo" value="cartacea" checked onchange="toggleFirmaDigitale()" style="width:auto;flex:0 0 auto;margin:0;padding:0"> <i class="icx icx-penna"></i> Cartacea (stampa e firma a mano)</label><label style="display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-md,.875rem);font-weight:400;cursor:pointer;width:auto;margin:0"><input type="radio" name="firma-tipo" value="digitale" onchange="toggleFirmaDigitale()" style="width:auto;flex:0 0 auto;margin:0;padding:0"> <i class="icx icx-modifica"></i> Digitale (firma sullo schermo)</label></div><div id="firma-digitale-box" style="display:none"><div class="firma-canvas-wrap"><div class="firma-canvas-box"><small>Firma Resp. Settore</small><canvas id="firma-resp-canvas" class="firma-canvas" width="560" height="200"></canvas><button onclick="clearFirma(\'firma-resp-canvas\')">Cancella</button></div><div class="firma-canvas-box"><small>Firma Collaboratore</small><canvas id="firma-collab-canvas" class="firma-canvas" width="560" height="200"></canvas><button onclick="clearFirma(\'firma-collab-canvas\')">Cancella</button></div></div></div></div>';
+  // CODICE QR: si decide foglio per foglio; parte dalla scelta di Impostazioni › Visibilità e permessi
+  html +=
+    '<div class="modulo-field" style="margin-top:12px"><label style="display:inline-flex;align-items:center;gap:8px;font-size:var(--fs-md,.875rem);font-weight:400;cursor:pointer;width:auto;margin:0"><input type="checkbox" id="mod-qr"' +
+    (isVis('qr_code') ? ' checked' : '') +
+    ' style="width:auto;flex:0 0 auto;margin:0;padding:0"> Codice QR sul foglio (in basso a destra, per ritrovare il modulo)</label></div>';
   html +=
     '<div style="display:flex;gap:12px;margin-top:18px"><button class="btn-salva" onclick="generaModuloPDF(\'' +
     tipo +
@@ -490,6 +495,8 @@ async function _generaModuloPDFEsegui(tipo) {
     (_isRistampaSnap || _isEditSnap) && existingQr
       ? (existingQr.dati && existingQr.dati.modello_testi) || {}
       : undefined;
+  const elQr = document.getElementById('mod-qr');
+  const conQr = elQr ? elQr.checked : isVis('qr_code');
   const contenuto = () => ({
     collab: collabDoc,
     resp: resp,
@@ -504,6 +511,7 @@ async function _generaModuloPDFEsegui(tipo) {
     fResp: _fResp,
     fCollab: _fCollab,
     qrId: moduloQrId,
+    conQr: conQr,
   });
   // TUTTO IN UN FOGLIO (v478): la ristampa usa la misura con cui il modulo e stato fatto; per gli
   // altri si stringe un po e, se non basta, si propone di riassumere (decide chi scrive)
@@ -548,6 +556,8 @@ async function _generaModuloPDFEsegui(tipo) {
   // mostra (testi di allora, campi di versioni vecchie) restano come sono
   const dati = _isEditSnap ? JSON.parse(JSON.stringify(_datiOrig)) : {};
   dati.qr_code = moduloQrId;
+  // scelta del QR: si scrive solo se diversa da quella solita (o se il modulo ne aveva gia una)
+  if (dati.foglio_qr !== undefined || conQr !== isVis('qr_code')) dati.foglio_qr = conQr;
   if (titoloNome) dati.titolo_nome = titoloNome;
   else delete dati.titolo_nome;
   if (misura) dati.misura = misura;
@@ -954,7 +964,7 @@ function _pdfModuloDisciplinare(tipo, c, testiSovra) {
   }
   // QR Code in basso a destra dell'ultima pagina
   try {
-    if (!c.senzaQr && isVis('qr_code') && typeof qrcode === 'function') {
+    if (!c.senzaQr && (c.conQr === undefined ? isVis('qr_code') : c.conQr) && typeof qrcode === 'function') {
       const qr = qrcode(0, 'M');
       qr.addData(_moduloQrUrl(c.qrId));
       qr.make();
@@ -1276,6 +1286,8 @@ async function apriModuloSalvato(id) {
   const de = document.getElementById('mod-data');
   if (de) de.value = m.data_modulo;
   const dt = m.dati || {};
+  const qe = document.getElementById('mod-qr');
+  if (qe && dt.foglio_qr !== undefined) qe.checked = !!dt.foglio_qr;
   if (m.tipo === 'allineamento' || m.tipo === 'rdi') {
     const nc = document.getElementById('mod-non-conf');
     if (nc) nc.value = dt.non_conformita || '';

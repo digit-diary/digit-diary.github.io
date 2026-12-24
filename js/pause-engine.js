@@ -33,6 +33,12 @@ function _peImpostaInizio(righe) {
     const o = _peJgOrario(r);
     if (o && o.ini != null && o.fin != null && o.fin > o.ini && o.ini < m) m = o.ini;
   });
+  // anche un turno anticipato quel giorno (orari speciali), mai prima delle 7
+  const spec = (typeof _briefOrariSpeciali === 'function' && _briefOrariSpeciali()) || {};
+  Object.keys(spec).forEach((k) => {
+    const a = _peOraMin(spec[k].da);
+    if (a != null && a >= 420 && a < m) m = a;
+  });
   if (typeof window !== 'undefined' && window.PauseControlli) window.PauseControlli.impostaInizioGiornata(m);
 }
 function _peOraMin(s) {
@@ -50,11 +56,16 @@ function _peOrarioPunti(s) {
   // "20:00" -> "20.00"
   return _briefOrarioHM(s).replace(':', '.');
 }
-// mappa codice turno -> orari (da piano_turni del reparto corrente)
-function _peOrariTurni() {
+// mappa codice turno -> orari (da piano_turni del reparto corrente). Gli ORARI SPECIALI del
+// giorno aperto (riquadro ORARI del briefing, es. il 25 dicembre i turni delle 11.40 cominciano
+// alle 13.30) prendono il posto di quelli della tabella Turni. standard = true: senza speciali
+function _peOrariTurni(standard) {
   const d = {};
-  _pianoTurniReparto().forEach((t) => {
-    if (!t.ora_inizio || !t.ora_fine) return;
+  const spec = (!standard && typeof _briefOrariSpeciali === 'function' && _briefOrariSpeciali()) || {};
+  _pianoTurniReparto().forEach((t0) => {
+    if (!t0.ora_inizio || !t0.ora_fine) return;
+    const x = spec[String(t0.codice).toUpperCase()];
+    const t = x ? { codice: t0.codice, ora_inizio: x.da, ora_fine: x.a } : t0;
     const a = _peOraMin(t.ora_inizio);
     let b = _peOraMin(t.ora_fine);
     if (a == null || b == null) return;
@@ -2813,6 +2824,7 @@ function _peGeneraSlotsUna(righeTutte, dstr, forzaBG1) {
     const biglietto = _peBigliettoMattino(ctx);
     const out = { tipo: 'slots', celle: sh.celle, nR: _peMaxR(sh), tipoGiorno: tipoGiorno };
     if (biglietto) out.biglietti = [biglietto];
+    _peOrariSpecialiApplica(out, ctx, righe, dstr);
     if (form.affiancati.length) out.formazione = form.affiancati;
     if (ctx.dc._nonTrovati && ctx.dc._nonTrovati.length) out.nonTrovati = ctx.dc._nonTrovati.slice();
     if (ctx.sost) out.sostituto = { sigla: ctx.sost.sigla, nome: ctx.sost.nome };
@@ -2826,6 +2838,188 @@ function _peGeneraSlotsUna(righeTutte, dstr, forzaBG1) {
   } finally {
     window._peDowCorrente = null;
   }
+}
+// ---------- ORARI SPECIALI DEL GIORNO (feste, eventi) ----------
+// Lo schema degli Slots ha gli orari scritti (S1 dalle 14.00 da la mezz ora a C0...). Se quel
+// giorno un turno comincia o finisce a un altra ora, le pause di chi lo fa si tolgono dallo
+// schema e si rimettono dal suo inizio vero, date dalla stessa persona: quante e quanto lunghe lo
+// decide la regola delle ore (dalle 13.30 alle 20.00 sono 6 ore e mezza: 15+15), a giri (prima
+// pausa a tutti, poi la seconda), non nella prima ora ne nell ultima mezz ora, almeno un ora fra
+// due pause. Se cambia l orario di chi da i cambi, si sposta anche la sua colonna. Cio che non
+// trova posto passa al completamento, come sempre. Senza orari speciali: niente cambia.
+const _PE_SPEC = { DOPO: 60, PRIMA_FINE: 30, FRAZIONI: { 1: [0.5], 2: [0.34, 0.67], 3: [0.22, 0.5, 0.78] } };
+function _peOrariSpecialiApplica(c, ctx, righe, dstr) {
+  const spec = (typeof _briefOrariSpeciali === 'function' && _briefOrariSpeciali()) || {};
+  const PC = window.PauseControlli;
+  if (!PC || !Object.keys(spec).length) return;
+  const nn = (x) =>
+    String(x || '')
+      .trim()
+      .toUpperCase();
+  const nuove = _pcPersone(righe, dstr);
+  const vecchie = _pcPersone(righe, dstr, true);
+  const toccate = {};
+  nuove.forEach((p) => {
+    if (p.ini == null || !spec[nn(p.turno)] || p.turno === 'JG') return;
+    const v = vecchie.find((x) => x.nome === p.nome);
+    if (!v || v.ini !== p.ini || v.fin !== p.fin) toccate[nn(p.nome)] = p;
+  });
+  if (!Object.keys(toccate).length) return;
+  const su15 = (m) => Math.ceil(m / 15) * 15;
+  // a chi andava ogni riga dello schema (con gli orari di sempre)
+  PC.fissaAttribuzioni(c, vecchie, c.biglietti);
+  // BIGLIETTINO DEL MATTINO: slitta intero se tutti cominciano piu tardi dello stesso tempo e hanno
+  // ancora diritto alla mezz ora; altrimenti si toglie e quelle pause si rifanno qui sotto
+  const avute = {}; // nome -> pause gia date dal bigliettino
+  (c.biglietti || []).slice().forEach((bg) => {
+    const chi = [...new Set((bg.righe || []).map((x) => nn(x.nome)))];
+    if (!chi.some((n) => toccate[n])) return;
+    const slitta = chi.map((n) => {
+      const v = vecchie.find((x) => nn(x.nome) === n);
+      return toccate[n] && v ? toccate[n].ini - v.ini : null;
+    });
+    const uguale = slitta.every((d) => d != null && d === slitta[0]);
+    if (uguale && chi.every((n) => (toccate[n].attese || []).includes(30))) {
+      const d = Math.sign(slitta[0]) * su15(Math.abs(slitta[0]));
+      bg.righe.forEach((x) => {
+        x.ini += d;
+        x.fin += d;
+        (avute[nn(x.nome)] = avute[nn(x.nome)] || []).push({ ini: x.ini, fin: x.fin });
+      });
+    } else c.biglietti = c.biglietti.filter((x) => x !== bg);
+  });
+  if (c.biglietti && !c.biglietti.length) delete c.biglietti;
+  // 1. dalle colonne si tolgono le pause delle persone toccate; ogni persona resta a chi gliene dava di piu
+  const colonne = [];
+  const conta = {}; // nome -> { chiave colonna: quante }
+  PC.blocchi(c).forEach((b) => {
+    if (b.personale || /ALT/.test(b.post) || !b.righe.length || !b.nome) return;
+    const g = nuove.find((p) => nn(p.nome) === nn(b.nome));
+    const col = {
+      base: b.base,
+      r: b.r,
+      nome: b.nome,
+      suo: toccate[nn(b.nome)] || null,
+      da: b.righe[0].ini,
+      a: b.righe[b.righe.length - 1].fin,
+      libera: (b.righe.find((x) => _PC_LIBERE.includes(x.pos)) || { pos: _peNomeSettore(_pcSett(g || {})) }).pos,
+      fisse: [],
+      persone: [],
+      tocca: false,
+    };
+    b.righe.forEach((x) => {
+      if (_PC_LIBERE.includes(x.pos)) return;
+      const n = nn(x.per);
+      if (x.pos !== 'PAUSA' && n && toccate[n]) {
+        col.tocca = true;
+        conta[n] = conta[n] || {};
+        const k = b.base + '|' + b.r;
+        conta[n][k] = (conta[n][k] || 0) + 1;
+        if (!col.persone.includes(n)) col.persone.push(n);
+        return;
+      }
+      // riga di un turno cambiato che non era di nessuno: torna libera
+      if (x.pos !== 'PAUSA' && !n && spec[x.pos] && nuove.some((p) => nn(p.turno) === x.pos)) {
+        col.tocca = true;
+        return;
+      }
+      if (x.pos === 'PAUSA' && col.suo) return;
+      if (col.suo && (x.ini < col.suo.ini || x.fin > col.suo.fin)) return; // non e ancora arrivato
+      const warn = (c.celle[x.r + '|' + b.base] || {}).bg === _PE_CLR.rosso;
+      col.fisse.push({ pos: x.pos, ini: x.ini, fin: x.fin, per: x.per, warn: warn });
+    });
+    if (col.suo) {
+      col.tocca = true;
+      col.da = Math.max(col.suo.ini, col.da + Math.min(0, col.suo.ini - col.da));
+      if (col.da < col.suo.ini) col.da = col.suo.ini;
+      col.a = col.suo.fin;
+    }
+    if (col.tocca) colonne.push(col);
+  });
+  Object.keys(conta).forEach((n) => {
+    const k = Object.keys(conta[n]).sort((a, b) => conta[n][b] - conta[n][a])[0];
+    colonne.forEach((col) => {
+      if (col.base + '|' + col.r !== k) col.persone = col.persone.filter((x) => x !== n);
+    });
+  });
+  // 2. si rimettono a giri
+  colonne.forEach((col) => {
+    const occupato = (a, b) => col.fisse.some((x) => a < x.fin && b > x.ini);
+    const chi = col.persone
+      .filter((n) => _pePuoCoprire(ctx.dc, col.nome, nn(toccate[n].turno)))
+      .map((n) => ({ p: toccate[n], pos: nn(toccate[n].turno), per: toccate[n].nome }));
+    if (col.suo) chi.push({ p: col.suo, pos: 'PAUSA', per: '' });
+    const lavori = [];
+    chi.forEach((x, ordine) => {
+      const att = (x.p.attese || []).slice();
+      const gia = (avute[nn(x.p.nome)] || []).slice();
+      gia.forEach((g) => {
+        const k = att.indexOf(g.fin - g.ini);
+        if (k >= 0) att.splice(k, 1);
+      });
+      x.fine = gia.reduce((m, g) => Math.max(m, g.fin), 0);
+      const tot = att.length + gia.length;
+      const fr = _PE_SPEC.FRAZIONI[tot] || att.map((_, k) => (k + 1) / (tot + 1));
+      att.forEach((dur, k) =>
+        lavori.push({
+          x: x,
+          giro: k + gia.length,
+          ordine: ordine,
+          dur: dur,
+          ideale: x.p.ini + (x.p.fin - x.p.ini) * fr[k + gia.length] - dur / 2,
+        }),
+      );
+    });
+    const va = (l, t) =>
+      t >= col.da &&
+      t + l.dur <= col.a &&
+      t >= l.x.p.ini + _PE_SPEC.DOPO &&
+      (!l.x.fine || t >= l.x.fine + PC.DISTANZA_MIN) &&
+      t + l.dur <= l.x.p.fin - _PE_SPEC.PRIMA_FINE &&
+      !occupato(t, t + l.dur);
+    [...new Set(lavori.map((l) => l.giro))]
+      .sort((a, b) => a - b)
+      .forEach((giro) => {
+        const del = lavori.filter((l) => l.giro === giro).sort((a, b) => a.ordine - b.ordine);
+        const durata = del.reduce((m, l) => m + l.dur, 0);
+        const centro = del.reduce((m, l) => m + l.ideale + l.dur / 2, 0) / del.length;
+        let cursore = Math.max(su15(col.da), Math.round((centro - durata / 2) / 15) * 15);
+        del.forEach((l) => {
+          let t = cursore;
+          while (t < col.a && !va(l, t)) t += 15;
+          if (t >= col.a) {
+            // dopo non c e posto: il momento libero piu vicino a quello ideale
+            t = null;
+            for (let k = su15(col.da); k < col.a; k += 15)
+              if (va(l, k) && (t == null || Math.abs(k - l.ideale) < Math.abs(t - l.ideale))) t = k;
+          }
+          if (t == null) return; // ci pensa il completamento
+          col.fisse.push({ pos: l.x.pos, ini: t, fin: t + l.dur, per: l.x.per });
+          l.x.fine = t + l.dur;
+          if (t >= cursore) cursore = t + l.dur;
+        });
+      });
+    // 3. la colonna si riscrive, con il tempo libero fra una riga e l altra
+    const seg = [];
+    let t = col.da;
+    col.fisse
+      .sort((a, b) => a.ini - b.ini)
+      .forEach((x) => {
+        if (x.ini > t) seg.push({ pos: col.libera, ini: t, fin: x.ini });
+        seg.push(x);
+        t = Math.max(t, x.fin);
+      });
+    if (t < col.a) seg.push({ pos: col.libera, ini: t, fin: col.a });
+    const blk = PC.blocchi(c).find((b) => b.base === col.base && nn(b.nome) === nn(col.nome) && !b.personale);
+    if (!blk || !seg.length) return;
+    _pbScriviRighe(c, blk, seg);
+    if (col.suo) {
+      const o = c.celle[blk.r + 1 + '|' + (blk.base + 1)];
+      if (o) o.v = _pbOra(col.suo.ini) + ' - ' + _pbOra(col.suo.fin);
+    }
+  });
+  c.nR = Math.max(c.nR, _peMaxR(c));
+  c.orariSpeciali = Object.assign({}, spec);
 }
 // ---------- OTTIMIZZATORE: il foglio migliore con le mosse delle frecce ----------
 // Dopo lo schema, il completamento e il risolutore della sala vuota, il programma
@@ -3596,10 +3790,11 @@ function _peJgOrario(r) {
   const of = _pcOraMin(r.of) != null ? r.of : x && x.ora_fine;
   return { ini: _pcOraMin(oi), fin: _pcOraMin(of) };
 }
-function _pcPersone(righeTutte, dstr) {
+// standard = true: con gli orari della tabella Turni, senza quelli speciali del giorno
+function _pcPersone(righeTutte, dstr, standard) {
   _peImpostaInizio(righeTutte);
   const righe = _pcFormazione(righeTutte).righe;
-  const orari = _peOrariTurni();
+  const orari = _peOrariTurni(standard);
   const dow = new Date(dstr + 'T12:00:00').getDay();
   const visti = new Set();
   const out = [];
@@ -4045,6 +4240,9 @@ async function briefGeneraPause() {
   if (contenuto) delete contenuto.varianti;
   if (contenuto && sceltaCassa) contenuto.cassaVenSab = sceltaCassa;
   if (contenuto && Object.keys(jg.jg).length) contenuto.jg = jg.jg;
+  // con quali orari speciali e nato il foglio: se poi cambiano, il programma lo dice
+  if (contenuto && Object.keys(_briefOrariSpeciali()).length)
+    contenuto.orariSpeciali = Object.assign({}, _briefOrariSpeciali());
   if (!contenuto) {
     toast('Nessun turno riconosciuto per generare le pause');
     return;
@@ -4818,6 +5016,23 @@ function _pbScriviCella(r, c, val) {
     g[k] = nuovo;
   }
 }
+// dalle-alle scritto come viene: "1330-1400", "13:30 14:00", "13.30/14" -> "13.30 - 14.00".
+// Un testo che non e un orario resta com e
+function _peIntervalloScritto(v) {
+  const s = String(v || '').trim();
+  const m = /^(\d{1,2})[.:,]?(\d{2})?\s*(?:-|–|\/|a|alle|\s)\s*(\d{1,2})[.:,]?(\d{2})?$/i.exec(s);
+  if (!m) return s;
+  const ora = (h, mi) => (parseInt(h) <= 24 && parseInt(mi || 0) < 60 ? h.padStart(2, '0') + '.' + (mi || '00') : null);
+  const a = ora(m[1], m[2]);
+  const b = ora(m[3], m[4]);
+  return a && b ? a + ' - ' + b : s;
+}
+function _peMostraValore(chiave, val) {
+  const el = document.querySelector('td[data-ge="' + chiave + '"] input');
+  if (!el) return;
+  if (el.value !== val) el.value = val;
+  if (/\|p\d$/.test(chiave)) el.parentElement.style.background = val ? '#FFE0B2' : '#fff';
+}
 // modifica pause valet (riga i, pausa k o campo)
 function briefPausaCellaValet(i, campo, val) {
   if (!puoGestireBriefing() || !_briefState || !_briefState.pause) return;
@@ -4825,10 +5040,16 @@ function briefPausaCellaValet(i, campo, val) {
   const c = _briefState.pause.contenuto;
   if (campo === 'p0' || campo === 'p1' || campo === 'p2') {
     const k = parseInt(campo[1]);
-    c.righe[i].pause[k] = val.trim();
-    c.righe[i].pause = c.righe[i].pause.filter((x) => x);
+    // la pausa resta nella SUA colonna: svuotando la prima, la seconda non scala (sullo schermo
+    // restava al suo posto e la correzione dopo finiva sulla pausa sbagliata)
+    const l = [0, 1, 2].map((x) => (c.righe[i].pause || [])[x] || '');
+    l[k] = _peIntervalloScritto(val);
+    while (l.length && !l[l.length - 1]) l.pop();
+    c.righe[i].pause = l;
+    _peMostraValore('v|' + i + '|' + campo, l[k] || '');
   } else {
-    c.righe[i][campo] = val;
+    c.righe[i][campo] = campo === 'orario' ? _peIntervalloScritto(val) : val;
+    if (campo === 'orario') _peMostraValore('v|' + i + '|' + campo, c.righe[i][campo]);
   }
   _briefSalvaPauseDebounce();
   // rirender solo elenco cronologico
@@ -5190,7 +5411,11 @@ function _briefRenderPauseValet(c) {
       const val = (r.pause || [])[k] || '';
       if (puo) {
         h +=
-          '<td style="border:1px solid #999;background:' +
+          '<td data-ge="v|' +
+          i +
+          '|p' +
+          k +
+          '" style="border:1px solid #999;background:' +
           (val ? '#FFE0B2' : '#fff') +
           ';padding:0"><input value="' +
           escP(val) +
@@ -5358,8 +5583,8 @@ async function pdfBriefingGiorno() {
       .sort((a, b) => {
         const g = _briefGruppo(a.codice) - _briefGruppo(b.codice);
         if (g) return g;
-        const oa = _pianoOra((a.ora_inizio || '').substring(0, 5));
-        const ob = _pianoOra((b.ora_inizio || '').substring(0, 5));
+        const oa = _pianoOra(_briefOrarioTurno(a).da);
+        const ob = _pianoOra(_briefOrarioTurno(b).da);
         const o = (oa == null ? 99 : oa) - (ob == null ? 99 : ob);
         if (o) return o;
         return a.codice < b.codice ? -1 : 1;
@@ -5368,7 +5593,10 @@ async function pdfBriefingGiorno() {
         const g = _briefGruppo(t.codice);
         if (gT !== null && g !== gT) bodyT.push([{ content: '', colSpan: 3, styles: { minCellHeight: 2.5 } }]);
         gT = g;
-        bodyT.push([t.codice, _briefOrarioHM(t.ora_inizio), _briefOrarioHM(t.ora_fine)]);
+        // orario speciale del giorno: in evidenza anche sul foglio stampato
+        const o = _briefOrarioTurno(t);
+        const st = o.speciale ? { fontStyle: 'bold', fillColor: [255, 209, 102] } : {};
+        bodyT.push([t.codice, { content: o.da, styles: st }, { content: o.a, styles: st }]);
       });
   }
   // disegna briefing e ORARI sul foglio d (vero o di prova); layout: 'lato' (ORARI a destra)

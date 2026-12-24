@@ -11954,3 +11954,32 @@ tbody.chiuso .vis-gruppo-riga .icx {
     display: none;
   }
 }
+
+/* v485 · orari del giorno nel briefing */
+.brief-ora {
+  width: 58px;
+  border: none;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-align: center;
+  padding: 3px 4px;
+}
+.brief-ora:hover,
+.brief-ora:focus {
+  outline: 2px solid var(--c-oro, #8b6914);
+  outline-offset: -2px;
+}
+.brief-orari-az {
+  margin-top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 420px;
+}
+.brief-orari-az p {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--fs-sm, 0.8125rem);
+  color: var(--muted);
+}

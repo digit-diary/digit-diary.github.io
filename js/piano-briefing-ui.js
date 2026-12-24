@@ -157,6 +157,144 @@ function _briefColonneTutte(rep) {
 function _briefColonne(rep) {
   return _briefColonneTutte(rep).filter((c) => c.vis);
 }
+// ORARI SPECIALI DEL GIORNO APERTO (eventi, feste): { C0: { da: '13:30', a: '20:00' } }, salvati nel
+// briefing di quel giorno e di quel settore. Valgono per il foglio e per le pause; la tabella
+// Turni, il piano e le ore del mese non cambiano
+function _briefOrariSpeciali() {
+  return (typeof _briefState !== 'undefined' && _briefState && _briefState.orari) || {};
+}
+// orario di un turno nel giorno aperto: quello speciale, altrimenti quello della tabella Turni
+function _briefOrarioTurno(t) {
+  const x = _briefOrariSpeciali()[String(t.codice).toUpperCase()];
+  const da = _briefOrarioHM(t.ora_inizio);
+  const a = _briefOrarioHM(t.ora_fine);
+  return x ? { da: x.da, a: x.a, speciale: true, daSolito: da, aSolito: a } : { da: da, a: a, speciale: false };
+}
+// "1330", "13.30", "13:30", "13" -> "13:30"; null se non e un orario
+function _briefOraScritta(v) {
+  const m = /^\s*(\d{1,2})[.:,]?(\d{2})?\s*$/.exec(String(v == null ? '' : v));
+  if (!m) return null;
+  const h = parseInt(m[1]) === 24 ? 0 : parseInt(m[1]);
+  const mi = parseInt(m[2] || 0);
+  return h < 24 && mi < 60 ? String(h).padStart(2, '0') + ':' + String(mi).padStart(2, '0') : null;
+}
+// scrive gli orari speciali { SIGLA: { da, a } } (null = torna quello di sempre), salva e ridisegna
+async function _briefOrariScrivi(cambi, descr) {
+  if (!puoGestireBriefing() || !_briefState) return;
+  const st = _briefState;
+  _briefRicorda();
+  const ora = Object.assign({}, _briefOrariSpeciali());
+  Object.keys(cambi).forEach((k) => {
+    const sig = k.toUpperCase();
+    const t = _pianoTurniReparto().find((x) => String(x.codice).toUpperCase() === sig);
+    const v = cambi[k];
+    if (!v || (t && v.da === _briefOrarioHM(t.ora_inizio) && v.a === _briefOrarioHM(t.ora_fine))) delete ora[sig];
+    else ora[sig] = { da: v.da, a: v.a };
+  });
+  st.orari = ora;
+  clearTimeout(_briefSaveTimer);
+  await briefSalvaBriefing(st);
+  logAzione('Briefing: orari del giorno', String(st.chiave).replace('|', ' ') + ': ' + descr);
+  if (_briefState === st) renderPiano();
+}
+// una casella dalle/alle del riquadro ORARI
+async function briefOrarioCambia(sigla, campo, el) {
+  const t = _pianoTurniReparto().find((x) => x.codice === sigla);
+  if (!t) return;
+  const o = _briefOrarioTurno(t);
+  // casella svuotata = torna l orario di sempre
+  const v = String(el.value).trim()
+    ? _briefOraScritta(el.value)
+    : campo === 'da'
+      ? o.daSolito || o.da
+      : o.aSolito || o.a;
+  if (!v) {
+    toastErrore('Orario non valido: scrivi per esempio 13:30');
+    el.value = o[campo];
+    return;
+  }
+  const nuovo = { da: o.da, a: o.a };
+  nuovo[campo] = v;
+  if (nuovo.da === nuovo.a) {
+    toastErrore('Inizio e fine sono uguali');
+    el.value = o[campo];
+    return;
+  }
+  if (v === o[campo]) {
+    el.value = v;
+    return;
+  }
+  await _briefOrariScrivi({ [sigla]: nuovo }, sigla + ' ' + nuovo.da + '-' + nuovo.a);
+}
+// TUTTI I TURNI CHE COMINCIANO A UNA CERTA ORA (es. quelli delle 11:40 cominciano alle 13:30)
+async function briefOrariGruppo() {
+  if (!puoGestireBriefing() || !_briefState) return;
+  const presenti = new Set(
+    _briefState.righe.map((r) =>
+      String(r.turno || '')
+        .trim()
+        .toUpperCase(),
+    ),
+  );
+  const turni = _pianoTurniReparto().filter((t) => presenti.has(t.codice.toUpperCase()) && t.ora_inizio && t.ora_fine);
+  const perOra = {};
+  turni.forEach((t) => (perOra[_briefOrarioHM(t.ora_inizio)] = perOra[_briefOrarioHM(t.ora_inizio)] || []).push(t));
+  const ore = Object.keys(perOra).sort((a, b) => perOra[b].length - perOra[a].length || (a < b ? -1 : 1));
+  if (!ore.length) {
+    toast('Compila prima il briefing');
+    return;
+  }
+  const r = await chiediModulo(
+    'Vale solo per il ' +
+      _briefGiornoLbl(_briefData) +
+      ' ' +
+      _briefData.split('-').reverse().join('.') +
+      ' in questo settore. Le sigle restano le stesse; piano e ore del mese non cambiano.',
+    [
+      {
+        titolo: 'Quali turni',
+        campi: [
+          {
+            id: 'ora',
+            etichetta: 'Turni che di solito iniziano alle',
+            tipo: 'scelta',
+            valore: ore[0],
+            opzioni: ore
+              .slice()
+              .sort()
+              .map((o) => ({ valore: o, etichetta: o + ' (' + perOra[o].map((t) => t.codice).join(', ') + ')' })),
+          },
+          { id: 'da', etichetta: 'Quel giorno iniziano alle', tipo: 'testo', valore: '', segnaposto: '13:30' },
+          {
+            id: 'a',
+            etichetta: 'e finiscono alle (vuoto = come sempre)',
+            tipo: 'testo',
+            valore: '',
+            segnaposto: '20:00',
+          },
+        ],
+      },
+    ],
+    { titolo: 'Orari speciali del giorno', ok: 'Applica' },
+  );
+  if (!r) return;
+  const da = _briefOraScritta(r.da);
+  const a = String(r.a || '').trim() ? _briefOraScritta(r.a) : '';
+  if (!da || a === null || da === a) {
+    toastErrore('Orario non valido: scrivi per esempio 13:30');
+    return;
+  }
+  const cambi = {};
+  perOra[r.ora].forEach((t) => (cambi[t.codice] = { da: da, a: a || _briefOrarioTurno(t).a }));
+  await _briefOrariScrivi(cambi, Object.keys(cambi).join(', ') + ' dalle ' + da + (a ? ' alle ' + a : ''));
+  toast('Orari del giorno cambiati: premi Genera pause');
+}
+async function briefOrariNormali() {
+  const cambi = {};
+  Object.keys(_briefOrariSpeciali()).forEach((k) => (cambi[k] = null));
+  await _briefOrariScrivi(cambi, 'orari di sempre');
+  toast('Orari di sempre rimessi');
+}
 function _briefOrarioHM(s) {
   return s ? String(s).substring(0, 5) : '';
 }
@@ -608,8 +746,6 @@ async function _renderPianoBriefingTab() {
     if (!valetR && rep === 'slots') await _briefAssegnaCd(righe, dstr);
     salvato = false;
   }
-  // inizio della giornata del foglio pause (JG del mattino): vale per questo giorno
-  if (typeof _peImpostaInizio === 'function') _peImpostaInizio(righe);
   _briefState = {
     id: rigaBrief ? rigaBrief.id : null,
     aggiornato: rigaBrief ? rigaBrief.updated_at : null, // com era nel database (due PC)
@@ -620,7 +756,11 @@ async function _renderPianoBriefingTab() {
     // numeri cassa scritti a mano: si ricorda anche dopo un nuovo render, cosi'
     // la rotazione non li sovrascrive (prima il flag spariva a ogni render)
     cdManuale: !!(rigaBrief && rigaBrief.contenuto && rigaBrief.contenuto.cdManuale),
+    // orari speciali di questo giorno (riquadro ORARI): { SIGLA: { da, a } }
+    orari: (rigaBrief && rigaBrief.contenuto && rigaBrief.contenuto.orari) || {},
   };
+  // inizio della giornata del foglio pause (JG del mattino, turni anticipati quel giorno)
+  if (typeof _peImpostaInizio === 'function') _peImpostaInizio(righe);
   if (intestRiparate && puoGestireBriefing() && typeof _briefSalvaPauseDebounce === 'function') {
     _briefSalvaPauseDebounce();
     logAzione('Pause: intestazioni riparate', dstr + ' · ' + intestRiparate);
@@ -907,8 +1047,8 @@ async function _renderPianoBriefingTab() {
     h +=
       '<button class="btn-export" style="font-size:var(--fs-sm,.8125rem);padding:4px 12px;margin-top:8px" onclick="briefAggiungiRiga()">+ Aggiungi riga</button>';
   h += '</div>';
-  // tabella ORARI (da piano_turni, sola lettura): SOLO i turni presenti
-  // nel briefing di oggi
+  // tabella ORARI (da piano_turni): SOLO i turni presenti nel briefing di oggi. Dalle e alle si
+  // cambiano per questo giorno (feste, eventi): le pause si calcolano con questi orari
   const turniPresenti = {};
   righe.forEach((r) => {
     if (r.turno) turniPresenti[String(r.turno).trim().toUpperCase()] = true;
@@ -918,8 +1058,8 @@ async function _renderPianoBriefingTab() {
     .sort((a, b) => {
       const g = _briefGruppo(a.codice) - _briefGruppo(b.codice);
       if (g) return g;
-      const oa = _pianoOra((a.ora_inizio || '').substring(0, 5));
-      const ob = _pianoOra((b.ora_inizio || '').substring(0, 5));
+      const oa = _pianoOra(_briefOrarioTurno(a).da);
+      const ob = _pianoOra(_briefOrarioTurno(b).da);
       const o = (oa == null ? 99 : oa) - (ob == null ? 99 : ob);
       if (o) return o;
       return a.codice < b.codice ? -1 : 1;
@@ -933,18 +1073,56 @@ async function _renderPianoBriefingTab() {
       h +=
         '<tr><td style="border:1px solid #999;height:9px"></td><td style="border:1px solid #999"></td><td style="border:1px solid #999"></td></tr>';
     gT = g;
+    const o = _briefOrarioTurno(t);
+    const cellaOra = (campo) => {
+      const solito = campo === 'da' ? o.daSolito : o.aSolito;
+      const diverso = o.speciale && solito !== o[campo];
+      return (
+        '<td style="border:1px solid #999;padding:' +
+        (puo ? '0' : '2px 10px') +
+        (diverso ? ';background:#FFD166;color:#000;font-weight:700' : '') +
+        '"' +
+        (diverso ? ' title="Di solito ' + solito + '"' : '') +
+        '>' +
+        (puo
+          ? '<input class="brief-ora" inputmode="numeric" maxlength="5" aria-label="' +
+            escP(t.codice) +
+            (campo === 'da' ? ' inizio' : ' fine') +
+            '" value="' +
+            escP(o[campo]) +
+            '" onfocus="this.select()" onkeydown="if(event.key===\'Enter\')this.blur()" onchange="briefOrarioCambia(\'' +
+            escP(t.codice) +
+            "','" +
+            campo +
+            '\',this)">'
+          : escP(o[campo])) +
+        '</td>'
+      );
+    };
     h +=
       '<tr><td style="border:1px solid #999;padding:2px 10px;font-weight:bold;background:' +
       (_pianoColore(t.codice) || '') +
       '">' +
       escP(t.codice) +
-      '</td><td style="border:1px solid #999;padding:2px 10px">' +
-      _briefOrarioHM(t.ora_inizio) +
-      '</td><td style="border:1px solid #999;padding:2px 10px">' +
-      _briefOrarioHM(t.ora_fine) +
-      '</td></tr>';
+      '</td>' +
+      cellaOra('da') +
+      cellaOra('a') +
+      '</tr>';
   });
-  h += '</tbody></table></div></div>';
+  h += '</tbody></table>';
+  const nSpec = turni.filter((t) => _briefOrarioTurno(t).speciale).length;
+  if (puo && turni.length)
+    h +=
+      '<div class="brief-orari-az"><button class="btn-export brief-btn" title="Es. 25 dicembre: i turni delle 11:40 cominciano alle 13:30" onclick="briefOrariGruppo()">Orari speciali del giorno</button>' +
+      (nSpec
+        ? '<button class="btn-export brief-btn" onclick="briefOrariNormali()">Rimetti gli orari di sempre</button>'
+        : '') +
+      '<p>' +
+      (nSpec
+        ? 'In giallo gli orari cambiati solo per questo giorno. Dopo un cambio premi <b>Genera pause</b>.'
+        : 'Clic su un orario per cambiarlo solo in questo giorno.') +
+      '</p></div>';
+  h += '</div></div>';
   h += '</div></div>';
   h += _briefRenderPauseCard();
   h += _briefRenderEvidCard();
@@ -960,6 +1138,7 @@ function _briefFoto() {
   return JSON.stringify({
     righe: _briefState.righe,
     cdManuale: !!_briefState.cdManuale,
+    orari: _briefOrariSpeciali(),
     pause: _briefState.pause && _briefState.pause.contenuto ? _briefState.pause.contenuto : null,
   });
 }
@@ -1012,6 +1191,7 @@ async function _briefApplicaFoto(json) {
   const f = JSON.parse(json);
   _briefState.righe = f.righe;
   _briefState.cdManuale = f.cdManuale;
+  _briefState.orari = f.orari || {};
   clearTimeout(_briefSaveTimer);
   await briefSalvaBriefing();
   // pause: si riportano come erano (anche generate o eliminate)
@@ -1303,6 +1483,7 @@ async function briefSalvaBriefing(stato) {
   const [dataSt, repSt] = String(st.chiave || '').split('|');
   try {
     const contenuto = { righe: st.righe, cdManuale: !!st.cdManuale };
+    if (st.orari && Object.keys(st.orari).length) contenuto.orari = st.orari;
     const adesso = new Date().toISOString();
     if (st.id) {
       // DUE PC SULLO STESSO BRIEFING: se intanto un collega l ha cambiato si chiede, non si
@@ -2116,6 +2297,11 @@ function _briefRenderPauseCard() {
   h += '</div></div>';
   return h;
 }
+function _briefOrariOrdinati(o) {
+  return Object.keys(o || {})
+    .sort()
+    .map((k) => k + o[k].da + o[k].a);
+}
 function _briefPauseBodyHtml() {
   let h = '';
   const p = _briefState && _briefState.pause;
@@ -2133,6 +2319,14 @@ function _briefPauseBodyHtml() {
       h += _pcAvvisiHtml(p.contenuto);
       h += _pcAtteseHtml(p.contenuto);
     }
+    // foglio nato con altri orari: non si ricalcola da solo (perderebbe le correzioni a mano)
+    if (
+      typeof _briefOrariSpeciali === 'function' &&
+      JSON.stringify(_briefOrariOrdinati(p.contenuto.orariSpeciali)) !==
+        JSON.stringify(_briefOrariOrdinati(_briefOrariSpeciali()))
+    )
+      h +=
+        '<div style="margin:0 0 8px;padding:6px 10px;font-size:var(--fs-sm,.8125rem);background:var(--avviso-bg-forte);border-left:3px solid var(--avviso-bordo)">Gli orari di questo giorno sono cambiati dopo queste pause: premi <b>Genera pause</b> per ricalcolarle.</div>';
     h += _briefRenderPause(p.contenuto);
     const viol = typeof _peVerificaRegolePause === 'function' ? _peVerificaRegolePause(p.contenuto, _briefData) : [];
     if (viol.length)
