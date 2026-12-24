@@ -944,7 +944,8 @@ async function pianoBenessereCalcola(opz) {
     // prima contano i giorni in cui c era. Chi e stato tolto del tutto (attivo = false) non e fra
     // i collaboratori caricati e resta fuori come prima.
     const collab = collaboratoriCache.filter(
-      (c) => c.attivo !== false && _pianoAppartieneAlReparto(c, rep) && c.funzione !== 'RESP',
+      (c) =>
+        c.attivo !== false && _pianoAppartieneAlReparto(c, rep) && pianoImpiegoPeriodo(c, da, a).funzione !== 'RESP',
     );
     const perNome = {};
     collab.forEach((c) => (perNome[c.nome] = {}));
@@ -958,6 +959,8 @@ async function pianoBenessereCalcola(opz) {
     const date = [];
     for (let d = prima; d <= dopo; d = _benPiu(d, 1)) date.push(d);
     const persone = collab.map((c) => {
+      // funzione e percentuale del periodo guardato, non quelle di oggi (js/piano-impiego.js)
+      const cp = pianoImpiegoPeriodo(c, da, a);
       const celle = perNome[c.nome];
       const giorni = date.map((d) => {
         const r = celle[d];
@@ -1003,11 +1006,11 @@ async function pianoBenessereCalcola(opz) {
       });
       // scelte valide in ogni parte del periodo (solo notti, solo diurni, giorni... messe o
       // tolte nel tempo: js/piano-scelte.js), non quelle di oggi
-      const tratti = typeof pianoScelteSegmenti === 'function' ? pianoScelteSegmenti(c, da, a) : null;
+      const tratti = typeof pianoScelteSegmenti === 'function' ? pianoScelteSegmenti(cp, da, a) : null;
       const info =
         typeof _pianoDomMesiSospesi === 'function'
-          ? Object.assign({}, c, { _domSospesiAnno: _pianoDomMesiSospesi(c.nome, parseInt(a.substring(0, 4))) })
-          : c;
+          ? Object.assign({}, cp, { _domSospesiAnno: _pianoDomMesiSospesi(c.nome, parseInt(a.substring(0, 4))) })
+          : cp;
       return { nome: c.nome, info: info, giorni: giorni, tratti: tratti, servizio: servizioDi(c) };
     });
     const valutate = PianoBenessere.valutaSettore(persone, {

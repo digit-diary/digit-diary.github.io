@@ -2182,6 +2182,14 @@ async function esportaBackupCompleto() {
     } catch (e) {
       mancano.collab_scelte_storico = perche(e);
     }
+    // funzione e percentuale da una data (migrazione 20260938_a): stessa strada
+    try {
+      const im = await _conSessione((t) => _rpcSicura('leggi_impiego_storico', { p_token: t }), getOpToken());
+      dati.collab_impiego_storico = (im && im.righe) || [];
+      totale += dati.collab_impiego_storico.length;
+    } catch (e) {
+      mancano.collab_impiego_storico = perche(e);
+    }
     // C18 (controllo C): versioni del piano (piano_storico) degli ultimi BACKUP_STORICO_MESI mesi,
     // al massimo BACKUP_STORICO_MAX righe (le piu recenti), e registro delle preparazioni
     // automatiche (senza il lasciapassare), a pagine da 5000. Lo storico cresce di decine di
@@ -3255,6 +3263,9 @@ function _gcElencoHtml(attivi, inattivi, p) {
           _gcDataIt(c.data_fine_rapporto) +
           '</span>'
         : '') +
+      (typeof pianoImpiegoNota === 'function' && pianoImpiegoNota(c)
+        ? '<span class="gc-sotto">' + escP(pianoImpiegoNota(c)) + '</span>'
+        : '') +
       (cop.length
         ? '<span class="gc-sotto">Copre anche: ' + cop.map((k) => escP(repartoLabel(k))).join(', ') + '</span>'
         : '') +
@@ -3461,6 +3472,7 @@ function gcApriScheda(id) {
   if (p.adminFull)
     h += campo('Settore', sel('gc-settore', settOpz, true), 'Il settore dove ha il contratto e le ore dovute');
   h += '</div></fieldset>';
+  if (p.puoImpiegoDati && typeof impiegoSchedaHtml === 'function') h += impiegoSchedaHtml(c);
   if (p.puoHrMod)
     h +=
       '<fieldset><legend>Date</legend><div class="gc-griglia">' +
@@ -3541,7 +3553,7 @@ function _gcTasti(e) {
   }
 }
 async function gcChiudiScheda(forza) {
-  if (!forza && window._gcModificata) {
+  if (!forza && (window._gcModificata || document.getElementById('imp-data'))) {
     if (
       !(await chiediConferma('Ci sono modifiche non salvate. Chiudere la scheda senza salvarle?', {
         ok: 'Chiudi senza salvare',
@@ -3570,6 +3582,11 @@ async function gcAltraAzione(cosa, id) {
 async function gcSalvaScheda(id) {
   const c = _gcCerca(id);
   if (!c) return;
+  // un cambio da una data ancora aperto si salva con la scheda (se non va, la scheda resta aperta)
+  if (document.getElementById('imp-data')) {
+    await impiegoSalva(id);
+    if (document.getElementById('imp-data')) return;
+  }
   const p = _gcPermessi();
   const val = (k) => {
     const el = document.getElementById(k);
@@ -3602,6 +3619,41 @@ async function gcSalvaScheda(id) {
     gcChiudiScheda(true);
     toast('Nessuna modifica');
     return;
+  }
+  // FUNZIONE O PERCENTUALE CAMBIATE NEI MENU: da quando? Senza data il valore vale anche per i
+  // mesi passati (ore dovute e saldi si rifanno): va bene solo per correggere un errore
+  if (
+    (cambiati.includes('funzione') || cambiati.includes('percentuale')) &&
+    typeof impiegoFormApri === 'function' &&
+    !_pianoImpiegoAssente
+  ) {
+    const scelta = await chiediScelta(
+      'Da quando vale il cambio di ' +
+        [cambiati.includes('funzione') ? 'funzione' : '', cambiati.includes('percentuale') ? 'percentuale' : '']
+          .filter(Boolean)
+          .join(' e ') +
+        ' di ' +
+        c.nome +
+        '?\n\n«Da una data»: i mesi prima restano come sono.\n«Correzione»: il valore di oggi era sbagliato e si corregge anche nei mesi passati.',
+      [
+        { valore: 'data', etichetta: 'Da una data' },
+        { valore: 'correzione', etichetta: 'Correzione' },
+      ],
+      { titolo: 'Funzione e percentuale' },
+    );
+    if (!scelta) return;
+    if (scelta === 'data') {
+      const pre = {};
+      if (cambiati.includes('funzione')) pre.funzione = dopo.funzione;
+      if (cambiati.includes('percentuale')) pre.percentuale = dopo.percentuale;
+      // i menu tornano ai valori di oggi: il cambio passa dal riquadro con la data
+      const mf = document.getElementById('gc-funzione');
+      if (mf) mf.value = prima.funzione;
+      const mp = document.getElementById('gc-perc');
+      if (mp) mp.value = prima.percentuale;
+      impiegoFormApri(id, null, pre);
+      return;
+    }
   }
   const b = document.getElementById('gc-salva');
   if (b) b.disabled = true;

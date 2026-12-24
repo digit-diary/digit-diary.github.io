@@ -452,7 +452,7 @@ async function _ricercaPrepara(opz) {
       if (!t) return false;
       if (isWd && t.tipo === 'NOTTURNO') return false; // WD = qui deve lavorare di giorno
       if (diurnoPreV && t.tipo === 'NOTTURNO' && primaDelleVacanze(n, d)) return false;
-      return _pianoIdoneoStatico(n, t, dow, idoneita);
+      return _pianoIdoneoStatico(n, t, dow, idoneita, d);
     });
     out.push(isWd ? 'WD' : '');
     _ammessiMemo[km] = out;
@@ -460,8 +460,8 @@ async function _ricercaPrepara(opz) {
   };
   // POSTI RISERVATI: un turno del fabbisogno che possono fare solo persone che lo hanno fra i
   // turni PRINCIPALI della loro funzione (stesso criterio della bozza, postoRiservato)
-  const tipoPrincipale = (n, c) =>
-    (_pianoMappFunzione((_pianoCollabInfo(n) || {}).funzione) || []).some(
+  const tipoPrincipale = (n, c, d) =>
+    (_pianoMappFunzione((_pianoCollabInfo(n, d) || {}).funzione) || []).some(
       (v) => v.turno_codice === c && v.tipo === 'PRINCIPALE',
     );
   const riservati = {};
@@ -469,7 +469,7 @@ async function _ricercaPrepara(opz) {
     Object.keys(fabbisogno[d]).forEach((c) => {
       if (!(fabbisogno[d][c] > 0)) return;
       const chi = nomi.filter((n) => (stato[n] || {})[d] === c || ammessi(n, d).includes(c));
-      if (chi.length && chi.every((n) => tipoPrincipale(n, c))) (riservati[d] = riservati[d] || {})[c] = true;
+      if (chi.length && chi.every((n) => tipoPrincipale(n, c, d))) (riservati[d] = riservati[d] || {})[c] = true;
     }),
   );
   // EQUITA DELLE NOTTI: 1 turno di notte, 0 turno di giorno, null altro (riposo, assenze, altri

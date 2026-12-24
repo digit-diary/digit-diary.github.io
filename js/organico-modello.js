@@ -237,7 +237,7 @@
       passato: passato,
     };
     (persone || []).forEach((x) => {
-      const pct = x.jolly ? (x.pctPiano != null ? x.pctPiano : P.jollyPct) : x.pct || 1;
+      const pct = x.jolly ? (x.pctPiano != null ? x.pctPiano : P.jollyPct) : (x.pctMesi && x.pctMesi[m]) || x.pct || 1;
       let giorni = 0;
       let gV = 0;
       let gCgf = 0;
@@ -317,7 +317,10 @@
     const sc = scenario || {};
     if (sc.percentuali)
       persone.forEach((x) => {
-        if (sc.percentuali[x.nome] != null) x.pct = sc.percentuali[x.nome];
+        if (sc.percentuali[x.nome] != null) {
+          x.pct = sc.percentuali[x.nome];
+          x.pctMesi = null; // la prova vale tutto l anno
+        }
       });
     // ipotesi del simulatore: quante persone uguali (quanti), dal / al come date,
     // costo orario proprio (oraCosto, facoltativo: senza vale il costo medio)

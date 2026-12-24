@@ -602,6 +602,8 @@ async function loadAll() {
     localStorage.setItem('_cache_operatori_reparto', JSON.stringify(operatoriRepartoMap));
   }
   collaboratoriCache = collabs;
+  // funzione e percentuale da una data (migrazione 20260938_a): prima dei conti del Piano
+  if (typeof pianoImpiegoCarica === 'function') await pianoImpiegoCarica();
   moduliCache = (moduli || []).filter((m) => !m.eliminato);
   logCache = logs;
   _maisonImpostaCache(maisonD);

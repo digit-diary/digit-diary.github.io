@@ -573,14 +573,19 @@ async function _pianoSolverContesto(ym, rep) {
     .filter(Boolean);
   const persone = {};
   nomi.forEach((n) => {
-    const info = _pianoCollabInfo(n) || {};
+    const info = _pianoCollabInfo(n, ym) || {};
     const pct = parseFloat(info.percentuale) || 1;
+    // funzione che cambia dentro il mese: il motore ragiona per giorno della settimana, quindi
+    // riceve solo i turni che la persona puo fare con tutte e due le funzioni
+    const giorniFz =
+      typeof pianoImpiegoCambiaNelMese === 'function' && pianoImpiegoCambiaNelMese(n, ym) ? [ym + '-01', fine] : [ym];
     // gruppi gia fatti fino alla fine del mese: la storia che usa la bozza (_pianoIdoneoStatico)
     const storia = (typeof _pianoStoriaGruppiDi === 'function' && _pianoStoriaGruppiDi(n, fine, rep)) || new Set();
     const idoneo = {};
     turni.forEach((t) => {
       const dows = [];
-      for (let dow = 0; dow < 7; dow++) if (_pianoIdoneoStatico(n, t, dow, { [n]: storia })) dows.push(dow);
+      for (let dow = 0; dow < 7; dow++)
+        if (giorniFz.every((d) => _pianoIdoneoStatico(n, t, dow, { [n]: storia }, d))) dows.push(dow);
       if (dows.length) idoneo[t.codice] = dows;
     });
     const lim = _pianoLimitiOre(n, nG);
@@ -602,6 +607,8 @@ async function _pianoSolverContesto(ym, rep) {
       .map((m) => m.turno_codice);
     if (info.prefers_l1) sigleSpunta.forEach((x) => pref.push(x));
     persone[n] = {
+      funzione: info.funzione || null,
+      percentuale: pct,
       idoneo: idoneo,
       obiettivo: ob,
       min: lim.min,

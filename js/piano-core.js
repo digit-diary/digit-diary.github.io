@@ -519,8 +519,8 @@ function _pianoLivelloDaTesto(v) {
   const n = parseInt(String(v || '').replace(/^L/i, ''));
   return n > 0 ? n : 0;
 }
-function _pianoViolazioneFunzioneTurno(nome, t, dow, automatica) {
-  const info = _pianoCollabInfo(nome) || {};
+function _pianoViolazioneFunzioneTurno(nome, t, dow, automatica, dstr) {
+  const info = _pianoCollabInfo(nome, dstr) || {};
   const fz = String(info.funzione || '').toUpperCase();
   if (!automatica && fz && _pianoFunzioniFannoTutto().has(fz)) return null;
   const infoS = Object.assign({}, info, {
@@ -598,6 +598,7 @@ function _pianoSenzaTurniPossibili(rep) {
     });
   return (collaboratoriCache || [])
     .filter((c) => c.attivo !== false && _repartoDi(c) === rep && !c.turni_solo_a_mano)
+    .map((c) => _pianoCollabInfo(c.nome) || c)
     .filter((c) => !turni.some((t) => PianoRegole.idoneita(c, t, ctxDi(c.nome)).ok))
     .map((c) => ({ nome: c.nome, funzione: String(c.funzione || '').toUpperCase() }));
 }
@@ -1042,8 +1043,16 @@ function _pianoMaturaCgf(info) {
   if (info.impiego === 'fisso') return true;
   return !info.is_jolly; // schede senza impiego indicato: vale il vecchio campo
 }
-function _pianoCollabInfo(nome) {
-  return collaboratoriCache.find((c) => c.nome.toLowerCase() === nome.toLowerCase());
+// quando (facoltativo): 'AAAA-MM-GG' o 'AAAA-MM'. FUNZIONE e PERCENTUALE cambiano da una data
+// (js/piano-impiego.js): si ha la riga con i valori di quel giorno o mese; senza, quelli del mese
+// aperto nel Piano. Chi non ha cambi con data: sempre la sua scheda, come prima.
+function _pianoCollabInfo(nome, quando) {
+  const c = collaboratoriCache.find((x) => x.nome.toLowerCase() === nome.toLowerCase());
+  return typeof pianoImpiegoInfo === 'function' ? pianoImpiegoInfo(c, quando) : c;
+}
+// percentuale del mese (media dei giorni dovuti se cambia dentro il mese)
+function _pianoPercMese(nome, ym) {
+  return parseFloat((_pianoCollabInfo(nome, ym) || {}).percentuale) || 1;
 }
 
 function _pianoTurniReparto() {
@@ -1426,7 +1435,7 @@ function _pianoOreDiRiga(r, pct) {
     if (ore > 0) return Math.round(ore * 100) / 100;
   }
   const cs = _pianoCodiceInfo(r.codice);
-  const infoR = r && r.collaboratore ? _pianoCollabInfo(r.collaboratore) : null;
+  const infoR = r && r.collaboratore ? _pianoCollabInfo(r.collaboratore, r.data) : null;
   // giorno di malattia (M, o un riposo dal 15. giorno): regola della malattia
   const oreMal = cs ? _pianoOreGiornoMalattia(r, infoR || { percentuale: pct }) : null;
   if (oreMal != null) return oreMal;
@@ -2529,6 +2538,8 @@ function _pianoRettificaMese(nome, ym) {
 let _pianoYtdMap = {};
 let _pianoYtdRip = {}; // nome -> riporto compreso nell YTD (per la finestrella)
 let _pianoYtdKey = '';
+let _pianoYtdNomi = new Set(); // chi e gia stato calcolato per quella chiave
+let _pianoYtdCoda = Promise.resolve(); // un calcolo alla volta
 // YTD fino a fine mese aperto: si aggiunge il saldo del mese solo se il mese
 // non e gia dentro il riporto (es. agosto con riporto al 31.08)
 function _pianoYtdConMese(nome, saldoMese, oreMese) {
@@ -2567,34 +2578,50 @@ function _pianoTestoYtd(nome, saldo, ytd, ore) {
   );
 }
 async function _pianoAggiornaYtd(nomi) {
-  try {
-    await _pianoAggiornaYtdEsegui(nomi);
-  } catch (e) {
-    _pianoYtdKey = ''; // lettura non riuscita: si riprova, altrimenti i saldi restavano sbagliati
-    throw e;
-  }
+  // uno alla volta: chi arrivava mentre un altro stava leggendo trovava i saldi ancora vuoti
+  const giro = _pianoYtdCoda.then(async () => {
+    try {
+      await _pianoAggiornaYtdEsegui(nomi);
+    } catch (e) {
+      _pianoYtdKey = ''; // lettura non riuscita: si riprova, altrimenti i saldi restavano sbagliati
+      throw e;
+    }
+  });
+  _pianoYtdCoda = giro.catch(() => {});
+  return giro;
 }
 async function _pianoAggiornaYtdEsegui(nomi) {
   const ym = _pianoMeseSel;
   // servono per sapere quali giorni chiudono tardi (turni con orario prolungato)
   await _pianoCaricaFestivita(parseInt(ym.split('-')[0]));
+  // cambi di funzione e percentuale con data: riletti se la lettura e vecchia o non riuscita
+  if (typeof pianoImpiegoFresco === 'function') await pianoImpiegoFresco();
   const chiave = ym + '|' + _pianoReparto();
-  if (_pianoYtdKey === chiave) return;
+  // chi e nel piano del mese ma non piu in elenco (uscito) non c era nel primo giro: senza
+  // questo controllo il suo saldo cambiava secondo il mese aperto per primo (24.12.2026)
+  if (_pianoYtdKey === chiave) {
+    if (nomi.every((n) => _pianoYtdNomi.has(n))) return;
+    nomi = [...new Set([..._pianoYtdNomi, ...nomi])];
+  }
   const anno = parseInt(ym.split('-')[0]);
   const mese = parseInt(ym.split('-')[1]);
-  _pianoYtdMap = {};
-  _pianoYtdRip = {};
+  const mappa = {};
+  const riporti = {};
   _pianoYtdKey = chiave;
   await _pianoCaricaSaldoIniziale(anno);
-  const _conRiporto = () =>
+  const _conRiporto = () => {
     nomi.forEach((n) => {
       const info = _pianoCollabInfo(n) || {};
       if (info.is_jolly) return;
       const rip = _pianoRiporto(n, anno);
       if (!rip) return;
-      _pianoYtdRip[n] = rip;
-      _pianoYtdMap[n] = Math.round(((_pianoYtdMap[n] || 0) + rip) * 100) / 100;
+      riporti[n] = rip;
+      mappa[n] = Math.round(((mappa[n] || 0) + rip) * 100) / 100;
     });
+    _pianoYtdMap = mappa;
+    _pianoYtdRip = riporti;
+    _pianoYtdNomi = new Set(nomi);
+  };
   if (mese <= 1) {
     _conRiporto();
     return;
@@ -2617,7 +2644,7 @@ async function _pianoAggiornaYtdEsegui(nomi) {
   const perMese = {}; // nome|m -> ore piano
   (righe || []).forEach((r) => {
     const m = parseInt(r.data.split('-')[1]);
-    const info = _pianoCollabInfo(r.collaboratore) || {};
+    const info = _pianoCollabInfo(r.collaboratore, r.data) || {};
     const pct = parseFloat(info.percentuale) || 1;
     const o = _pianoOreDiRiga(r, pct);
     if (o) perMese[r.collaboratore + '|' + m] = (perMese[r.collaboratore + '|' + m] || 0) + o;
@@ -2655,7 +2682,6 @@ async function _pianoAggiornaYtdEsegui(nomi) {
   nomi.forEach((n) => {
     const info = _pianoCollabInfo(n) || {};
     if (info.is_jolly) return;
-    const pct = parseFloat(info.percentuale) || 1; // senza percentuale vale 100%, come nel calcolo del mese
     let cum = 0;
     for (let m = 1; m < mese; m++) {
       if (_pianoMeseDentroRiporto(n, anno, String(m).padStart(2, '0'))) continue; // gia nel riporto
@@ -2664,11 +2690,13 @@ async function _pianoAggiornaYtdEsegui(nomi) {
       const effettive =
         rettMese[k] != null ? rettMese[k] : timbMese[k] != null ? timbMese[k] : (perMese[k] || 0) + (recMese[k] || 0);
       if (!effettive) continue;
+      // la percentuale di QUEL mese (senza percentuale vale 100%, come nel calcolo del mese)
+      const pct = _pianoPercMese(n, anno + '-' + String(m).padStart(2, '0'));
       const dim = _pianoGgDovuti(n, anno + '-' + String(m).padStart(2, '0')); // meno i giorni di congedo non pagato
       const dovute = Math.round((dim / 7) * _pianoOreSett * pct * 10) / 10;
       cum += Math.round((Math.round(effettive * 10000) / 10000 - dovute) * 10) / 10; // un solo arrotondamento (D30)
     }
-    _pianoYtdMap[n] = Math.round(cum * 100) / 100;
+    mappa[n] = Math.round(cum * 100) / 100;
   });
   _conRiporto();
 }
@@ -3923,7 +3951,8 @@ async function _renderPianoCore() {
       const _oggiCal = oggiLocale();
       nomi.forEach((nome) => {
         const ne = _jsArg(nome);
-        const infoC0 = _pianoCollabInfo(nome);
+        const infoC0 = _pianoCollabInfo(nome, ym);
+        const cambioImp = typeof pianoImpiegoNotaMese === 'function' ? pianoImpiegoNotaMese(nome, ym) : '';
         const perc0 = infoC0 ? parseFloat(infoC0.percentuale) || 1 : 1;
         let ore = 0; // solo turni (colonna Ore = ore_stimate Turnivo)
         // OL = ore EFFETTIVAMENTE lavorate: solo turni di lavoro, senza il
@@ -4171,7 +4200,15 @@ async function _renderPianoCore() {
           escP(infoC && infoC.is_jolly ? 'JOLLY' : (infoC && infoC.funzione) || '') +
           '</strong> <span style="font-size:var(--fs-sm,.8125rem)">' +
           Math.round(perc * 100) +
-          '%</span></td>' +
+          '%</span>' +
+          (cambioImp
+            ? '<span class="piano-cambio-imp" tabindex="0" role="img" aria-label="' +
+              escP(cambioImp) +
+              '" title="' +
+              escP(cambioImp) +
+              '">&#8644;</span>'
+            : '') +
+          '</td>' +
           riga +
           '<td class="piano-tot piano-sep-left" data-tot="0" title="ore effettivamente lavorate">' +
           (oreLav ? oreLav.toFixed(1) : '') +

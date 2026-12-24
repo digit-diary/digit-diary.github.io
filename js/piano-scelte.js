@@ -187,9 +187,9 @@ function pianoScelteCarica(forza) {
 function pianoScelteCambiate() {
   pianoScelteCarica(true).then(() => pianoScelteNoteAggiorna());
 }
-function _pianoScelteRiga(persona) {
+function _pianoScelteRiga(persona, data) {
   if (persona && typeof persona === 'object') return persona;
-  if (typeof _pianoCollabInfo === 'function') return _pianoCollabInfo(persona);
+  if (typeof _pianoCollabInfo === 'function') return _pianoCollabInfo(persona, data);
   return (collaboratoriCache || []).find((c) => c.nome === persona) || null;
 }
 // LA FUNZIONE UNICA: scelta valida il giorno data (persona = riga o nome)
@@ -198,7 +198,7 @@ function sceltaValidaIl(persona, campo, data) {
 }
 // riga della persona con tutte le scelte valide quel giorno
 function pianoInfoIl(persona, data) {
-  return PianoScelte.infoIl(_pianoScelteRiga(persona), data, _pianoScelteIdx || []);
+  return PianoScelte.infoIl(_pianoScelteRiga(persona, data), data, _pianoScelteIdx || []);
 }
 function pianoScelteSegmenti(persona, da, a) {
   return PianoScelte.segmenti(_pianoScelteRiga(persona), da, a, _pianoScelteIdx || []);

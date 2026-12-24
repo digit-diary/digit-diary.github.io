@@ -438,7 +438,7 @@ async function _pianoAggregatiAnno(anno) {
     const cod = r.codice;
     if (!cod) return;
     tot.mesi.add(String(r.data).substring(0, 7));
-    const info = _pianoCollabInfo(r.collaboratore) || {};
+    const info = _pianoCollabInfo(r.collaboratore, r.data) || {};
     tot.ore += _pianoOreDiRiga(r, parseFloat(info.percentuale) || 1);
     if (cod === 'M' || cod === 'M1') {
       tot.mal++;
@@ -672,7 +672,7 @@ async function caricaStatisticheAnnoPiano(forza) {
       oreLav: 0,
     });
     const dow = new Date(r.data + 'T12:00:00').getDay();
-    const info = _pianoCollabInfo(r.collaboratore) || {};
+    const info = _pianoCollabInfo(r.collaboratore, r.data) || {};
     const _mese = String(r.data).substring(0, 7);
     const _addMese = (q) => {
       if (!o.perMese) o.perMese = {};
@@ -753,9 +753,15 @@ async function caricaStatisticheAnnoPiano(forza) {
   const dovuteDi = (nome) => {
     const info = _pianoCollabInfo(nome) || {};
     if (info.is_jolly) return 0;
-    let gg = 0; // giorni dei mesi con piano, meno i giorni di congedo non pagato
-    mesiConPiano.forEach((mm) => (gg += _pianoGgDovuti(nome, anno + '-' + mm)));
-    return Math.round((gg / 7) * _pianoOreSett * (parseFloat(info.percentuale) || 1) * 10) / 10;
+    // giorni dei mesi con piano, meno i giorni di congedo non pagato, riuniti per percentuale
+    // (quella di ogni mese: puo cambiare da una data)
+    const perPct = {};
+    mesiConPiano.forEach((mm) => {
+      const p = _pianoPercMese(nome, anno + '-' + mm);
+      perPct[p] = (perPct[p] || 0) + _pianoGgDovuti(nome, anno + '-' + mm);
+    });
+    const ore = Object.keys(perPct).reduce((t, p) => t + (perPct[p] / 7) * _pianoOreSett * parseFloat(p), 0);
+    return Math.round(ore * 10) / 10;
   };
   // saldo CGF = riporto dall'anno prima + maturati - goduti (stessa contabilita' della bozza)
   Object.keys(st).forEach((n) => {
@@ -1369,7 +1375,7 @@ async function _pianoSaldoAnnoCalcola(anno) {
   const timb = (await secGet('piano_timbrature?data=gte.' + anno + '-01-01&data=lte.' + anno + '-12-31')) || [];
   const perMese = {}; // 'nome|MM' -> ore piano
   righe.forEach((r) => {
-    const info = _pianoCollabInfo(r.collaboratore) || {};
+    const info = _pianoCollabInfo(r.collaboratore, r.data) || {};
     const pct = parseFloat(info.percentuale) || 1;
     const mm = String(r.data).substring(5, 7);
     const k = r.collaboratore + '|' + mm;
@@ -1406,7 +1412,7 @@ async function _pianoSaldoAnnoCalcola(anno) {
 function _pianoSaldoDelMese(dati, nome, mm, info) {
   if (!dati.mesiConPiano[mm]) return null;
   const k = nome + '|' + mm;
-  const pct = parseFloat(info.percentuale) || 1;
+  const pct = _pianoPercMese(nome, dati.anno + '-' + mm); // la percentuale di quel mese
   let op = dati.perMese[k] || 0;
   if (dati.timbMese[k] != null) op = dati.timbMese[k];
   if (dati.rettMese[k] != null) op = dati.rettMese[k];
@@ -1599,7 +1605,7 @@ async function _renderPianoSaldoTab() {
   let totP = 0;
   let totS = 0;
   nomi.forEach((nome) => {
-    const info = _pianoCollabInfo(nome) || {};
+    const info = _pianoCollabInfo(nome, ym) || {};
     const pct = parseFloat(info.percentuale) || 1;
     const righeMese = perNome[nome] || [];
     // mese fatto SOLO di congedo C senza commenti, turni, malattie, vacanze o

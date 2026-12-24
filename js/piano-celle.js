@@ -864,7 +864,7 @@ async function _pianoAvvisaViolazioniCella(nome, dstr, codiceNuovo, orari) {
       (codOra === 'C' || codOra === 'WD') &&
       _pianoCongediAttornoVacanze()
     ) {
-      const info = _pianoCollabInfo(nome) || {};
+      const info = _pianoCollabInfo(nome, dstr) || {};
       const pct = parseFloat(info.percentuale) || 1;
       const nPrima =
         (info.is_jolly ? parseInt(_pianoRegolaVal('c_prima_jolly')) : parseInt(_pianoRegolaVal('c_prima_fissi'))) || 1;
@@ -924,7 +924,7 @@ async function _pianoAvvisaViolazioniCella(nome, dstr, codiceNuovo, orari) {
     const tNuovo = codiceNuovo !== undefined ? _pianoTurnoInfo(codiceNuovo) : null;
     let vfz = null;
     if (tNuovo) {
-      vfz = _pianoViolazioneFunzioneTurno(nome, tNuovo, new Date(dstr + 'T12:00:00').getDay(), false);
+      vfz = _pianoViolazioneFunzioneTurno(nome, tNuovo, new Date(dstr + 'T12:00:00').getDay(), false, dstr);
       if (vfz) avvisiExtra.push(vfz);
     }
     // REGOLE DI VALIDA sulla persona: le violazioni NUOVE che la scrittura creerebbe nel
@@ -985,7 +985,7 @@ async function _pianoAvvisaViolazioniCella(nome, dstr, codiceNuovo, orari) {
         isLavoro: (c) => _pianoIsLavoro(c),
         // scritta a mano: un turno bloccato non da avviso, un reparto non formato si
         // con il motivo preciso gia detto sopra (riservato, livello...) niente avviso generico
-        idoneo: tNuovo && !vfz ? _pianoIdoneoAMano(nome, tNuovo) : null,
+        idoneo: tNuovo && !vfz ? _pianoIdoneoAMano(nome, tNuovo, dstr) : null,
         codiceNuovo: codiceNuovo,
       }),
     );

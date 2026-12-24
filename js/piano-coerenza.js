@@ -633,6 +633,7 @@ const COERENZA_UNISCI_TABELLE = {
   valutazioni: 'valutazioni',
   piano_storico: 'storico delle celle',
   collab_scelte_storico: 'storico delle scelte',
+  collab_impiego_storico: 'cambi di funzione e percentuale con data',
   piano_ordine_collab: 'ordine nel piano',
   piano_vacanze_ok: 'vacanze confermate',
   giubileo_notificati: 'avvisi di giubileo',

@@ -11983,3 +11983,47 @@ tbody.chiuso .vis-gruppo-riga .icx {
   font-size: var(--fs-sm, 0.8125rem);
   color: var(--muted);
 }
+
+/* v486 · funzione e percentuale da una data (js/piano-impiego.js) */
+.imp-lista {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+}
+.imp-lista li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.imp-testo {
+  flex: 1 1 220px;
+}
+.imp-stato {
+  font-size: var(--fs-xs, 0.75rem);
+  padding: 2px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.imp-stato.futuro {
+  border-color: var(--c-oro, #8b6914);
+  color: var(--c-oro, #8b6914);
+  font-weight: 600;
+}
+.imp-aiuto {
+  margin: 0 0 10px;
+}
+.imp-azioni {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0;
+}
+.piano-cambio-imp {
+  margin-left: 4px;
+  color: var(--c-oro, #8b6914);
+  cursor: help;
+}

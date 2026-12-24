@@ -1207,7 +1207,7 @@ function _formAltriFormatori(r) {
         !c.turni_solo_a_mano &&
         _pianoAppartieneAlReparto(c) &&
         (c.competenze || {})[r.comp.key] === true &&
-        !/^(RESP|SOSTRESP|SUP)$/i.test(String(c.funzione || '')) &&
+        !/^(RESP|SOSTRESP|SUP)$/i.test(String((_pianoCollabInfo(c.nome) || c).funzione || '')) &&
         (!t || _pianoIdoneoStatico(c.nome, t, null, storia)),
     )
     .map((c) => c.nome);

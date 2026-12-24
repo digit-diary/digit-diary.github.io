@@ -358,7 +358,11 @@ const RG_FUNZIONI = [
   ['Assistente', 'ai riscrivi testo intelligenza artificiale', { pag: 'assistente' }],
   ['Guida', 'aiuto istruzioni come si fa manuale', { pag: 'guida' }],
   // impostazioni generali
-  ['Gestione collaboratori', 'anagrafica persone aggiungi contratto percentuale', { sez: 'Gestione collaboratori' }],
+  [
+    'Gestione collaboratori',
+    'anagrafica persone aggiungi contratto percentuale funzione cambio da una data',
+    { sez: 'Gestione collaboratori' },
+  ],
   ['Premio giubileo', 'anniversario anni di servizio', { sez: 'Premio giubileo' }],
   ['Cambia password', 'sicurezza impronta face id accesso', { sez: 'Sicurezza' }],
   ['Operatori e accessi', 'utenti password reimposta profilo', { sez: 'Operatori' }],

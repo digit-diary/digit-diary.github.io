@@ -1137,7 +1137,9 @@ function ordineCollabPiano(nomi, reparto) {
   const pos = {};
   ((window._pianoOrdineCollab || {})[rep] || []).forEach((n, i) => (pos[n] = i));
   const info = {};
-  (typeof collaboratoriCache !== 'undefined' ? collaboratoriCache : []).forEach((c) => (info[c.nome] = c));
+  (typeof collaboratoriCache !== 'undefined' ? collaboratoriCache : []).forEach(
+    (c) => (info[c.nome] = typeof pianoImpiegoInfo === 'function' ? pianoImpiegoInfo(c) : c),
+  );
   const rank = (n) => {
     const c = info[n] || {};
     const f = String(c.funzione || '').toUpperCase();

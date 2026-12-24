@@ -646,7 +646,7 @@ function _pianoLimitiOre(nome, nGiorni) {
 // settimana; null per gli altri. Ritorna { massimo, motivo, nota }.
 const _pianoOrePrefCache = {};
 function _pianoOrePreferenze(nome, ym) {
-  const c = nome && _pianoCollabInfo(nome);
+  const c = nome && _pianoCollabInfo(nome, ym);
   if (!c || !ym) return null;
   const nG = _pianoUltimoGiorno(ym);
   const da = ym + '-01';
@@ -905,7 +905,7 @@ function _pianoEsenteRiposi(info, esenti) {
 const _pianoDomSospCache = {};
 function _pianoDomSospesaMese(nome, ym) {
   if (!nome || !ym || String(_pianoRegolaVal('turno_prima_domenica_libera')).toUpperCase() !== 'TRUE') return null;
-  const c = _pianoCollabInfo(nome);
+  const c = _pianoCollabInfo(nome, ym);
   if (!c) return null;
   const idx = typeof _pianoScelteIdx !== 'undefined' ? _pianoScelteIdx : null;
   const chiave = nome + '|' + ym + '|' + _pianoReparto();
@@ -1504,7 +1504,9 @@ function _pianoViolazioniPersona(nome, righeMese, righeSett, ctx) {
       if (lavoro && g >= 1) {
         const t = _pianoTurnoInfo(cod);
         const dow = new Date(ym + '-' + String(g).padStart(2, '0') + 'T12:00:00').getDay();
-        const vfz = t ? _pianoViolazioneFunzioneTurno(nome, t, dow, false) : null;
+        const vfz = t
+          ? _pianoViolazioneFunzioneTurno(nome, t, dow, false, ym + '-' + String(g).padStart(2, '0'))
+          : null;
         if (vfz) aggiungi(g, vfz);
       }
     }
@@ -1966,6 +1968,15 @@ function _pianoViolazioniGruppi(righe, ctx) {
     if (!_mC.has(n)) _mC.set(n, _pianoCollabInfo(n));
     return _mC.get(n);
   };
+  // la funzione quel giorno: chi la cambia dentro il mese aperto si legge giorno per giorno
+  const _mCambia = new Map();
+  const _funzioneM = (r) => {
+    const n = r.collaboratore;
+    if (!_mCambia.has(n))
+      _mCambia.set(n, typeof pianoImpiegoCambiaNelMese === 'function' && pianoImpiegoCambiaNelMese(n, ym));
+    const i = _mCambia.get(n) ? _pianoCollabInfo(n, r.data) : _collabInfoM(n);
+    return (((i || {}).funzione || '') + '').toUpperCase();
+  };
   const _mK = new Map();
   const _haCompM = (n, comp) => {
     const k = n + '|' + comp;
@@ -2016,7 +2027,7 @@ function _pianoViolazioniGruppi(righe, ctx) {
   if (pianoRegoleGruppoCache.length) {
     const perGruppoGiornoFz = {}; // GRUPPO|FZ|g -> [nomi]
     const perGruppoMeseFz = {}; // GRUPPO|FZ -> Set(nomi)
-    const perGruppoMeseP = {}; // GRUPPO|nome -> [giorni] turni della persona nel gruppo nel mese
+    const perGruppoMeseP = {}; // GRUPPO|nome|FZ -> [giorni] turni della persona nel gruppo nel mese
     const lavoraFz = {}; // FZ -> Set(nomi) con almeno un turno di questo settore nel mese
     const perGruppoGiornoTot = {}; // GRUPPO|g -> n
     _pianoRighe.forEach((r) => {
@@ -2025,7 +2036,7 @@ function _pianoViolazioniGruppi(righe, ctx) {
       if (!t) return;
       const gr = (t.gruppo || '').toUpperCase();
       const g = parseInt(r.data.split('-')[2]);
-      const fz = (((_collabInfoM(r.collaboratore) || {}).funzione || '') + '').toUpperCase();
+      const fz = _funzioneM(r);
       // anche sotto "*" (gruppo "tutti" nelle regole): prima le regole di funzione con
       // gruppo "tutti" non contavano nessuno (il minimo segnalava sempre, il massimo mai)
       for (const gk of [gr, '*']) {
@@ -2033,8 +2044,10 @@ function _pianoViolazioniGruppi(righe, ctx) {
           r.collaboratore,
         );
         (perGruppoMeseFz[gk + '|' + fz] = perGruppoMeseFz[gk + '|' + fz] || new Set()).add(r.collaboratore);
-        if (String(r.data).startsWith(ym))
-          (perGruppoMeseP[gk + '|' + r.collaboratore] = perGruppoMeseP[gk + '|' + r.collaboratore] || []).push(g);
+        if (String(r.data).startsWith(ym)) {
+          const kP = gk + '|' + r.collaboratore + '|' + fz; // a testa e per funzione (cambio a meta mese)
+          (perGruppoMeseP[kP] = perGruppoMeseP[kP] || []).push(g);
+        }
         perGruppoGiornoTot[gk + '|' + g] = (perGruppoGiornoTot[gk + '|' + g] || 0) + 1;
       }
       if (String(r.data).startsWith(ym)) (lavoraFz[fz] = lavoraFz[fz] || new Set()).add(r.collaboratore);
@@ -2094,7 +2107,7 @@ function _pianoViolazioniGruppi(righe, ctx) {
           // (minimo) nVal turni nel gruppo. Prima contavano le persone DIVERSE della funzione.
           const max = tipoR === 'limite_funzione_mese';
           [...(lavoraFz[fu] || [])].sort().forEach((nome) => {
-            const gg = perGruppoMeseP[gr + '|' + nome] || [];
+            const gg = perGruppoMeseP[gr + '|' + nome + '|' + fu] || [];
             if (max ? gg.length <= nVal : gg.length >= nVal) return;
             out.push({
               nome: nome,
@@ -2129,7 +2142,7 @@ function _pianoViolazioniGruppi(righe, ctx) {
               const t = _turnoInfoM(r.codice);
               if (!t || (gr !== '*' && (t.gruppo || '').toUpperCase() !== gr)) return;
               if (tipoF && (t.tipo || '').toUpperCase() !== tipoF) return;
-              if ((((_collabInfoM(r.collaboratore) || {}).funzione || '') + '').toUpperCase() === fu) conta++;
+              if (_funzioneM(r) === fu) conta++;
             });
             // segnala solo se quel giorno il gruppo ha turni del tipo richiesto
             let turniQuelGiorno = 0;
@@ -2401,7 +2414,7 @@ function _pianoCalcolaViolazioni() {
     // "non risulta formato". I turni bloccati della persona non contano: a mano si possono
     // scrivere senza avviso (decisione S1/S3)
     // l allievo nei giorni della sua formazione impara proprio quel turno: niente avviso
-    else if (_pianoCopreQui(r) && !_pianoCellaAllievo(r) && !_pianoIdoneoAMano(r.collaboratore, t))
+    else if (_pianoCopreQui(r) && !_pianoCellaAllievo(r) && !_pianoIdoneoAMano(r.collaboratore, t, dstr))
       msg = r.codice + ': non risulta formato/idoneo per il gruppo ' + (t.gruppo || '');
     if (msg) metti({ nome: r.collaboratore, giorno: parseInt(dstr.substring(8, 10)), msg: msg, celle: [dstr] });
   });
@@ -3239,7 +3252,7 @@ function _pianoNoteOrePreferenze(ym) {
   const ore = {};
   (_pianoRighe || []).forEach((r) => {
     if (!String(r.data).startsWith(ym)) return;
-    const info = _pianoCollabInfo(r.collaboratore) || {};
+    const info = _pianoCollabInfo(r.collaboratore, r.data) || {};
     ore[r.collaboratore] = (ore[r.collaboratore] || 0) + (_pianoOreDiRiga(r, parseFloat(info.percentuale) || 1) || 0);
   });
   Object.keys(ore)
@@ -3352,11 +3365,12 @@ async function completaConCoperture() {
 // "chi fa cosa", settori del collaboratore o, se non sono impostati, i gruppi
 // gia fatti (storia), regole di gruppo, mappature per funzione. La usano la bozza
 // e la ricerca sul piano: stesso criterio. idoneita = { nome: Set(gruppi fatti) }.
-function _pianoIdoneoStatico(n, t, dowG, idoneita) {
+// dstr (facoltativo): il giorno, per chi cambia funzione da una data (js/piano-impiego.js)
+function _pianoIdoneoStatico(n, t, dowG, idoneita, dstr) {
   // motore unico (PianoRegole.idoneita): stessi passi per bozza, proposte, a mano e
   // "Chi puo fare cosa"; qui la storia e quella passata dalla bozza (gruppi gia fatti)
   return PianoRegole.idoneita(
-    _pianoCollabInfo(n) || {},
+    _pianoCollabInfo(n, dstr) || {},
     t,
     _pianoCtxIdoneita({
       dow: dowG,
@@ -3559,7 +3573,11 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
       if (cs)
         oreMese[nomeK] =
           (oreMese[nomeK] || 0) +
-          _pianoOreSpecialeDelGiorno(rigaDi[k] || { codice: cella[k] }, cs, _pianoCollabInfo(nomeK) || {});
+          _pianoOreSpecialeDelGiorno(
+            rigaDi[k] || { codice: cella[k] },
+            cs,
+            _pianoCollabInfo(nomeK, rigaDi[k] && rigaDi[k].data) || {},
+          );
     }
   });
   await pausaB();
@@ -3574,8 +3592,7 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
   await _pianoCaricaOreMese(_pianoMeseSel);
   const obiettivo = {};
   nomi.forEach((n) => {
-    const info = _pianoCollabInfo(n) || {};
-    const pct = parseFloat(info.percentuale) || 1;
+    const pct = _pianoPercMese(n, ym);
     obiettivo[n] = _pianoObiettivoConSaldo(n, (_pianoGgDovuti(n, ym) / 7) * _pianoOreSett * pct, nGiorni);
   });
   const gapOre = (n) => (obiettivo[n] || 0) - (oreMese[n] || 0);
@@ -3725,27 +3742,41 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
   const contaGiornoFz = {}; // gruppo|FZ|g -> n assegnati
   const contaGiornoTot = {}; // gruppo|g -> n assegnati (per accompagnamento)
   const collabMeseFz = {}; // gruppo|FZ -> Set(nomi)
-  const turniMeseP = {}; // gruppo|nome -> turni della persona nel gruppo nel mese (limite a testa)
+  const turniMeseP = {}; // gruppo|nome|FZ -> turni della persona nel gruppo nel mese (limite a testa)
   // regola COORDINATORI del settore (se c e): chi preferire in apertura e chiusura
   const regCoord = typeof _pianoRegolaCoordinatori === 'function' ? _pianoRegolaCoordinatori(_pianoReparto()) : null;
   const coordSet = new Set(regCoord ? regCoord.nomi : []);
   // un turno assegnato o tolto aggiorna i contatori del suo gruppo e di "*" (le regole
   // con gruppo "tutti" contano ogni gruppo del settore)
+  // funzione di una persona il giorno g del mese (g puo uscire dal mese): memoria per persona,
+  // giorno per giorno solo per chi la cambia da una data dentro il mese
+  const _fzMemo = {};
+  const funzioneIl = (nomeC, g) => {
+    if (!(nomeC in _fzMemo))
+      _fzMemo[nomeC] =
+        typeof pianoImpiegoCambiaNelMese === 'function' && pianoImpiegoCambiaNelMese(nomeC, ym)
+          ? null
+          : String((_pianoCollabInfo(nomeC, ym) || {}).funzione || '').toUpperCase();
+    if (_fzMemo[nomeC] != null) return _fzMemo[nomeC];
+    const gg = Math.min(Math.max(parseInt(g) || 1, 1), nGiorni);
+    return String((_pianoCollabInfo(nomeC, ym + '-' + String(gg).padStart(2, '0')) || {}).funzione || '').toUpperCase();
+  };
   const registraAssegnazione = (nomeC, codiceT, giorno) => {
     const tt = _pianoTurnoInfo(codiceT);
     if (!tt) return;
-    const fzC = (((_pianoCollabInfo(nomeC) || {}).funzione || '') + '').toUpperCase();
+    const fzC = funzioneIl(nomeC, giorno);
     for (const gr of [(tt.gruppo || '').toUpperCase(), '*']) {
       contaGiornoFz[gr + '|' + fzC + '|' + giorno] = (contaGiornoFz[gr + '|' + fzC + '|' + giorno] || 0) + 1;
       contaGiornoTot[gr + '|' + giorno] = (contaGiornoTot[gr + '|' + giorno] || 0) + 1;
       (collabMeseFz[gr + '|' + fzC] = collabMeseFz[gr + '|' + fzC] || new Set()).add(nomeC);
-      if (giorno >= 1 && giorno <= nGiorni) turniMeseP[gr + '|' + nomeC] = (turniMeseP[gr + '|' + nomeC] || 0) + 1;
+      if (giorno >= 1 && giorno <= nGiorni)
+        turniMeseP[gr + '|' + nomeC + '|' + fzC] = (turniMeseP[gr + '|' + nomeC + '|' + fzC] || 0) + 1;
     }
   };
   const togliAssegnazione = (nomeC, codiceT, giorno) => {
     const tt = _pianoTurnoInfo(codiceT);
     if (!tt) return;
-    const fzC = (((_pianoCollabInfo(nomeC) || {}).funzione || '') + '').toUpperCase();
+    const fzC = funzioneIl(nomeC, giorno);
     for (const gr of [(tt.gruppo || '').toUpperCase(), '*']) {
       contaGiornoFz[gr + '|' + fzC + '|' + giorno] = Math.max(
         0,
@@ -3753,7 +3784,7 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
       );
       contaGiornoTot[gr + '|' + giorno] = Math.max(0, (contaGiornoTot[gr + '|' + giorno] || 0) - 1);
       if (giorno >= 1 && giorno <= nGiorni)
-        turniMeseP[gr + '|' + nomeC] = Math.max(0, (turniMeseP[gr + '|' + nomeC] || 0) - 1);
+        turniMeseP[gr + '|' + nomeC + '|' + fzC] = Math.max(0, (turniMeseP[gr + '|' + nomeC + '|' + fzC] || 0) - 1);
     }
   };
   Object.keys(cella).forEach((k) => {
@@ -3944,10 +3975,11 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
   };
   // TURNI PER FUNZIONE: tipo della voce (PRINCIPALE / AMMESSO) per persona e turno
   const _tipoMappMemo = {};
-  const tipoMapp = (n, cod) => {
-    const k = n + '|' + cod;
+  const tipoMapp = (n, cod, g) => {
+    const fzG = funzioneIl(n, g);
+    const k = fzG + '|' + cod;
     if (!(k in _tipoMappMemo)) {
-      const m = _pianoMappFunzione((_pianoCollabInfo(n) || {}).funzione) || [];
+      const m = _pianoMappFunzione(fzG) || [];
       const v = m.find((x) => x.turno_codice === cod && (x.tipo === 'PRINCIPALE' || x.tipo === 'AMMESSO'));
       _tipoMappMemo[k] = v ? v.tipo : '';
     }
@@ -3957,7 +3989,7 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
   // che quel giorno chiede ancora la funzione di questa persona: allora il turno AMMESSO
   // "serve" davvero e non va messo per ultimo
   const minimoFzChiede = (n, t, g, dowG) => {
-    const fu = String((_pianoCollabInfo(n) || {}).funzione || '').toUpperCase();
+    const fu = funzioneIl(n, g);
     if (!fu) return false;
     const grT = String(t.gruppo || '').toUpperCase();
     for (const rg of _pianoRegoleGruppoDi(grT).concat(_pianoRegoleGruppoDi('*'))) {
@@ -3983,22 +4015,23 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
       _repartoDi(r) === _pianoReparto() &&
       /^(turni_persona_area_mese|minimo_funzione_mese)$/.test(String(r.tipo_regola || '').toLowerCase()),
   );
-  const turniAreaMese = (n, gr) => {
+  const turniAreaMese = (n, gr, fu) => {
     let k = 0;
     for (let d = 1; d <= nGiorni; d++) {
+      if (funzioneIl(n, d) !== fu) continue; // solo i giorni con quella funzione
       const td = _pianoTurnoInfo(cella[n + '|' + d] || '');
       if (td && String(td.gruppo || '').toUpperCase() === gr) k++;
     }
     return k;
   };
-  const mancaAreaMese = (n, t) => {
+  const mancaAreaMese = (n, t, g) => {
     if (!regoleAreaMese.length) return false;
     const gr = String(t.gruppo || '').toUpperCase();
-    const fu = String((_pianoCollabInfo(n) || {}).funzione || '').toUpperCase();
+    const fu = funzioneIl(n, g);
     return regoleAreaMese.some((r) => {
       if (String(r.gruppo || '').toUpperCase() !== gr) return false;
       const [fz, nn] = String(r.valore || '').split(':');
-      return String(fz || '').toUpperCase() === fu && turniAreaMese(n, gr) < (parseInt(nn) || 1);
+      return String(fz || '').toUpperCase() === fu && turniAreaMese(n, gr, fu) < (parseInt(nn) || 1);
     });
   };
   // nonCopre: passate che non coprono un posto scoperto (riposo attorno alla domenica,
@@ -4028,14 +4061,15 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
     if (ndDiario[n + '|' + dstr]) return false; // non disponibile (dal Diario)
     if (!ignoraOccupato && esistente && esistente !== 'WD') return false;
     if (esistente === 'WD' && t.tipo === 'NOTTURNO') return false; // WD = diurno forzato
-    const infoC = _pianoCollabInfo(n);
+    const infoC = _pianoCollabInfo(n, dstr);
     // chi puo fare questo turno (preferenze, chi fa cosa, settori o storia, regole
     // di gruppo, mappature): stesso criterio della ricerca sul piano
-    if (!_pianoIdoneoStatico(n, t, dowG, idoneita)) return false;
+    if (!_pianoIdoneoStatico(n, t, dowG, idoneita, dstr)) return false;
     // AMMESSO = SOLO SE SERVE (decisione del titolare 09/10/2026, es. i Supervisor in sala,
     // cassa o reception): solo a chi e ancora sotto le sue ore; e nella scelta viene per
     // ultimo (sotto). Prima AMMESSO valeva quasi come PRINCIPALE.
-    if (tipoMapp(n, f.turno_codice) === 'AMMESSO' && !(gapOre(n) > 0) && !minimoFzChiede(n, t, g, dowG)) return false;
+    if (tipoMapp(n, f.turno_codice, g) === 'AMMESSO' && !(gapOre(n) > 0) && !minimoFzChiede(n, t, g, dowG))
+      return false;
     // COPERTURA da un altro settore: rispetta i gruppi ammessi e il
     // tetto mensile di turni impostati nella scheda del collaboratore
     const cop = _pianoCoperturaCfg(infoC);
@@ -4111,7 +4145,7 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
         if (dopo.some((x) => !prima.some((y) => y.domenica === x.domenica && y.tipo === x.tipo))) return false;
       }
     }
-    const fz = infoC && infoC.funzione;
+    const fz = funzioneIl(n, g);
     // regola HARD no_4w1c1w: niente rientro dopo UN solo giorno di riposo
     // se prima c'erano 4+ giorni di lavoro consecutivi
     if (String(_pianoRegolaVal('no_4w1c1w')).toUpperCase() === 'TRUE') {
@@ -4149,7 +4183,7 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
         // Prima era il numero di persone DIVERSE: il primo SUP entrato al BO poteva farne
         // quanti voleva (4-5 turni 9 a testa) e gli altri nessuno
         const [fu, nMax] = rg.valore.split(':');
-        if (fzU === (fu || '').toUpperCase() && (turniMeseP[grK + '|' + n] || 0) >= (parseInt(nMax) || 99))
+        if (fzU === (fu || '').toUpperCase() && (turniMeseP[grK + '|' + n + '|' + fzU] || 0) >= (parseInt(nMax) || 99))
           return false;
       }
     }
@@ -4193,7 +4227,7 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
     const dstrR = ym + '-' + String(g).padStart(2, '0');
     const dowR = new Date(dstrR + 'T12:00:00').getDay();
     const cand = nomi.filter((n) => candidatoOk(n, f, tf, g, dstrR, dowR, false, 0));
-    return cand.length > 0 && cand.every((n) => tipoMapp(n, f.turno_codice) === 'PRINCIPALE');
+    return cand.length > 0 && cand.every((n) => tipoMapp(n, f.turno_codice, g) === 'PRINCIPALE');
   };
   let giroRiservati = false;
   // assegnazione del giorno g con lo schema a blocchi (vedi riempiMese)
@@ -4425,11 +4459,7 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
                 const dowPy = (dowG + 6) % 7; // JS dom=0 -> Python lun=0
                 if (tipoF && (t.tipo || '').toUpperCase() !== tipoF) continue;
                 if (dows && !dows.includes(dowPy)) continue;
-                if (
-                  ((infoP.funzione || '') + '').toUpperCase() === fu &&
-                  (contaGiornoFz[grK + '|' + fu + '|' + g] || 0) < nMin
-                )
-                  p -= 2;
+                if (funzioneIl(n, g) === fu && (contaGiornoFz[grK + '|' + fu + '|' + g] || 0) < nMin) p -= 2;
               }
               const cp = consecPrima(n, g);
               // blocchi compatti: chi ha lavorato ieri continua il blocco fino
@@ -4457,7 +4487,7 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
               // nei suoi giorni garantiti un jolly passa come un fisso
               const gar = garantitoIl(n, dowG);
               const j = infoK.is_jolly && !gar ? 1 : 0;
-              const manca = mancaAreaMese(n, t);
+              const manca = mancaAreaMese(n, t, g);
               return {
                 n: n,
                 // chi COPRE da un altro settore va usato solo se il settore non ha
@@ -4466,7 +4496,7 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
                 cop: _pianoCoperturaCfg(_pianoCollabInfo(n)) ? 1 : 0,
                 // AMMESSO: dopo tutti quelli per cui il turno e normale
                 // (la regola "turni al mese nell area" fa passare avanti il primo turno del mese)
-                amm: tipoMapp(n, f.turno_codice) === 'AMMESSO' && !minimoFzChiede(n, t, g, dowG) && !manca ? 1 : 0,
+                amm: tipoMapp(n, f.turno_codice, g) === 'AMMESSO' && !minimoFzChiede(n, t, g, dowG) && !manca ? 1 : 0,
                 // turno "solo se serve" per la persona (Turni consentiti): solo se nessun altro
                 ss: _pianoSoloSeServe(n, f.turno_codice) ? 1 : 0,
                 // WD = giorno in cui DEVE lavorare (attorno alle vacanze): prima di tutti
@@ -4480,7 +4510,7 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
                 j: j,
                 quota: j ? quota(n) : 0,
                 pattern: pattern(n),
-                bonus: bonus(_pianoMappFunzione(infoK.funzione)),
+                bonus: bonus(_pianoMappFunzione(funzioneIl(n, g))),
                 gap: gapOre(n),
                 fam: familiarita[n + '|' + f.turno_codice] || 0,
               };

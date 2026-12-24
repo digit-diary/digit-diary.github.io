@@ -3530,7 +3530,7 @@ async function _miglioraOrePianoEsegui() {
     return;
   }
   const infoDi = {};
-  nomi.forEach((n) => (infoDi[n] = _pianoCollabInfo(n) || {}));
+  nomi.forEach((n) => (infoDi[n] = _pianoCollabInfo(n, ym) || {}));
   const ore = {};
   righe.forEach((r) => {
     if (!nomi.includes(r.collaboratore)) return;
@@ -5731,7 +5731,7 @@ async function _pianoAnalisiScoperti(ym) {
   const mal = Object.assign({}, _pianoMalattieMese(ym), _pianoCnpMese(ym), _pianoFineMese(ym));
   const ore = {};
   righe.forEach((r) => {
-    const info = _pianoCollabInfo(r.collaboratore);
+    const info = _pianoCollabInfo(r.collaboratore, r.data);
     if (!info) return;
     ore[r.collaboratore] = (ore[r.collaboratore] || 0) + (_pianoOreDiRiga(r, parseFloat(info.percentuale) || 1) || 0);
   });
@@ -5833,7 +5833,9 @@ async function _pianoAnalisiScoperti(ym) {
               return out.config.push({ nome: n, motivo: 'solo diurni (Preferenze)' });
             if (c.solo_notti && tipoT !== 'NOTTURNO')
               return out.config.push({ nome: n, motivo: 'solo notturni (Preferenze)' });
-            const fz = t ? _pianoViolazioneFunzioneTurno(n, t, new Date(s.data + 'T12:00:00').getDay(), true) : null;
+            const fz = t
+              ? _pianoViolazioneFunzioneTurno(n, t, new Date(s.data + 'T12:00:00').getDay(), true, s.data)
+              : null;
             if (fz) return out.gruppoRegole.push({ nome: n, regola: String(fz.msg || fz).substring(0, 90) });
             return out.nonFormati.push(n);
           }

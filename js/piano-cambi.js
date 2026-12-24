@@ -496,11 +496,12 @@ async function apriCercaCambioLibero() {
       // il RESPONSABILE non si propone nei cambi; il SOSTITUTO responsabile si (decisione
       // del titolare 11/12/2026), se puo fare il turno. Le funzioni che fanno tutto (Regole,
       // funzioni_fanno_tutto: di solito SUP, SOSTRESP, RESP) possono ogni turno come a mano.
-      const fz = String(c.funzione || '').toUpperCase();
+      const infoG = _pianoCollabInfo(c.nome, sel.data) || c; // la funzione di quel giorno
+      const fz = String(infoG.funzione || '').toUpperCase();
       if (fz === 'RESP') return fuori('Responsabile di settore: nei cambi non viene proposto');
       const idon = _pianoIdoneitaPerTurno(c.nome, tMio, sel.data);
-      const faTutto = !idon.ok && fz && fannoTutto.has(fz) && _pianoIdoneoAMano(c.nome, tMio);
-      if (!idon.ok && !faTutto) return fuori(_pianoMotivoNonIdoneo(idon, c, tMio));
+      const faTutto = !idon.ok && fz && fannoTutto.has(fz) && _pianoIdoneoAMano(c.nome, tMio, sel.data);
+      if (!idon.ok && !faTutto) return fuori(_pianoMotivoNonIdoneo(idon, infoG, tMio));
       const prob = problema(mia, sel.data, r.codice, c.nome);
       if (prob) return fuori('prendendo il ' + r.codice + ': ' + prob);
       // accompagnamento il giorno X: il richiedente esce (C), il collega entra
@@ -1051,8 +1052,8 @@ async function apriScambioTurno() {
       return 'limite superato (' + mieiCambi + '/' + maxCambi + '): serve autorizzazione';
     const tSuo = _pianoTurnoInfo(c.codice);
     // scambio scelto a mano: i turni bloccati non contano (vedi _pianoIdoneoAMano)
-    if (!_pianoIdoneoAMano(sel.nome, tSuo)) return 'tu non sei idoneo a ' + c.codice;
-    if (!_pianoIdoneoAMano(c.collaboratore, tMio)) return 'non idoneo a ' + r.codice;
+    if (!_pianoIdoneoAMano(sel.nome, tSuo, sel.data)) return 'tu non sei idoneo a ' + c.codice;
+    if (!_pianoIdoneoAMano(c.collaboratore, tMio, sel.data)) return 'non idoneo a ' + r.codice;
     if (!riposoOkCon(sel.nome, g, tSuo) || !riposoOkCon(c.collaboratore, g, tMio)) return 'riposo 11h violato';
     return null;
   };
@@ -1450,7 +1451,7 @@ function _pianoIdoneitaPerTurno(nome, turno, dstr) {
   // (PianoRegole.idoneita), con il giorno del turno e la storia del settore aperto; chi
   // viene da un altro settore solo nell area della sua copertura
   return PianoRegole.idoneita(
-    _pianoCollabInfo(nome) || {},
+    _pianoCollabInfo(nome, dstr) || {},
     turno,
     _pianoCtxIdoneita({
       dow: dstr ? new Date(String(dstr).substring(0, 10) + 'T12:00:00').getDay() : null,
@@ -1497,9 +1498,9 @@ function _pianoMotivoNonIdoneo(r, c, turno) {
 // PROPOSTI, ma chi li scrive a mano non riceve l avviso "non formato"), niente "solo a
 // mano", e le funzioni che fanno tutto (SUP, RESP) possono ogni turno. L avviso resta
 // per un area davvero non abilitata.
-function _pianoIdoneoAMano(nome, turno) {
+function _pianoIdoneoAMano(nome, turno, dstr) {
   return PianoRegole.idoneita(
-    _pianoCollabInfo(nome) || {},
+    _pianoCollabInfo(nome, dstr) || {},
     turno,
     _pianoCtxIdoneita({ modo: 'mano', storiaDi: () => _pianoStoriaGruppiDi(nome) }),
   ).ok;

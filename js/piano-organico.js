@@ -14,6 +14,13 @@
  * piano_organico_attivo, solo amministratore); chi la vede si decide in
  * Visibilita e permessi (scheda Piano · Organico).
  */
+// percentuale mese per mese, solo per chi la cambia da una data (js/piano-impiego.js); null = sempre uguale
+function _orgPctMesi(c, anno) {
+  if (typeof _pianoImpiegoIdx === 'undefined' || !PianoImpiego.haCambi(c, _pianoImpiegoIdx)) return null;
+  const out = {};
+  for (let m = 1; m <= 12; m++) out[m] = _pianoPercMese(c.nome, anno + '-' + String(m).padStart(2, '0'));
+  return out;
+}
 let _orgStato = null; // { chiave, dati, par, base, sugg, verifica, scenario }
 
 function organicoAttivo() {
@@ -225,9 +232,10 @@ async function _organicoCaricaDati(anno) {
     for (let m = 1; m <= 12; m++) cnp[m] = _pianoGiorniCnp(c.nome, anno + '-' + String(m).padStart(2, '0'));
     return {
       nome: c.nome,
-      pct: parseFloat(c.percentuale) || 1,
+      pct: parseFloat((_pianoCollabInfo(c.nome, oggi) || c).percentuale) || 1,
       jolly: jolly,
-      funzione: c.funzione || '',
+      funzione: (_pianoCollabInfo(c.nome, oggi) || c).funzione || '',
+      pctMesi: _orgPctMesi(c, anno),
       gruppi: typeof _pianoSettoriEffettivi === 'function' ? _pianoSettoriEffettivi(c) : null,
       assunzione: c.data_assunzione ? String(c.data_assunzione).substring(0, 10) : null,
       fine: c.data_fine_rapporto ? String(c.data_fine_rapporto).substring(0, 10) : null,
@@ -262,7 +270,7 @@ async function _organicoCaricaDati(anno) {
     membri.forEach((c) => {
       if (c.is_jolly || c.impiego === 'jolly') return; // gli ausiliari non hanno ore dovute
       if (!_pianoOperativoNelMese(c, ym)) return; // non in servizio nel mese
-      const pct = parseFloat(c.percentuale) || 1;
+      const pct = _pianoPercMese(c.nome, ym);
       // solo i giorni in servizio: celle rimaste prima dell assunzione o dopo la fine non sono ore fatte
       const ore = (righe || [])
         .filter((r) => r.collaboratore === c.nome && String(r.data).startsWith(ym) && _pianoOperativoIl(c, r.data))

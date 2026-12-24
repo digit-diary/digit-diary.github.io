@@ -348,7 +348,7 @@ function _briefComponi(pianoRighe) {
     const isJg = String(r.codice).toUpperCase() === 'JG' && (r.reparto_dip || 'slots') === _pianoReparto();
     const custom = (!t && r.ora_inizio && r.ora_fine && (r.reparto_dip || 'slots') === _pianoReparto()) || (!t && isJg);
     if (!t && !custom) return;
-    const info = _pianoCollabInfo(r.collaboratore);
+    const info = _pianoCollabInfo(r.collaboratore, r.data);
     if (info && info.attivo === false) return;
     if (info && info.funzione === 'RESP') return;
     const cognome = _cognomeDi(r.collaboratore).toUpperCase();

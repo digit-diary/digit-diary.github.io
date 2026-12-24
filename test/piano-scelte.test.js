@@ -164,7 +164,7 @@ ok(
 
 console.log('\n== agganci nel programma ==');
 const leggi = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
-ok(/pianoScelteSegmenti\(c, da, a\)/.test(leggi('js/piano-benessere.js')), 'Benessere legge i tratti');
+ok(/pianoScelteSegmenti\(cp, da, a\)/.test(leggi('js/piano-benessere.js')), 'Benessere legge i tratti');
 ok(
   /pianoInfoIl\(r\.collaboratore, r\.data\)/.test(leggi('js/piano-genera.js')),
   'Controlla le regole: scelte del giorno',
