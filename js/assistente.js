@@ -165,7 +165,7 @@ async function _assistScrivi(modifica) {
     return;
   }
   if (!aiPronta()) {
-    toast('Intelligenza artificiale non configurata: Impostazioni > Settori e moduli > Intelligenza artificiale');
+    toast('Intelligenza artificiale non configurata: Impostazioni > Programma > Intelligenza artificiale');
     return;
   }
   const s = {};

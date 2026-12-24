@@ -69,7 +69,7 @@ const MODELLI_DOC = {
   nomi: {
     nome: 'Nomi e ruoli (tutti i documenti)',
     descr:
-      'Nomi di persone e reparti nelle intestazioni dei moduli ufficiali. Si cambiano qui una volta sola e valgono in tutti i documenti che usano i campi {reparto_hr}, {redattore}, {direttore} e {ceo}. Il responsabile di ogni settore si imposta in Impostazioni › Settori e moduli › Responsabile di settore nei moduli.',
+      'Nomi di persone e reparti nelle intestazioni dei moduli ufficiali. Si cambiano qui una volta sola e valgono in tutti i documenti che usano i campi {reparto_hr}, {redattore}, {direttore} e {ceo}. Il responsabile di ogni settore si imposta in Impostazioni › Documenti › Responsabile di settore nei moduli.',
     segnaposti: [],
     varianti: [
       ['assenza827', "Notifica d'assenza (827)"],
@@ -901,7 +901,7 @@ async function modelliApriEditor(tipoIniziale) {
 }
 
 // ---------------------------------------------------------------- schermate
-// Impostazioni generali > Settori e moduli: riquadro con lo stato dei modelli
+// Impostazioni generali > Documenti: riquadro con lo stato dei modelli
 async function renderModelliUI() {
   const sec = document.getElementById('modelli-section');
   if (!sec) return;

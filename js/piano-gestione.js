@@ -827,7 +827,7 @@ function _renderPianoTurniCard() {
         (t.attivo !== false ? ' checked' : '') +
         ' onchange="salvaPianoTurno(' +
         t.id +
-        ',\'attivo\',this.checked)"></td><td style="white-space:nowrap"><button class="btn-add-tipo" style="padding:3px 8px;font-size:var(--fs-sm,.8125rem)" title="Nuovo orario e nuove ore da una data: i giorni prima restano con l’orario di prima (ore dei mesi passati invariate)" onclick="pianoTurnoOrarioDa(' +
+        ',\'attivo\',this.checked)"></td><td style="white-space:nowrap"><button class="btn-secondario" style="padding:3px 8px;font-size:var(--fs-sm,.8125rem)" title="Nuovo orario e nuove ore da una data: i giorni prima restano con l’orario di prima (ore dei mesi passati invariate)" onclick="pianoTurnoOrarioDa(' +
         t.id +
         ')">Orario da una data</button>' +
         (_pianoTurnoVersioni(t).length

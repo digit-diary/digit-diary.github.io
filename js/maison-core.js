@@ -693,17 +693,27 @@ function getMaisonFiltrati() {
 }
 // collegamenti in cima alla pagina: la sezione, aprendola se e chiusa (le Spese extra iniziano
 // a circa 3000 punti dall alto)
-function maisonVaiA(id) {
-  const el = document.getElementById(id);
-  if (!el) return;
-  if (el.classList.contains('sec-collapsed') || el.classList.contains('card-collapsed')) {
-    const h = el.querySelector('.card-header, h4');
-    if (h) h.click();
-  }
-  // il menu delle pagine resta fisso in alto: il titolo della sezione va sotto
-  const menu = document.querySelector('.nav-tabs');
-  const fissa = menu && getComputedStyle(menu).position === 'sticky' ? menu.offsetHeight : 0;
-  window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - fissa - 12, behavior: 'smooth' });
+// SCHEDE DELLA PAGINA MAISON (v484): costi, totali, clienti, spese extra, regali. Prima erano sette
+// riquadri in fila e i pulsanti in alto facevano solo scorrere. L ultima scheda si ricorda.
+function maisonScheda(k, senzaRicordare) {
+  const page = document.getElementById('page-maison');
+  if (!page) return;
+  const tutte = [...page.querySelectorAll('.maison-schede [data-ms]')];
+  if (!tutte.some((b) => b.dataset.ms === k)) k = 'costi';
+  const prima = page.dataset.scheda;
+  page.dataset.scheda = k;
+  tutte.forEach((b) => {
+    const on = b.dataset.ms === k;
+    b.classList.toggle('attiva', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+  page.querySelectorAll('[data-maison]').forEach((el) => {
+    if (el.dataset.maison.split(' ').includes(k)) el.removeAttribute('data-fuori-scheda');
+    else el.setAttribute('data-fuori-scheda', '1');
+  });
+  if (!senzaRicordare) localStorage.setItem('maison_scheda', k);
+  // i grafici disegnati mentre erano nascosti non hanno misura: si rifanno
+  if (k === 'costi' && prima && prima !== 'costi') renderMaisonDashboard();
 }
 function renderMaisonDashboard() {
   // i Totali del mese per primi: valgono anche quando tutte le righe hanno gia perso il nome
@@ -818,6 +828,9 @@ function renderMaisonDashboard() {
   });
   const sorted = Object.entries(byNome).sort((a, b) => b[1].tot - a[1].tot);
   const tb = document.getElementById('maison-table');
+  // senza dati niente riquadri di grafici vuoti
+  const areaGrafici = document.getElementById('maison-charts-area');
+  if (areaGrafici) areaGrafici.hidden = !sorted.length;
   if (!sorted.length) {
     tb.innerHTML =
       '<p style="color:var(--muted);text-align:center;padding:20px">Nessun dato. Carica un file Excel per iniziare.</p>';

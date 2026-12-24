@@ -582,6 +582,7 @@ async function pianoAutoRenderCard() {
   }
   h += '</div></div>';
   el.innerHTML = h;
+  if (typeof initCardRichiudibili === 'function') initCardRichiudibili('pa-card', []);
 }
 
 const _PIANO_AUTO_STATI = {

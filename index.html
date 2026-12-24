@@ -354,7 +354,7 @@
         type="text"
         class="ricerca-globale-input"
         id="ricerca-globale"
-        placeholder="Cerca ovunque: diario, moduli, note, registro..."
+        placeholder="Cerca ovunque: persone, diario, moduli, impostazioni..."
         aria-label="Cerca ovunque"
         oninput="cercaGlobale(this.value)"
         onfocus="if (this.value.length >= 2) cercaGlobale(this.value);"
@@ -729,7 +729,7 @@
                   onclick="resetMalFiltri()"
                   style="padding: 8px 14px"
                 >
-                  Reset
+                  Azzera filtri
                 </button>
               </div>
             </div>
@@ -1105,7 +1105,7 @@
             onclick="resetStatsFiltri()"
             style="font-size: var(--fs-sm,.8125rem)"
           >
-            Reset
+            Azzera filtri
           </button>
         </div>
         <span
@@ -1560,15 +1560,15 @@
 
     <!-- COSTI MAISON -->
     <div class="page" id="page-maison">
-      <nav class="maison-indice" aria-label="Sezioni della pagina Maison" style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px">
-        <button type="button" class="btn-export" onclick="maisonVaiA('maison-riepilogo-card')">Riepilogo costi</button>
-        <button type="button" class="btn-export" onclick="maisonVaiA('maison-totali-section')">Totali del mese</button>
-        <button type="button" class="btn-export" onclick="maisonVaiA('maison-budget-section')">Scheda clienti</button>
-        <button type="button" class="btn-export" onclick="maisonVaiA('maison-spese-card')">Spese extra</button>
-        <button type="button" class="btn-export" onclick="maisonVaiA('maison-regali-card')">Regali</button>
+      <nav class="settings-tabs maison-schede" aria-label="Sezioni della pagina Maison">
+        <button type="button" class="settings-tab" data-ms="costi" onclick="maisonScheda('costi')">Costi</button>
+        <button type="button" class="settings-tab" data-ms="totali" onclick="maisonScheda('totali')">Totali del mese</button>
+        <button type="button" class="settings-tab" data-ms="clienti" onclick="maisonScheda('clienti')">Scheda clienti</button>
+        <button type="button" class="settings-tab" data-ms="spese" onclick="maisonScheda('spese')">Spese extra</button>
+        <button type="button" class="settings-tab" data-ms="regali" onclick="maisonScheda('regali')">Regali</button>
       </nav>
-      <div class="main-card">
-        <div class="card-header">Costi Maison - Caricamento dati</div>
+      <div class="main-card" data-maison="costi">
+        <div class="card-header">Costi Maison · Caricamento dati</div>
         <div class="form-area">
           <p
             style="color: var(--muted); font-size: var(--fs-md,.875rem); margin-bottom: 14px"
@@ -1696,9 +1696,9 @@
           </button>
         </div>
       </div>
-      <div id="maison-alerts-container" style="margin-top: 16px"></div>
-      <div id="maison-gd-oggi" class="main-card" style="margin-top: 16px"></div>
-      <div class="main-card" id="maison-riepilogo-card" style="margin-top: 20px">
+      <div id="maison-alerts-container" data-maison="costi clienti" style="margin-top: 16px"></div>
+      <div id="maison-gd-oggi" data-maison="costi" class="main-card" style="margin-top: 16px"></div>
+      <div class="main-card" id="maison-riepilogo-card" data-maison="costi" style="margin-top: 20px">
         <div class="card-header">Riepilogo Costi Maison</div>
         <div class="filters">
           <div class="filter-group filter-cerca">
@@ -1762,7 +1762,7 @@
         <div id="maison-stats-bar" style="padding: 16px"></div>
         <div id="maison-table" style="padding: 0 16px 16px"></div>
       </div>
-      <div class="stats-grid" style="margin-top: 20px" id="maison-charts-area">
+      <div class="stats-grid" style="margin-top: 20px" id="maison-charts-area" data-maison="costi">
         <div class="chart-card full">
           <h4>Spesa giornaliera</h4>
           <div class="chart-wrap" style="max-height: 350px">
@@ -1782,14 +1782,14 @@
           </div>
         </div>
       </div>
-      <div class="settings-section" style="margin-top: 20px" id="maison-totali-section">
+      <div class="settings-section" style="margin-top: 20px" id="maison-totali-section" data-maison="totali">
         <div class="sez-head"><div><h4>Totali del mese (senza nomi)</h4><p class="sez-desc">Franchi, persone e buoni del mese, per categoria e giorno per giorno, e le Spese extra per tipo, senza i nomi dei clienti. Contano anche i giorni a cui la cancellazione automatica ha già tolto i nomi: il conto del mese resta completo.</p></div></div>
         <div id="maison-totali-mese"></div>
       </div>
       <div
         class="settings-section"
         style="margin-top: 20px"
-        id="maison-budget-section"
+        id="maison-budget-section" data-maison="clienti"
       >
         <h4
           style="
@@ -1799,13 +1799,7 @@
           "
         >
           Scheda clienti Maison
-          <button
-            class="btn-reset"
-            onclick="toggleSezione('maison-budget-list', this)"
-            style="font-size: var(--fs-base,.9375rem); padding: 6px 16px"
-          >
-            &#9650; Nascondi
-          </button>
+          
         </h4>
         <p style="color: var(--muted); font-size: var(--fs-md,.875rem); margin-bottom: 12px">
           I clienti della Maison del settore con la loro categoria: Full Maison, Maison,
@@ -1836,8 +1830,6 @@
             style="
               font-size: var(--fs-sm,.8125rem);
               padding: 5px 14px;
-              border-color: var(--accent2);
-              color: var(--accent2);
             "
           >
             Mostra Lista</button
@@ -1847,8 +1839,6 @@
             style="
               font-size: var(--fs-sm,.8125rem);
               padding: 5px 14px;
-              border-color: var(--c-verdeacqua,#1a7a6d);
-              color: var(--c-verdeacqua,#1a7a6d);
             "
           >
             Confronta clienti</button
@@ -1858,8 +1848,6 @@
             style="
               font-size: var(--fs-sm,.8125rem);
               padding: 5px 14px;
-              border-color: var(--c-oro,#8b6914);
-              color: var(--c-oro,#8b6914);
             "
           >
             <i class="icx icx-download"></i> Importa Categorie</button
@@ -1875,8 +1863,6 @@
             style="
               font-size: var(--fs-sm,.8125rem);
               padding: 5px 14px;
-              border-color: var(--c-viola,#7b2d8b);
-              color: var(--c-viola,#7b2d8b);
             "
           >
             <i class="icx icx-torta"></i> Importa Compleanni</button
@@ -1892,8 +1878,6 @@
             style="
               font-size: var(--fs-sm,.8125rem);
               padding: 5px 14px;
-              border-color: var(--c-rosso,#c0392b);
-              color: var(--c-rosso,#c0392b);
             "
           >
             <i class="icx icx-refresh"></i> Riallinea Nomi</button
@@ -1903,8 +1887,6 @@
             style="
               font-size: var(--fs-sm,.8125rem);
               padding: 5px 14px;
-              border-color: var(--c-blu,#1a4a7a);
-              color: var(--c-blu,#1a4a7a);
             "
           >
             <i class="icx icx-link"></i> Unisci Duplicati
@@ -1980,7 +1962,7 @@
           </button>
         </div>
       </div>
-      <div class="main-card" id="maison-spese-card" style="margin-top: 20px">
+      <div class="main-card" id="maison-spese-card" data-maison="spese" style="margin-top: 20px">
         <div class="card-header">
           Spese Extra (cene esterne, viaggi, rimborsi, biglietti)
         </div>
@@ -2121,7 +2103,7 @@
             />
           </div>
           <button class="btn-reset" onclick="resetSpeseExtraFiltri()">
-            Reset
+            Azzera filtri
           </button>
           <div class="export-btns">
             <button class="btn-export" onclick="esportaSpeseExtraCSV()">
@@ -2146,7 +2128,7 @@
         </div>
         <div id="spese-extra-list" style="padding: 16px"></div>
       </div>
-      <div class="main-card" id="maison-regali-card" style="margin-top: 20px">
+      <div class="main-card" id="maison-regali-card" data-maison="regali" style="margin-top: 20px">
         <div class="card-header">Regali per clienti Maison</div>
         <div class="form-area">
           <div class="form-row cols-3">
@@ -2581,7 +2563,7 @@
               "
               style="padding: 6px 14px; font-size: var(--fs-sm,.8125rem)"
             >
-              Reset
+              Azzera filtri
             </button>
           </div>
           <div
@@ -2916,7 +2898,7 @@
               "
               style="padding: 6px 14px; font-size: var(--fs-sm,.8125rem)"
             >
-              Reset
+              Azzera filtri
             </button>
           </div>
           <div
@@ -3360,14 +3342,14 @@
     </div>
 
     <div class="page" id="page-impostazioni">
-      <nav id="settings-indice" class="settings-indice" aria-label="Sezioni delle impostazioni"></nav>
-      <div class="settings-section" data-gruppo="Settori e moduli">
+      <nav id="settings-indice" class="imp-indice" aria-label="Sezioni delle impostazioni"></nav>
+      <div class="settings-section" data-gruppo="Registrazioni" id="tipi-section">
         <div class="sez-head"><div><h4>Tipi di evento</h4><p class="sez-desc">Le voci con cui si registra nel Diario. I tipi predefiniti si possono rinominare o nascondere, non eliminare.</p></div></div>
         <div class="tipo-list" id="tipo-list"></div>
         <div class="add-tipo-row sez-form"><div class="field"><label>Nome nuovo tipo</label><input type="text" id="new-tipo-nome" placeholder="es. Ritardo, Lode" /></div><div class="field"><label>Colore</label><input type="color" id="new-tipo-colore" value="#e67e22" /></div><button class="btn-add-tipo" onclick="aggiungiTipoPersonalizzato()">Aggiungi tipo</button></div>
       </div>
-      <div class="settings-section" data-gruppo="Settori e moduli">
-        <div class="sez-head"><div><h4>Campi del rapporto giornaliero</h4><p class="sez-desc">Le sezioni che compaiono nel rapporto, con le spunte dei settori in cui ognuna e visibile.</p></div></div>
+      <div class="settings-section" data-gruppo="Registrazioni" id="campi-section">
+        <div class="sez-head"><div><h4>Campi del rapporto giornaliero</h4><p class="sez-desc">Le sezioni che compaiono nel rapporto, con le spunte dei settori in cui ognuna è visibile.</p></div></div>
         <div id="rapporto-campi-list" class="tipo-list"></div>
         <div class="add-tipo-row sez-form"><div class="field"><label>Nome nuovo campo</label><input type="text" id="new-campo-nome" placeholder="es. Bar, VIP Area" /></div><button class="btn-add-tipo" onclick="aggiungiCampoRapporto()">Aggiungi campo</button></div>
       </div>
@@ -3376,51 +3358,51 @@
         <div id="collaboratori-list"></div>
         <div class="add-tipo-row sez-form"><div class="field"><label>Nome nuovo collaboratore</label><input type="text" id="new-collab-nome" placeholder="Cognome Nome" /></div><button class="btn-add-tipo" onclick="aggiungiCollaboratore()">Aggiungi</button><button class="btn-secondario" onclick="document.getElementById('import-collab-file').click()">Importa da Excel o CSV</button><input type="file" id="import-collab-file" accept=".xlsx,.xls,.csv,.txt" style="display: none" onchange="importaCollaboratori(this)" /></div>
       </div>
-      <div class="settings-section" data-gruppo="Accessi">
+      <div class="settings-section" data-gruppo="Accessi" id="operatori-section">
         <div class="sez-head"><div><h4>Operatori</h4><p class="sez-desc">Chi accede al programma con nome e password. Operatore attuale: <strong id="op-attuale">-</strong>.</p></div></div>
         <div id="operatori-list" class="tipo-list"></div>
         <div class="add-tipo-row sez-form"><div class="field"><label>Nome</label><input type="text" id="new-operatore-nome" placeholder="Nome e cognome" /></div><div class="field"><label>Password (almeno 10 caratteri, con lettere e numeri)</label><input type="password" id="new-operatore-pwd" autocomplete="new-password" placeholder="Password" /></div><div class="field"><label>Conferma password</label><input type="password" id="new-operatore-pwd2" autocomplete="new-password" placeholder="Ripeti la password" /></div><div class="field"><label>Settore</label><select id="new-operatore-rep"><option value="">Scegli il settore</option><option value="entrambi">Tutti i settori</option><option value="slots">Slots</option><option value="tavoli">Tavoli</option><option value="valet">Valet</option><option value="cleaning">Cleaning</option></select></div><div class="field"><label>Posizione e permessi</label><select id="new-operatore-prof"><option value="">Da impostare dopo</option></select></div><button class="btn-add-tipo" onclick="aggiungiOperatoreConPwd()">Crea operatore</button></div>
       </div>
-      <div class="settings-section" data-gruppo="Settori e moduli" id="settori-section" style="display: none">
-        <div class="sez-head"><div><h4>Settori</h4><p class="sez-desc">Slots e Tavoli sono fissi; gli altri si aggiungono, si rinominano, hanno un colore e le pagine visibili al loro interno. Disattivare un settore lo nasconde senza toccare i dati. "Nome nei documenti" è il nome ufficiale stampato nei fogli di cambio turno e nelle stampe (es. FoBoSlot per Slots); vuoto = nome breve.</p></div></div>
+      <div class="settings-section" data-gruppo="Programma" id="settori-section" style="display: none">
+        <div class="sez-head"><div><h4>Settori</h4><p class="sez-desc">Slots e Tavoli sono fissi; gli altri si aggiungono, si rinominano, hanno un colore e le pagine visibili al loro interno.</p><details class="sez-come"><summary>Come funziona</summary><p>Disattivare un settore lo nasconde senza toccare i dati. "Nome nei documenti" è il nome ufficiale stampato nei fogli di cambio turno e nelle stampe (es. FoBoSlot per Slots); vuoto = nome breve.</p></details></div></div>
         <div id="settori-list"></div>
       </div>
-      <div class="settings-section" data-gruppo="Settori e moduli" id="moduli-resp-section" style="display: none">
+      <div class="settings-section" data-gruppo="Documenti" id="moduli-resp-section" style="display: none">
         <div class="sez-head"><div><h4>Responsabile di settore nei moduli</h4><p class="sez-desc">Nome proposto nel campo "Responsabile di settore" di allineamenti, RDI e apprezzamenti, per ogni settore.</p></div></div>
         <div id="moduli-resp-list" class="tipo-list"></div>
       </div>
       <div class="settings-section" data-gruppo="Accessi" id="visibilita-section" style="display: none">
-        <div class="sez-head"><div><h4>Visibilità e permessi</h4><p class="sez-desc">Chi vede e chi modifica ogni pagina, funzione e scheda del Piano. Prima si assegna a ogni operatore la sua figura e si applicano i profili; poi si ritocca la singola voce se serve. Quali pagine esistono in ogni settore si decide nella sezione Settori.</p></div><div class="sez-azione"><button class="btn-secondario" onclick="stampaSchedaPermessi()">Stampa scheda permessi</button><button class="btn-secondario" onclick="scaricaSchedaPermessiCompilabile()" title="File già spuntato con i permessi di adesso: si cambiano le caselle, si firma e si salva la copia compilata">Scarica scheda da compilare</button></div></div>
+        <div class="sez-head"><div><h4>Visibilità e permessi</h4><p class="sez-desc">Chi vede e chi modifica ogni pagina, funzione e scheda del Piano.</p><details class="sez-come"><summary>Come funziona</summary><p>Prima si assegna a ogni operatore la sua figura e si applicano i profili; poi si ritocca la singola voce se serve. Quali pagine esistono in ogni settore si decide nella sezione Settori.</p></details></div><div class="sez-azione"><button class="btn-secondario" onclick="stampaSchedaPermessi()">Stampa scheda permessi</button><button class="btn-secondario" onclick="scaricaSchedaPermessiCompilabile()" title="File già spuntato con i permessi di adesso: si cambiano le caselle, si firma e si salva la copia compilata">Scarica scheda da compilare</button></div></div>
         <div id="visibilita-list"></div>
       </div>
-      <div class="settings-section" data-gruppo="Accessi">
+      <div class="settings-section" data-gruppo="Accessi" id="sicurezza-section">
         <div class="sez-head"><div><h4>Sicurezza</h4><p class="sez-desc">Password personale e password master. Lo sblocco biometrico serve solo se il programma viene usato da un dispositivo personale.</p></div></div>
         <div class="settings-btn-row" id="sicurezza-btns"></div>
         <div id="biometric-settings" class="sez-box"></div>
       </div>
-      <div class="settings-section" data-gruppo="Settori e moduli" id="modelli-section" style="display: none">
-        <div class="sez-head"><div><h4>Modelli dei documenti</h4><p class="sez-desc">I testi fissi dei moduli e dei formulari stampati (allineamento, apprezzamento, RDI, lista di non disponibilità 1187, notifica d'assenza 827, cambio turno e cambio vacanza): titoli, frasi standard, diciture e firme, con anteprima del PDF e versioni precedenti. I campi compilati nel modulo e l'impaginazione non cambiano.</p></div></div>
+      <div class="settings-section" data-gruppo="Documenti" id="modelli-section" style="display: none">
+        <div class="sez-head"><div><h4>Modelli dei documenti</h4><p class="sez-desc">I testi fissi dei moduli e dei formulari stampati (allineamento, apprezzamento, RDI, lista di non disponibilità 1187, notifica d'assenza 827, cambio turno e cambio vacanza): titoli, frasi standard, diciture e firme, con anteprima del PDF e versioni precedenti.</p><details class="sez-come"><summary>Come funziona</summary><p>I campi compilati nel modulo e l'impaginazione non cambiano.</p></details></div></div>
         <div id="modelli-ui"></div>
       </div>
-      <div class="settings-section" data-gruppo="Settori e moduli" id="moduli-regole-section" style="display: none">
+      <div class="settings-section" data-gruppo="Documenti" id="moduli-regole-section" style="display: none">
         <div class="sez-head"><div><h4>Procedure citate nei moduli</h4><p class="sez-desc">Le sole procedure che l'intelligenza artificiale può citare in allineamenti e RDI. Ogni testo riceve solo quelle che c'entrano con il fatto. Segna come controllate quelle confrontate con il documento in vigore.</p></div></div>
         <div id="moduli-regole-ui"></div>
       </div>
-      <div class="settings-section" data-gruppo="Settori e moduli" id="identita-section" style="display: none">
+      <div class="settings-section" data-gruppo="Programma" id="identita-section" style="display: none">
         <div class="sez-head"><div><h4>Identità del programma</h4><p class="sez-desc">Nome del programma, azienda, logo e colori che compaiono nella testata, nella schermata di accesso, nel titolo della pagina e nei documenti stampati o in PDF. Si può anche scegliere se mostrare in fondo alla pagina la riga del proprietario del programma (testo fisso, mai in stampa).</p></div></div>
         <div id="identita-ui"></div>
       </div>
-      <div class="settings-section" data-gruppo="Settori e moduli" id="ai-section" style="display: none">
-        <div class="sez-head"><div><h4>Intelligenza artificiale</h4><p class="sez-desc">Migliora i testi dei moduli e dell’Assistente. Si può usare un servizio esterno (Groq) oppure un modello sul server interno (Ollama o LM Studio con Llama, Qwen, Mistral): uno e in uso, un altro può fare da riserva. I nomi dei collaboratori vengono sempre sostituiti prima dell’invio e le fotografie non escono dal programma.</p></div></div>
+      <div class="settings-section" data-gruppo="Programma" id="ai-section" style="display: none">
+        <div class="sez-head"><div><h4>Intelligenza artificiale</h4><p class="sez-desc">Migliora i testi dei moduli e dell’Assistente.</p><details class="sez-come"><summary>Come funziona</summary><p>Si può usare un servizio esterno (Groq) oppure un modello sul server interno (Ollama o LM Studio con Llama, Qwen, Mistral): uno è in uso, un altro può fare da riserva. I nomi dei collaboratori vengono sempre sostituiti prima dell’invio e le fotografie non escono dal programma.</p></details></div></div>
         <div id="ai-fornitori-ui"></div>
       </div>
-      <div class="settings-section" data-gruppo="Dati" id="maison-privacy-section" style="display: none">
-        <div class="sez-head"><div><h4>Conservazione dati Maison</h4><p class="sez-desc">Per privacy, all’apertura del programma, alle registrazioni dei Costi Maison più vecchie del periodo scelto vengono tolti definitivamente i nomi dei clienti (anche quelli scritti nel gruppo o nella nota). Restano, senza nomi, la data, i franchi, le persone, i buoni e la categoria: servono ai Totali del mese e all’inventario, così un buono dato resta uscito. Nella scheda del cliente resta solo il numero di buoni del mese in corso, per il massimo al mese. La stessa regola vale per le Spese extra (ristoranti fuori, Seven...): si tolgono il beneficiario e la descrizione, restano data, tipo, luogo, persone e importo. Le funzioni manuali Elimina giorno e Elimina mese restano.</p></div></div>
+      <div class="settings-section" data-gruppo="Maison" id="maison-privacy-section" style="display: none">
+        <div class="sez-head"><div><h4>Conservazione dati Maison</h4><p class="sez-desc">Per privacy, all’apertura del programma, alle registrazioni dei Costi Maison più vecchie del periodo scelto vengono tolti definitivamente i nomi dei clienti (anche quelli scritti nel gruppo o nella nota).</p><details class="sez-come"><summary>Come funziona</summary><p>Restano, senza nomi, la data, i franchi, le persone, i buoni e la categoria: servono ai Totali del mese e all’inventario, così un buono dato resta uscito. Nella scheda del cliente resta solo il numero di buoni del mese in corso, per il massimo al mese. La stessa regola vale per le Spese extra (ristoranti fuori, Seven...): si tolgono il beneficiario e la descrizione, restano data, tipo, luogo, persone e importo. Le funzioni manuali Elimina giorno e Elimina mese restano.</p></details></div></div>
         <div class="add-tipo-row sez-form"><div class="field"><label>Cancellazione automatica dei nomi</label><select id="maison-autodelete-sel" onchange="salvaMaisonAutoDelete(this.value)"><option value="0">Disattivata (conserva tutto)</option><option value="1">Nomi solo del giorno di gioco corrente</option><option value="2">Nomi per 2 giorni</option><option value="3">Nomi per 3 giorni</option><option value="7">Nomi per 7 giorni</option><option value="31">Nomi per 31 giorni</option></select></div></div>
         <div class="add-tipo-row sez-form"><label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="maison-conserva-totali" onchange="salvaMaisonConservaTotali(this.checked)" style="margin-top:3px" /><span><b>Conserva i totali senza i nomi</b> (franchi, persone e buoni restano nei Totali del mese). Spenta: con la cancellazione automatica si cancellano anche i franchi e le persone; dei buoni veri (BU, BL...) resta solo il numero, perché l’inventario resti giusto.</span></label></div>
         <p id="maison-autodelete-status" class="sez-stato"></p>
       </div>
-      <div class="settings-section" data-gruppo="Settori e moduli" id="soglie-alert-section" style="display: none">
+      <div class="settings-section" data-gruppo="Registrazioni" id="soglie-alert-section" style="display: none">
         <div class="sez-head"><div><h4>Avvisi cassa e percorso disciplinare</h4><p class="sez-desc">Gli importi e il numero di episodi che fanno scattare i suggerimenti nella Panoramica.</p></div></div>
         <p class="sez-sottotitolo">Differenze di cassa</p>
         <div class="add-tipo-row sez-form"><div class="field"><label>Allineamento: differenza singola da CHF</label><input type="number" id="soglia-allin-input" min="1" step="1" /></div><div class="field"><label>RDI: cumulativo dall’ultima RDI da CHF</label><input type="number" id="soglia-rdi-input" min="1" step="1" /></div><button class="btn-add-tipo" onclick="salvaSoglieAlert()">Salva soglie</button></div>
@@ -3428,7 +3410,7 @@
         <p class="sez-sottotitolo">Percorso disciplinare</p>
         <div class="add-tipo-row sez-form"><div class="field"><label>Ammonimenti stesso motivo, poi Allineamento</label><input type="number" id="soglia-amm-input" min="1" step="1" /></div><div class="field"><label>Allineamenti stesso motivo, poi RDI</label><input type="number" id="soglia-recidiva-input" min="1" step="1" /></div><div class="field"><label>Allineamenti totali, poi valutare RDI</label><input type="number" id="soglia-accumulo-input" min="1" step="1" /></div><button class="btn-add-tipo" onclick="salvaSoglieDisciplinari()">Salva</button></div>
       </div>
-      <div class="settings-section" data-gruppo="Settori e moduli" id="buoni-valori-section" style="display: none">
+      <div class="settings-section" data-gruppo="Maison" id="buoni-valori-section" style="display: none">
         <div class="sez-head"><div><h4>Tipi e valori dei buoni</h4><p class="sez-desc">Tipi di buono: nome, valore in CHF (serve per dividere il costo fra gli ospiti e per la giacenza), attivo. Si può aggiungere un tipo nuovo e rinominare quelli esistenti; la sigla resta quella scritta nelle registrazioni.</p></div></div>
         <div id="buoni-tipi-box"></div>
       </div>
@@ -3439,24 +3421,24 @@
         <div id="giubileo-list" class="tipo-list"></div>
         <div class="add-tipo-row sez-form"><div class="field"><label>Anni di servizio</label><input type="number" id="giubileo-anni-input" min="1" step="1" /></div><div class="field"><label>Importo CHF</label><input type="number" id="giubileo-importo-input" min="0" step="50" /></div><button class="btn-add-tipo" onclick="aggiungiGiubileo()">Aggiungi scaglione</button></div>
       </div>
-      <div class="settings-section" data-gruppo="Dati" id="conservazione-section" style="display: none">
-        <div class="sez-head"><div><h4>Conservazione dei dati</h4><p class="sez-desc">Il regolamento aziendale impone di conservare i dati del personale per un numero minimo di anni: con la protezione attiva le voci dell’archivio restano nel Cestino e si ripristinano sempre. Le voci recenti si possono ancora eliminare, per correggere gli errori.</p></div></div>
+      <div class="settings-section" data-gruppo="Dati e sistema" id="conservazione-section" style="display: none">
+        <div class="sez-head"><div><h4>Conservazione dei dati</h4><p class="sez-desc">Il regolamento aziendale impone di conservare i dati del personale per un numero minimo di anni: con la protezione attiva le voci dell’archivio restano nel Cestino e si ripristinano sempre.</p><details class="sez-come"><summary>Come funziona</summary><p>Le voci recenti si possono ancora eliminare, per correggere gli errori.</p></details></div></div>
         <div class="add-tipo-row sez-form"><div class="field"><label>Conserva i dati per almeno (anni, 0 = protezione disattivata)</label><input type="number" id="conservazione-anni" min="0" max="30" onchange="salvaConservazioneAnni(this.value)" /></div><div class="field"><label>Si può eliminare davvero entro (giorni dall’inserimento)</label><input type="number" id="conservazione-grazia" min="0" max="365" onchange="salvaConservazioneGrazia(this.value)" /></div></div>
         <p id="conservazione-stato" class="sez-stato"></p>
       </div>
-      <div class="settings-section" data-gruppo="Dati" id="backup-section" style="display: none">
-        <div class="sez-head"><div><h4>Backup dei dati</h4><p class="sez-desc">Una copia completa di tutti i dati in un file JSON: serve per i ripristini e per la consegna all IT. Da rifare prima di ogni consegna.</p></div></div>
+      <div class="settings-section" data-gruppo="Dati e sistema" id="backup-section" style="display: none">
+        <div class="sez-head"><div><h4>Backup dei dati</h4><p class="sez-desc">Una copia completa di tutti i dati in un file JSON: serve per i ripristini e per la consegna all’IT. Da rifare prima di ogni consegna.</p></div></div>
         <div class="add-tipo-row sez-form"><div class="field"><label>Backup automatico ogni (giorni, all’accesso admin; 0 = disattivato)</label><input type="number" id="backup-auto-giorni" min="0" max="90" onchange="salvaBackupAutoGiorni(this.value)" /></div><button class="btn-add-tipo" onclick="esportaBackupCompleto()">Esporta backup completo</button></div>
         <p class="sez-stato"><span id="backup-ultimo-info"></span> <span id="backup-status"></span></p>
       </div>
-      <div class="settings-section" data-gruppo="Dati" id="db-stats-section" style="display: none">
+      <div class="settings-section" data-gruppo="Dati e sistema" id="db-stats-section" style="display: none">
         <div class="sez-head"><div><h4>Stato del sistema</h4><p class="sez-desc">Controllo dei dati (schede incomplete, turni senza scheda, festivi mancanti) e spazio occupato. Solo lettura.</p></div></div>
         <div class="sez-azioni-riga"><button class="btn-add-tipo" onclick="controlloSalute()">Controlla il sistema</button></div>
         <div id="salute-content"></div>
         <p class="sez-sottotitolo">Spazio occupato dal database</p>
         <div id="db-stats-content"><button class="btn-secondario" onclick="caricaDbStats()">Verifica spazio</button></div>
       </div>
-      <div class="settings-section" data-gruppo="Dati" id="cestino-section" style="display: none">
+      <div class="settings-section" data-gruppo="Dati e sistema" id="cestino-section" style="display: none">
         <div class="sez-head"><div><h4>Cestino</h4><p class="sez-desc" id="cestino-desc">Le registrazioni del Diario, i moduli e le valutazioni eliminati e i clienti Maison tolti del settore aperto: si ripristinano da qui. L’eliminazione definitiva è riservata all’amministratore e solo se il periodo di conservazione lo consente.</p></div></div>
         <div class="add-tipo-row sez-form sez-filtri"><button class="btn-add-tipo" onclick="caricaCestino()">Carica cestino</button><div class="field"><label>Tipo</label><select id="cestino-filt-tipo" onchange="renderCestino()"><option value="">Tutti i tipi</option><option value="registrazioni">Registrazioni</option><option value="moduli">Moduli</option><option value="valutazioni">Valutazioni</option><option value="clienti_maison">Clienti Maison</option><option value="schede_collaboratori">Schede collaboratore</option></select></div><div class="field"><label>Nome</label><input class="campo-cerca" type="text" id="cestino-filt-nome" placeholder="Cerca nome..." aria-label="Cerca nome" oninput="renderCestino()" /></div><div class="field"><label>Eliminato da</label><input type="text" id="cestino-filt-chi" placeholder="Operatore" oninput="renderCestino()" /></div><button class="btn-secondario" onclick="document.getElementById('cestino-filt-tipo').value='';document.getElementById('cestino-filt-nome').value='';document.getElementById('cestino-filt-chi').value='';renderCestino();">Azzera filtri</button></div>
         <div id="cestino-content"></div>

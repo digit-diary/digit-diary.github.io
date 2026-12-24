@@ -722,7 +722,7 @@ function _moduloAvvisi(dati, testo, daControllare, rg, regoleTesto) {
   if (rg) {
     if (!rg.regole.length)
       out.push(
-        'L’elenco delle procedure è vuoto: un amministratore lo carica in Impostazioni › Settori e moduli › Procedure citate nei moduli',
+        'L’elenco delle procedure è vuoto: un amministratore lo carica in Impostazioni › Documenti › Procedure citate nei moduli',
       );
     const c = _moduliRegoleCitate(testo, dati, rg);
     if (c.fuori.length) out.push('Procedure citate che non sono nel tuo elenco: ' + c.fuori.join(', '));
@@ -807,7 +807,7 @@ async function generaModuloAI(tipo) {
     return;
   }
   if (!aiPronta()) {
-    toast('Intelligenza artificiale non configurata: Impostazioni > Settori e moduli > Intelligenza artificiale');
+    toast('Intelligenza artificiale non configurata: Impostazioni > Programma > Intelligenza artificiale');
     return;
   }
   // l AI riscrive tutti i campi: quelli compilati a mano si perderebbero
@@ -895,7 +895,7 @@ async function miglioraTesto(fieldId, contesto) {
     return;
   }
   if (!aiPronta()) {
-    toast('Intelligenza artificiale non configurata: Impostazioni > Settori e moduli > Intelligenza artificiale');
+    toast('Intelligenza artificiale non configurata: Impostazioni > Programma > Intelligenza artificiale');
     return;
   }
   const campoNome = _moduloVal('mod-collaboratore');
@@ -1062,7 +1062,7 @@ async function moduloRiassumi(tipo, massimo) {
     return false;
   }
   if (!aiPronta()) {
-    toast('Per riassumere serve l’intelligenza artificiale: Impostazioni > Settori e moduli');
+    toast('Per riassumere serve l’intelligenza artificiale: Impostazioni > Programma > Intelligenza artificiale');
     return false;
   }
   const campoNome = _moduloVal('mod-collaboratore');
@@ -1138,13 +1138,21 @@ async function renderModuliRegoleUI() {
     '> Confrontata con il documento originale</label><div class="mrg-azioni"><button type="button" class="btn-salva" onclick="moduliRegolaSalva(' +
     i +
     ')">Salva</button><button type="button" class="btn-secondario" onclick="moduliRegolaApri(-1)">Annulla</button></div></div>';
+  const cercato = (document.getElementById('mrg-cerca') || {}).value || '';
   box.innerHTML =
+    (rg.regole.length > 8
+      ? '<input type="search" id="mrg-cerca" class="imp-cerca" style="margin-bottom:10px" placeholder="Cerca fra le ' +
+        rg.regole.length +
+        ' procedure" aria-label="Cerca una procedura" autocomplete="off" oninput="_moduliRegoleFiltra()"><p class="imp-nessuna" id="mrg-nessuna" hidden>Nessuna procedura trovata</p>'
+      : '') +
     (rg.regole.length
       ? rg.regole
           .map((r, i) =>
             _mrgAperta === i
               ? modulo(r, i)
-              : '<div class="mdl-riep-riga"><div><b>' +
+              : '<div class="mdl-riep-riga" data-parole="' +
+                escP(cercaNorma(r.codice + ' ' + r.titolo + ' ' + r.parole)) +
+                '"><div><b>' +
                 escP(r.codice + ' · ' + r.titolo) +
                 '</b><span>' +
                 (r.controllata ? 'Controllata' : 'Da confrontare con il documento') +
@@ -1166,6 +1174,19 @@ async function renderModuliRegoleUI() {
     '<div class="mrg-azioni" style="margin-top:12px"><button type="button" class="btn-secondario" onclick="moduliRegolaApri(' +
     rg.regole.length +
     ')">Aggiungi procedura</button><button type="button" class="btn-secondario" onclick="moduliRegolaApri(-2)">Abbreviazioni e principi</button><button type="button" class="btn-secondario" onclick="document.getElementById(\'mrg-file\').click()">Carica elenco da file</button><button type="button" class="btn-secondario" onclick="moduliRegoleScarica()">Salva elenco su file</button><input type="file" id="mrg-file" accept=".json,application/json" style="display:none" onchange="moduliRegoleImporta(this)"></div>';
+  if (cercato && document.getElementById('mrg-cerca')) {
+    document.getElementById('mrg-cerca').value = cercato;
+    _moduliRegoleFiltra();
+  }
+}
+function _moduliRegoleFiltra() {
+  const q = cercaNorma(document.getElementById('mrg-cerca').value).trim();
+  let viste = 0;
+  document.querySelectorAll('#moduli-regole-ui .mdl-riep-riga').forEach((r) => {
+    r.hidden = !!q && !r.dataset.parole.includes(q);
+    if (!r.hidden) viste++;
+  });
+  document.getElementById('mrg-nessuna').hidden = viste > 0;
 }
 function moduliRegolaApri(i) {
   _mrgAperta = i;

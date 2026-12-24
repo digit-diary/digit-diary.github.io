@@ -368,6 +368,7 @@ const RG_FUNZIONI = [
   ['Settori', 'reparti pagine attive slots tavoli valet cleaning', { sez: 'Settori' }],
   ['Responsabile di settore nei moduli', 'firma moduli', { sez: 'Responsabile di settore nei moduli' }],
   ['Modelli dei documenti', 'testi moduli formulari pdf', { sez: 'Modelli dei documenti' }],
+  ['Procedure citate nei moduli', 'numeri di procedura qm rdi allineamento ai', { sez: 'Procedure citate' }],
   ['Identità del programma', 'logo nome azienda colori', { sez: 'Identità del programma' }],
   ['Intelligenza artificiale', 'ai fornitore chiave', { sez: 'Intelligenza artificiale' }],
   ['Avvisi cassa e percorso disciplinare', 'soglie allineamento rdi', { sez: 'Avvisi cassa e percorso disciplinare' }],
@@ -518,6 +519,10 @@ function _rgEvidenzia(trova) {
     if (!el) {
       if (++n < 12) setTimeout(prova, 150); // la pagina puo impiegare un attimo a disegnarsi
       return;
+    }
+    if (typeof maisonScheda === 'function' && el.closest('#page-maison')) {
+      const box = el.closest('[data-maison]');
+      if (box) maisonScheda(box.dataset.maison.split(' ')[0]);
     }
     el.scrollIntoView({ block: 'center', behavior: 'smooth' });
     el.classList.remove('rg-evidenzia');

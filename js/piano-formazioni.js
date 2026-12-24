@@ -366,7 +366,7 @@ async function _renderPianoFormazioniTab() {
   let h =
     '<div class="main-card" style="margin-bottom:14px"><div class="card-header" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">Affiancamenti' +
     (puo
-      ? ' <button class="btn-export" style="font-size:var(--fs-sm,.8125rem);padding:3px 12px" onclick="formazioneNuova()">Nuovo affiancamento</button>'
+      ? ' <button class="btn-add-tipo" style="font-size:var(--fs-sm,.8125rem);padding:3px 12px" onclick="formazioneNuova()">Nuovo affiancamento</button>'
       : '') +
     '</div><div style="padding:12px 14px">';
   h +=
@@ -464,8 +464,15 @@ async function _renderPianoFormazioniTab() {
       tabella(annullate.slice(0, 30), '') +
       '</details>';
   h += _formStoricoHtml(tutte);
-  h += _formFormatoriHtml(puo);
-  h += _formModelliHtml(puo);
+  // configurazione (rara) richiusa: sopra restano le formazioni
+  const conf = _formFormatoriHtml(puo) + _formModelliHtml(puo);
+  if (conf)
+    h +=
+      '<details class="sez-come fz-conf"' +
+      (window._formConfAperta ? ' open' : '') +
+      ' ontoggle="window._formConfAperta=this.open"><summary>Configurazione: formatori e modelli dei turni</summary>' +
+      conf +
+      '</details>';
   h += '</div></div>';
   return h;
 }

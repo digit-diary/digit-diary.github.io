@@ -358,7 +358,14 @@ function pcfcVai(i) {
         cerca.value = '';
         if (typeof _filtraPrefCollab === 'function') _filtraPrefCollab('');
       }
-      return document.querySelector('#pref-collab-table tr[data-pref-nome="' + CSS.escape(nome.toLowerCase()) + '"]');
+      const solo = document.getElementById('pref-solo');
+      if (solo && solo.checked) solo.click();
+      const riga = document.querySelector(
+        '#pref-collab-table tr[data-pref-nome="' + CSS.escape(nome.toLowerCase()) + '"]',
+      );
+      if (riga && riga.nextElementSibling && riga.nextElementSibling.hidden)
+        prefApri(Number(riga.dataset.prefId), true);
+      return riga;
     };
   } else if (sp.dove === 'mapp') {
     _pcfcApriScheda('impostazioni');

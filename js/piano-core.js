@@ -81,7 +81,7 @@ function _pianoSchedaRiservata(titolo, permesso) {
     '<p>Questa scheda e riservata. Serve il permesso <b>' +
     permesso +
     '</b>.</p>' +
-    '<p style="color:var(--muted);font-size:var(--fs-md,.875rem);margin-top:8px">Lo assegna un amministratore da <b>Impostazioni · Visibilità e permessi</b>, scegliendo "Operatori selezionati" e aggiungendo il tuo nome.</p>' +
+    '<p style="color:var(--muted);font-size:var(--fs-md,.875rem);margin-top:8px">Lo assegna un amministratore da <b>Impostazioni · Visibilità e permessi</b>, scegliendo "Selezionati" e aggiungendo il tuo nome.</p>' +
     '</div></div>'
   );
 }
@@ -4593,12 +4593,13 @@ async function _renderPianoCore() {
     } else if (_pianoTab === 'impostazioni') {
       h +=
         '<div id="piano-config">' +
-        _renderPianoImportExportCard() +
+        // prima quello che si usa di piu, import ed export in fondo
+        _renderPianoPreferenzeCard() +
         (typeof _renderPianoFunzioniCard === 'function' ? _renderPianoFunzioniCard() : '') +
         _renderPianoMappatureCard() +
-        _renderPianoPreferenzeCard() +
         _renderPianoImpostazioniCard() +
         (typeof _renderOrganicoInterruttoreCard === 'function' ? _renderOrganicoInterruttoreCard() : '') +
+        _renderPianoImportExportCard() +
         '</div>';
     }
     // chi naviga con la tastiera resta sulla scheda appena aperta
@@ -4618,6 +4619,9 @@ async function _renderPianoCore() {
     // numero degli avvisi sulla scheda Avvisi e sulla voce Piano del menu
     if (_pianoTab !== 'avvisi' && typeof _pianoAvvisiAggiornaBadge === 'function')
       setTimeout(_pianoAvvisiAggiornaBadge, 0);
+    // i filtri di Regole e Preferenze restano anche dopo un ridisegno
+    if (document.getElementById('regole-cerca')) _pianoRegoleFiltra();
+    if (window._prefSoloCon && document.getElementById('pref-solo')) _filtraPrefCollab();
     if (typeof initCardRichiudibili === 'function' && document.getElementById('piano-config'))
       initCardRichiudibili(
         'piano-config',

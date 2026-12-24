@@ -831,6 +831,50 @@ const PIANO_REGOLE_GRUPPI_ORDINE = [
   'Giorni chiusi',
   'Congedi non pagati',
 ];
+// ricerca e filtro delle regole: restano anche quando la scheda si ridisegna dopo un salvataggio
+function _pianoRegoleFiltro() {
+  return (window._pianoRegoleFiltroStato = window._pianoRegoleFiltroStato || { testo: '', solo: '', dettagli: false });
+}
+function _pianoRegoleFiltra() {
+  const f = _pianoRegoleFiltro();
+  const t = document.getElementById('regole-cerca');
+  const so = document.getElementById('regole-solo');
+  if (!t || !so) return;
+  f.testo = t.value;
+  f.solo = so.value;
+  const parole = cercaNorma(f.testo).split(/\s+/).filter(Boolean);
+  let gruppo = null;
+  let nGruppo = 0;
+  let viste = 0;
+  let tutte = 0;
+  const chiudi = () => gruppo && (gruppo.hidden = !nGruppo);
+  document.querySelectorAll('.tab-regole tbody tr').forEach((tr) => {
+    if (tr.classList.contains('regola-gruppo')) {
+      chiudi();
+      gruppo = tr;
+      nGruppo = 0;
+      return;
+    }
+    const conta = tr.classList.contains('regola-riga');
+    const ok = conta
+      ? parole.every((p) => tr.dataset.parole.includes(p)) && (!f.solo || tr.dataset.stato.split(' ').includes(f.solo))
+      : !parole.length && !f.solo;
+    tr.hidden = !ok;
+    if (conta) tutte++;
+    if (ok) nGruppo++;
+    if (ok && conta) viste++;
+  });
+  chiudi();
+  const n = document.getElementById('regole-conta');
+  if (n)
+    n.textContent = !viste ? 'Nessuna regola trovata' : viste === tutte ? tutte + ' regole' : viste + ' di ' + tutte;
+}
+function _pianoRegoleDettagliTutti(btn) {
+  const f = _pianoRegoleFiltro();
+  f.dettagli = !f.dettagli;
+  document.querySelectorAll('.regola-det').forEach((d) => (d.open = f.dettagli));
+  btn.textContent = f.dettagli ? 'Nascondi i dettagli' : 'Mostra tutti i dettagli';
+}
 function _renderPianoRegoleCard() {
   if (!puoGestireRegole()) return _pianoSchedaRiservata('Regole del piano', 'Regole del piano');
   // VISTA PER SETTORE: si sceglie il settore in alto e si cambiano i numeri
@@ -880,12 +924,12 @@ function _renderPianoRegoleCard() {
   h +=
     '<details style="margin-bottom:12px;background:var(--paper2);border:1px solid var(--line);border-radius:3px;padding:8px 12px"><summary style="cursor:pointer;font-weight:700;font-size:var(--fs-md,.875rem)">Come si usano le regole (guida in 6 punti)</summary>' +
     '<ol style="font-size:var(--fs-md,.875rem);margin:8px 0 4px 18px;line-height:1.5">' +
-    '<li><b>Cambia il valore</b> nella casella e premi Invio o clicca fuori: si salva da solo e vale subito in tutto il programma. La colonna "Dove agisce" dice in quali schermate la regola conta.</li>' +
+    '<li><b>Cambia il valore</b> nella casella e premi Invio o clicca fuori: si salva da solo e vale subito in tutto il programma. Con <b>Dettagli</b> si legge a che cosa serve e in quali schermate conta.</li>' +
     '<li><b>Si / No</b> accende o spegne una preferenza. La casella <b>Attiva</b> spegne qualsiasi regola senza perdere il valore: spenta, e come se non esistesse.</li>' +
     '<li><b>Un valore diverso per un settore</b>: scegli il settore nel menu in alto e cambia il numero. Nasce l’eccezione per quel settore; gli altri tengono il valore generale. "Torna al generale" la toglie. Esempio: riposo 11 ore ovunque, 12 ai Tavoli.</li>' +
     '<li><b>Regole nuove sui gruppi di lavoro</b> (chi può fare cassa, quanti Supervisor al giorno, una funzione richiesta): si creano nella card <b>Regole di gruppo</b>, più in basso in questa scheda, scegliendo il tipo dall’elenco. Non serve scrivere codice.</li>' +
     '<li><b>Preferenze di una persona</b> (solo diurni o notturni, turni bloccati, giorni di lavoro, affiancamento): in Piano &gt; Impostazioni, Preferenze collaboratori. La copertura di altri settori, la funzione e la percentuale in Impostazioni &gt; Gestione collaboratori; competenze e livelli in Formazione. La bozza e Controlla le regole le rispettano.</li>' +
-    '<li><b>Fonte</b>: sotto ogni regola normativa c’è il riferimento (RAP, legge sul lavoro, direttiva). Se cambia il regolamento, cambia il numero qui: il programma non va toccato. L’amministratore cambia anche il testo del riferimento con la matita accanto (vale per tutti i settori; "Rimetti il testo originale" torna a quello di partenza). Ogni modifica finisce nel Registro attività.</li>' +
+    '<li><b>Fonte</b>: nei Dettagli di ogni regola normativa c’è il riferimento (RAP, legge sul lavoro, direttiva). Se cambia il regolamento, cambia il numero qui: il programma non va toccato. L’amministratore cambia anche il testo del riferimento con la matita accanto (vale per tutti i settori; "Rimetti il testo originale" torna a quello di partenza). Ogni modifica finisce nel Registro attività.</li>' +
     '</ol></details>';
   if (vista)
     h +=
@@ -915,17 +959,33 @@ function _renderPianoRegoleCard() {
       'px;padding:3px;text-align:center;border:1px solid var(--line);border-radius:2px;background:var(--paper);color:var(--ink)">'
     );
   };
+  const filtro = _pianoRegoleFiltro();
+  h +=
+    '<div class="regole-barra"><input type="search" id="regole-cerca" class="imp-cerca" placeholder="Cerca una regola, es. domeniche" aria-label="Cerca una regola" autocomplete="off" value="' +
+    escP(filtro.testo) +
+    '" oninput="_pianoRegoleFiltra()"><select id="regole-solo" aria-label="Quali regole" onchange="_pianoRegoleFiltra()">' +
+    [
+      ['', 'Tutte le regole'],
+      ['eccezioni', 'Con eccezioni per settore'],
+      ['spente', 'Spente'],
+      ['legge', 'Di legge'],
+    ]
+      .map(([v, t]) => '<option value="' + v + '"' + (filtro.solo === v ? ' selected' : '') + '>' + t + '</option>')
+      .join('') +
+    '</select><button type="button" class="btn-secondario" onclick="_pianoRegoleDettagliTutti(this)">' +
+    (filtro.dettagli ? 'Nascondi i dettagli' : 'Mostra tutti i dettagli') +
+    '</button><span id="regole-conta" class="regole-conta"></span></div>';
   h += '<div style="overflow-x:auto"><table class="piano-table tab-regole" style="font-size:var(--fs-md,.875rem)">';
   h +=
     '<thead><tr><th style="text-align:left">Regola</th><th>Valore</th><th>' +
     (vista ? 'Per questo settore' : 'Eccezioni') +
-    '</th><th>Attiva</th><th style="text-align:left">Dove agisce</th></tr></thead><tbody>';
+    '</th><th>Attiva</th></tr></thead><tbody>';
   const gruppi = PIANO_REGOLE_GRUPPI_ORDINE.filter((g) => perGruppo[g]).concat(
     Object.keys(perGruppo).filter((g) => !PIANO_REGOLE_GRUPPI_ORDINE.includes(g)),
   );
   gruppi.forEach((gr) => {
     h +=
-      '<tr><td colspan="5" style="text-align:left;background:var(--paper2);font-weight:700;letter-spacing:.04em">' +
+      '<tr class="regola-gruppo"><td colspan="4" style="text-align:left;background:var(--paper2);font-weight:700;letter-spacing:.04em">' +
       escP(gr) +
       '</td></tr>';
     perGruppo[gr]
@@ -966,18 +1026,28 @@ function _renderPianoRegoleCard() {
             ? eccezioni
                 .map((k) => escP(repartoLabel(k)) + ': <b>' + escP(specifiche[nome + '|' + k].valore || '') + '</b>')
                 .join(', ')
-            : '<span style="color:var(--muted)">nessuna</span>';
+            : '';
         }
         h +=
-          '<tr' +
+          '<tr class="regola-riga" data-stato="' +
+          [diLegge ? 'legge' : '', eccezioni.length ? 'eccezioni' : '', r.attivo === false ? 'spente' : ''].join(' ') +
+          '" data-parole="' +
+          escP(cercaNorma([g.n, g.s, g.d, gr, pianoRegolaFonte(nome)].filter(Boolean).join(' '))) +
+          '"' +
           (r.attivo === false ? ' style="opacity:.55"' : '') +
           '><td class="regola-testo" title="Nome tecnico: ' +
           escP(nome) +
           '"><b>' +
           escP(g.n) +
           '</b>' +
-          (g.s ? '<br><span style="font-size:var(--fs-sm,.8125rem)">' + escP(g.s) + '</span>' : '') +
-          '<br><span style="font-size:var(--fs-sm,.8125rem);color:var(--muted)">' +
+          (diLegge ? ' <span class="regola-legge">di legge</span>' : '') +
+          '<details class="regola-det"' +
+          (filtro.dettagli ? ' open' : '') +
+          '><summary>Dettagli</summary>' +
+          (g.s ? '<p>' + escP(g.s) + '</p>' : '') +
+          '<p><b>Dove agisce:</b> ' +
+          escP(g.d) +
+          '</p><p class="regola-fonte">' +
           [r.virtuale ? 'Valore predefinito' : '', escP(pianoRegolaFonte(nome) || '')].filter(Boolean).join(' · ') +
           (_pianoRegolaFonteCambiata(nome)
             ? ' <i title="Riferimento cambiato dall\'amministratore">(modificato)</i>'
@@ -989,7 +1059,7 @@ function _renderPianoRegoleCard() {
               escP(nome) +
               '\')"><i class="icx icx-penna"></i></button>'
             : '') +
-          '</span></td><td>' +
+          '</p></details></td><td>' +
           (diLegge && vista
             ? '<b>' +
               escP(g.t === 'sino' ? (String(r.valore).toUpperCase() === 'TRUE' ? 'Sì' : 'No') : r.valore || '') +
@@ -1005,14 +1075,12 @@ function _renderPianoRegoleCard() {
           (r.attivo !== false ? ' checked' : '') +
           ' onchange="' +
           onAtt +
-          '"></td><td style="font-size:var(--fs-sm,.8125rem);text-align:left;color:var(--c-verde,#2c6e49)">' +
-          escP(g.d) +
-          '</td></tr>';
+          '"></td></tr>';
       });
   });
   if (sconosciute.length) {
     h +=
-      '<tr><td colspan="5" style="text-align:left;background:var(--paper2);font-weight:700">Regole che il programma non usa</td></tr>';
+      '<tr class="regola-gruppo"><td colspan="4" style="text-align:left;background:var(--paper2);font-weight:700">Regole che il programma non usa</td></tr>';
     sconosciute.forEach((r) => {
       h +=
         '<tr style="opacity:.6"><td style="text-align:left;white-space:normal">' +
@@ -1021,7 +1089,7 @@ function _renderPianoRegoleCard() {
         escP(r.descrizione || '') +
         '</span></td><td>' +
         escP(r.valore || '') +
-        '</td><td colspan="2" style="text-align:left;font-size:var(--fs-sm,.8125rem);color:var(--muted)">nessun effetto</td><td style="font-size:var(--fs-sm,.8125rem);text-align:left"><button class="btn-del-tipo pericolo" onclick="eliminaPianoRegola(' +
+        '</td><td style="text-align:left;font-size:var(--fs-sm,.8125rem);color:var(--muted)">nessun effetto</td><td style="font-size:var(--fs-sm,.8125rem);text-align:left"><button class="btn-del-tipo pericolo" onclick="eliminaPianoRegola(' +
         r.id +
         ')">Elimina</button></td></tr>';
     });

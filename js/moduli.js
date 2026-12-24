@@ -3103,7 +3103,9 @@ function updateStats() {
     rd.filter((e) => e.tipo === nomeCorrente('Errore')).length +
     '</div><div class="stat-label">' +
     nomeCorrente('Errore') +
-    '</div></div><div class="stat"><div class="stat-num teal">' +
+    '</div></div><div class="stat"><div class="stat-num" style="color:' +
+    getColore(nomeCorrente('Malattia')) +
+    '">' +
     rd.filter((e) => e.tipo === nomeCorrente('Malattia')).length +
     '</div><div class="stat-label">' +
     nomeCorrente('Malattia') +

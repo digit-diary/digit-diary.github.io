@@ -9,7 +9,7 @@
 // IDENTITA DEL PROGRAMMA (nome, azienda cliente, sigla, riga sopra il titolo,
 // logo, colori). Un'unica fonte: identita(). La legge tutto il programma
 // (testata, accesso, titolo della pagina, intestazioni e piedi dei PDF e
-// delle stampe). Si imposta in Impostazioni generali > Settori e moduli >
+// delle stampe). Si imposta in Impostazioni generali > Programma >
 // Identita del programma (solo amministratore, impostazione 'identita').
 // Prima dell'accesso il database non e leggibile: l'ultima identita vista
 // resta in localStorage e vale subito alla schermata di accesso.

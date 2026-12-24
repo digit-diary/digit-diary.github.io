@@ -170,7 +170,11 @@ ok(
   'Controlla le regole: scelte del giorno',
 );
 ok(/_pianoMaxGiorniSett\(nome, dstrDi/.test(leggi('js/piano-genera.js')), 'giorni a settimana: scelta della settimana');
-ok(/pianoSceltaNota\(c, 'solo_diurni'\)/.test(leggi('js/piano-impostazioni.js')), 'Preferenze: nota attiva dal');
+ok(
+  /pianoSceltaNota\(c, k\)/.test(leggi('js/piano-impostazioni.js')) &&
+    /spunta\(c, 'solo_diurni'\)/.test(leggi('js/piano-impostazioni.js')),
+  'Preferenze: nota attiva dal',
+);
 ok(/pianoScelteCambiate\(\)/.test(leggi('js/realtime.js')), 'salvataggio di una scelta: storico riletto');
 ok(/js\/piano-scelte\.js/.test(leggi('index.html')) && /piano-scelte\.js/.test(leggi('sw.js')), 'file caricato');
 

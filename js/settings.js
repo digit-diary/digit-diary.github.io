@@ -275,49 +275,80 @@ function applicaVisibilita() {
   });
   applicaRepartoVisibilita();
 }
-function _visRadioHtml(k, v, opList) {
+// UNA RIGA DELLA TABELLA DEI PERMESSI (v484): voce, chi (menu) e una colonna per operatore. Le
+// spunte si cambiano solo con "Operatori selezionati"; negli altri casi la colonna dice che cosa
+// succede (tutti = si, solo admin e nascosto = no). Prima i nomi si ripetevano sotto ogni voce.
+const _VIS_SCELTE = [
+  ['tutti', 'Tutti'],
+  ['admin', 'Solo admin'],
+  ['selezionati', 'Selezionati'],
+  ['nascosto', 'Nascosto'],
+];
+function _visRigaHtml(k, label, v, opList) {
   const curTipo = typeof v === 'object' ? 'selezionati' : v || 'tutti';
-  const opzioni = [
-    ['tutti', 'Tutti'],
-    ['admin', 'Solo admin'],
-    ['selezionati', 'Operatori selezionati'],
-    ['nascosto', 'Nascosto'],
-  ];
-  let html =
-    '<select onchange="cambiaVisibilita(\'' +
-    k +
-    '\',this.value)" aria-label="Chi">' +
-    opzioni
-      .map(
-        ([opt, label]) =>
-          '<option value="' + opt + '"' + (curTipo === opt ? ' selected' : '') + '>' + label + '</option>',
-      )
-      .join('') +
-    '</select>';
-  // Operatori (visibili solo con "Operatori selezionati")
   const selOps = typeof v === 'object' && v.operatori ? v.operatori : [];
-  html +=
-    '<div id="vis-ops-' +
+  let html =
+    '<tr class="vis-riga" id="vis-ops-' +
     k +
-    '" class="vis-ops" style="display:' +
-    (curTipo === 'selezionati' ? 'flex' : 'none') +
-    '">';
+    '" data-vis-tipo="' +
+    curTipo +
+    '" data-parole="' +
+    escP(cercaNorma(label)) +
+    '"><th scope="row" class="vis-nome">' +
+    label +
+    '</th><td class="vis-chi"><select onchange="cambiaVisibilita(\'' +
+    k +
+    '\',this.value)" aria-label="Chi: ' +
+    escP(String(label).replace(/<[^>]*>/g, '')) +
+    '">' +
+    _VIS_SCELTE
+      .map(([opt, lb]) => '<option value="' + opt + '"' + (curTipo === opt ? ' selected' : '') + '>' + lb + '</option>')
+      .join('') +
+    '</select></td>';
   opList.forEach((nome) => {
     html +=
-      '<label><input type="checkbox" value="' +
+      '<td class="vis-op"><input type="checkbox" value="' +
+      escP(nome) +
+      '" aria-label="' +
       escP(nome) +
       '"' +
       (selOps.includes(nome) ? ' checked' : '') +
       ' onchange="aggiornaVisOps(\'' +
       k +
-      '\')"> ' +
-      escP(nome) +
-      '</label>';
+      '\')"><span class="vis-segno"></span></td>';
   });
-  if (!opList.length)
-    html += '<span style="color:var(--muted);font-size:var(--fs-sm,.8125rem)">Nessun operatore creato</span>';
-  html += '</div>';
-  return html;
+  return html + '</tr>';
+}
+function _visRigaTipo(key, tipo) {
+  const riga = document.getElementById('vis-ops-' + key);
+  if (!riga) return;
+  riga.dataset.visTipo = tipo;
+  const sel = riga.querySelector('select');
+  if (sel && sel.value !== tipo) sel.value = tipo;
+}
+function _visFiltra() {
+  const q = cercaNorma((document.getElementById('vis-cerca') || {}).value).trim();
+  let viste = 0;
+  document.querySelectorAll('#vis-tabella tbody').forEach((tb) => {
+    let n = 0;
+    tb.querySelectorAll('.vis-riga').forEach((r) => {
+      const ok = !q || r.dataset.parole.includes(q) || cercaNorma(tb.dataset.gruppo).includes(q);
+      r.hidden = !ok;
+      if (ok) n++;
+    });
+    tb.hidden = !n;
+    viste += n;
+    tb.classList.toggle('cercando', !!q);
+  });
+  const vuoto = document.getElementById('vis-nessuna');
+  if (vuoto) vuoto.hidden = viste > 0;
+}
+function _visGruppoApri(btn) {
+  const tb = btn.closest('tbody');
+  const chiuso = tb.classList.toggle('chiuso');
+  btn.setAttribute('aria-expanded', String(!chiuso));
+  window._visChiusi = window._visChiusi || {};
+  window._visChiusi[tb.dataset.gruppo] = chiuso;
 }
 // ---------------------------------------------------------------------------
 // PROFILI · le cinque figure del documento "Profili e permessi"
@@ -544,7 +575,7 @@ function renderProfiliUI(opList) {
   let html = '<div class="vis-gruppo">Profili</div>';
   html +=
     '<p class="sez-desc" style="margin-bottom:10px">Assegna a ogni operatore la sua figura, poi premi "Applica i profili": tutte le righe qui sotto vengono impostate da sole come nel documento firmato. Chi resta senza profilo non viene toccato. Dopo, si può sempre correggere la singola riga a mano.</p>';
-  html += '<div style="margin-bottom:12px">';
+  html += '<div class="prof-elenco">';
   opList.forEach((nome) => {
     html +=
       '<div class="prof-riga"><span class="vis-nome">' +
@@ -584,7 +615,12 @@ function _profCustomOpzioni(gruppo, key) {
 function _profiliCustomHtml() {
   const cust = _profiliCustom();
   const ids = Object.keys(cust).sort((a, b) => _profiloNome(a).localeCompare(_profiloNome(b)));
-  let h = '<div class="vis-gruppo">Profili personalizzati</div>';
+  let h =
+    '<details class="sez-come prof-custom"' +
+    (window._profCustomEdit ? ' open' : '') +
+    '><summary>Profili personalizzati (' +
+    ids.length +
+    ')</summary>';
   h +=
     '<p class="sez-desc" style="margin-bottom:10px">I cinque profili del documento firmato sono fissi. Qui si creano altre figure (per esempio Compliance o Segretariato) partendo da una copia di un profilo esistente e decidendo voce per voce cosa vede e cosa modifica. Poi si assegnano agli operatori come gli altri.</p>';
   h += '<div class="tipo-list" style="margin-bottom:10px">';
@@ -617,7 +653,7 @@ function _profiliCustomHtml() {
       .map((p) => '<option value="' + p + '">' + escP(_profiloNome(p)) + '</option>')
       .join('') +
     '<option value="">Tutto a No</option></select></div><button class="btn-add-tipo" onclick="profCustomCrea()">Crea e apri la tabella</button></div>';
-  h += '<div id="prof-editor">' + (window._profCustomEdit ? _profCustomEditorHtml() : '') + '</div>';
+  h += '<div id="prof-editor">' + (window._profCustomEdit ? _profCustomEditorHtml() : '') + '</div></details>';
   return h;
 }
 function _profCustomEditorHtml() {
@@ -857,44 +893,70 @@ async function renderVisibilitaUI() {
   if (!el) return;
   await _caricaProfiliCustom();
   const opList = operatoriAuthCache.map((o) => o.nome).sort();
+  const cercato = (document.getElementById('vis-cerca') || {}).value || '';
   let html = renderProfiliUI(opList);
-  html += '<div class="vis-gruppo">Pagine</div>';
-  Object.entries(VIS_ITEMS.pagine).forEach(([k, label]) => {
-    html += '<div class="vis-riga"><span class="vis-nome">' + label + '</span>';
-    html += _visRadioHtml(k, visGet(k), opList);
-    html += '</div>';
-  });
-  html += '<div class="vis-gruppo">Funzioni</div>';
-  Object.entries(VIS_ITEMS.funzioni).forEach(([k, label]) => {
-    html += '<div class="vis-riga"><span class="vis-nome">' + label + '</span>';
-    html += _visRadioHtml(k, visGet(k), opList);
-    html += '</div>';
-  });
-  html += '<div class="vis-gruppo">Piano &middot; schede visibili</div>';
   html +=
-    '<p class="sez-desc" style="margin-bottom:10px">Chi vede ogni scheda del Piano. "Nascosto" la toglie dal menu; con "Operatori selezionati" la vedono solo quei nomi. L\'admin vede sempre tutto, e ogni operatore lavora comunque solo sui collaboratori del suo settore.</p>';
-  Object.entries(VIS_ITEMS.piano_schede).forEach(([k, label]) => {
-    html += '<div class="vis-riga"><span class="vis-nome">' + label + '</span>';
-    html += _visRadioHtml(k, visGet(k), opList);
-    html += '</div>';
-  });
-  html += '<div class="vis-gruppo">Piano &middot; schede modificabili</div>';
+    '<div class="vis-gruppo">Chi può vedere e fare cosa</div><p class="sez-desc" style="margin-bottom:10px">Una riga per voce, una colonna per operatore. Con <b>Selezionati</b> si spuntano le persone; l’amministratore vede e può sempre tutto. Ogni scelta si salva subito.</p>' +
+    '<input type="search" id="vis-cerca" class="imp-cerca vis-cerca" placeholder="Cerca una voce, es. vacanze" aria-label="Cerca un permesso" autocomplete="off" oninput="_visFiltra()">';
+  const nomeCol = (n) => {
+    const p = String(n).split(' ');
+    return escP(p[0]) + (p.length > 1 ? '<br><span>' + escP(p.slice(1).join(' ')) + '</span>' : '');
+  };
+  const gruppi = [
+    ['pagine', 'Pagine', '', (k) => visGet(k)],
+    ['funzioni', 'Funzioni', '', (k) => visGet(k)],
+    [
+      'piano_schede',
+      'Piano · schede visibili',
+      '"Nascosto" toglie la scheda dal menu. Ogni operatore lavora comunque solo sui collaboratori del suo settore.',
+      (k) => visGet(k),
+    ],
+    [
+      'piano_modifica',
+      'Piano · schede modificabili',
+      'Restringe la MODIFICA di una scheda senza nasconderla: chi resta fuori la vede in sola lettura. Vale in aggiunta ai permessi di modifica qui sotto. "Tutti" = nessuna restrizione in più.',
+      (k) => visGet(k),
+    ],
+    [
+      'permessi',
+      'Permessi di modifica',
+      'Chi non è abilitato vede comunque punti, premi, categorie, competenze e valutazioni in sola lettura.',
+      (k) => visibilitaConfig[k] || 'admin',
+    ],
+  ];
   html +=
-    '<p class="sez-desc" style="margin-bottom:10px">Restringe la MODIFICA di una scheda senza nasconderla: chi resta fuori la vede in sola lettura. Vale in aggiunta ai permessi qui sotto (chi non ha "Piano di lavoro" non modifica comunque). "Tutti" = nessuna restrizione in più.</p>';
-  Object.entries(VIS_ITEMS.piano_modifica).forEach(([k, label]) => {
-    html += '<div class="vis-riga"><span class="vis-nome">' + label + '</span>';
-    html += _visRadioHtml(k, visGet(k), opList);
-    html += '</div>';
+    '<div class="vis-scorri" id="vis-scorri"><table class="vis-tabella" id="vis-tabella"><thead><tr><th scope="col" class="vis-nome">Voce</th><th scope="col" class="vis-chi">Chi</th>' +
+    opList.map((n) => '<th scope="col" class="vis-op" title="' + escP(n) + '">' + nomeCol(n) + '</th>').join('') +
+    '</tr></thead>';
+  gruppi.forEach(([g, titolo, nota, valore]) => {
+    const voci = Object.entries(VIS_ITEMS[g]);
+    const chiuso = !!(window._visChiusi || {})[titolo.toLowerCase()];
+    html +=
+      '<tbody data-gruppo="' +
+      escP(titolo.toLowerCase()) +
+      '"' +
+      (chiuso ? ' class="chiuso"' : '') +
+      '><tr class="vis-gruppo-riga"><th scope="colgroup" colspan="' +
+      (opList.length + 2) +
+      '"><button type="button" aria-expanded="' +
+      !chiuso +
+      '" onclick="_visGruppoApri(this)"><i class="icx icx-giu" aria-hidden="true"></i> ' +
+      titolo +
+      ' <span>' +
+      voci.length +
+      '</span></button>' +
+      (nota ? '<p>' + nota + '</p>' : '') +
+      '</th></tr>' +
+      voci.map(([k, label]) => _visRigaHtml(k, label, valore(k), opList)).join('') +
+      '</tbody>';
   });
-  html += '<div class="vis-gruppo">Permessi di modifica</div>';
-  html +=
-    '<p class="sez-desc" style="margin-bottom:10px">Chi non è abilitato vede comunque punti, premi, categorie, competenze e valutazioni in sola lettura. Usa "Operatori selezionati" per delegare, ad esempio, all\'operatore HR.</p>';
-  Object.entries(VIS_ITEMS.permessi).forEach(([k, label]) => {
-    html += '<div class="vis-riga"><span class="vis-nome">' + label + '</span>';
-    html += _visRadioHtml(k, visibilitaConfig[k] || 'admin', opList);
-    html += '</div>';
-  });
+  html += '</table></div><p class="imp-nessuna" id="vis-nessuna" hidden>Nessuna voce trovata</p>';
+  if (!opList.length) html += '<p class="sez-stato">Nessun operatore creato</p>';
   el.innerHTML = html;
+  if (cercato) {
+    document.getElementById('vis-cerca').value = cercato;
+    _visFiltra();
+  }
 }
 async function cambiaVisibilita(key, val) {
   // il controllo era solo nell'interfaccia: la funzione resta richiamabile dalla console
@@ -918,7 +980,7 @@ async function cambiaVisibilita(key, val) {
     if (Array.isArray(ricordati)) lista = ricordati.filter((n) => ops.includes(n));
     else if (tipoPrima === 'tutti') lista = ops.slice();
     if (box) {
-      box.style.display = 'flex';
+      _visRigaTipo(key, 'selezionati');
       box.querySelectorAll('input[type=checkbox]').forEach((cb) => (cb.checked = lista.includes(cb.value)));
     }
     if (!lista.length) {
@@ -936,7 +998,7 @@ async function cambiaVisibilita(key, val) {
     // senza chiave, il Piano di lavoro restava al solo amministratore (programma e database)
     // e i permessi tornavano "solo admin", mentre il menu mostrava "Tutti".
     visibilitaConfig[key] = val;
-    if (box) box.style.display = 'none';
+    _visRigaTipo(key, val);
   }
   if (!(await salvaImp('visibilita', JSON.stringify(visibilitaConfig)))) {
     if (prima === undefined) delete visibilitaConfig[key];
@@ -2695,7 +2757,7 @@ function initSezioniRichiudibili(rootId) {
   }
   root.querySelectorAll('.settings-section').forEach((sec, i) => {
     const h = sec.querySelector(':scope > h4');
-    if (!h) return;
+    if (!h || sec.hasAttribute('data-maison')) return; // scheda della Maison: sempre aperta
     const key = rootId + ':' + (sec.id || 'sec_' + i);
     if (!h.querySelector('.sec-chev')) h.insertAdjacentHTML('beforeend', '<span class="sec-chev">&#9660;</span>');
     sec.classList.toggle('sec-collapsed', !aperte[key]);
@@ -2777,15 +2839,38 @@ function initCardRichiudibili(rootId, aperteDefault) {
 }
 
 // ===== INDICE DELLE IMPOSTAZIONI =====
-// La pagina ha molte sezioni: in cima compare un indice a gruppi (Registrazioni,
-// Persone, Accessi, Settori e moduli, Dati) costruito dai titoli delle
-// sezioni visibili, e prima di ogni gruppo un'etichetta. Niente da mantenere a
-// mano: aggiungendo una sezione con data-gruppo compare da sola.
-// SOTTO MENU DELLE IMPOSTAZIONI · cinque schede (Registrazioni, Persone e
-// accessi, Maison, Personale, Sistema): si vede solo il gruppo scelto, con
-// dentro le chip delle sue sezioni. L ultimo gruppo aperto viene ricordato.
-// quattro schede (controllo del 09/10/2026; prima sei, con Altro): persone, accessi, configurazione, dati
-const SETTINGS_GRUPPI = ['Persone', 'Accessi', 'Settori e moduli', 'Dati', 'Altro'];
+// Elenco a sinistra con la ricerca e UNA SEZIONE ALLA VOLTA a destra (v484; prima schede in alto
+// che scorrendo sparivano, e fino a 9 schermate di sezioni una sotto l altra). Al telefono l elenco
+// e un menu a tendina. Si costruisce dai titoli delle sezioni VISIBILI: per aggiungerne una basta
+// data-gruppo nella pagina. L ultima sezione aperta si ricorda.
+const SETTINGS_GRUPPI = [
+  'Persone',
+  'Accessi',
+  'Registrazioni',
+  'Documenti',
+  'Maison',
+  'Programma',
+  'Dati e sistema',
+  'Altro',
+];
+// le impostazioni del Piano restano nel Piano: qui solo i collegamenti
+const SETTINGS_PIANO = [
+  ['turni', 'Turni', 'sigle orari durata colore codici speciali supplemento notturno'],
+  ['regole', 'Regole del piano', 'riposo domeniche ore jolly regole di gruppo limiti chi puo fare cosa'],
+  ['festivi', 'Festivi e orari di chiusura', 'festivita vigilia cgf chiusura'],
+  [
+    'impostazioni',
+    'Preferenze e impostazioni del piano',
+    'turni bloccati consentiti vietati giorni di lavoro garantiti solo diurni notturni affiancato funzioni turni per funzione generazione automatica importa esporta organico',
+  ],
+];
+// ricerca senza accenti ne maiuscole: "visibilita" trova Visibilità
+function cercaNorma(t) {
+  return String(t == null ? '' : t)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
 function _settingsGruppiVisibili() {
   const page = document.getElementById('page-impostazioni');
   const perGruppo = {};
@@ -2800,67 +2885,147 @@ function _settingsGruppiVisibili() {
   });
   return perGruppo;
 }
+// parole con cui si puo cercare una sezione: titolo, descrizione e i sinonimi di Cerca ovunque
+function _settingsParole(v) {
+  const sin = (typeof RG_FUNZIONI !== 'undefined' ? RG_FUNZIONI : [])
+    .filter((f) => f[2] && f[2].sez && v.titolo.toLowerCase().startsWith(f[2].sez.toLowerCase()))
+    .map((f) => f[0] + ' ' + f[1])
+    .join(' ');
+  const testi = [...v.el.querySelectorAll('.sez-desc, .sez-come p, .sez-sottotitolo')].map((x) => x.textContent);
+  return cercaNorma(v.titolo + ' ' + sin + ' ' + testi.join(' '));
+}
 function _settingsAggiornaIndice() {
   const nav = document.getElementById('settings-indice');
   const page = document.getElementById('page-impostazioni');
   if (!nav || !page) return;
-  page.querySelectorAll('.settings-gruppo-titolo').forEach((el) => el.remove());
   const perGruppo = _settingsGruppiVisibili();
   const gruppi = SETTINGS_GRUPPI.filter((g) => perGruppo[g] && perGruppo[g].length);
   if (!gruppi.length) {
     nav.innerHTML = '';
     return;
   }
-  let attivo = localStorage.getItem('settings_gruppo');
-  if (gruppi.indexOf(attivo) < 0) attivo = gruppi[0];
-  let h = '<div class="settings-tabs">';
+  const tutte = gruppi.map((g) => perGruppo[g]).flat();
+  const cerca = (document.getElementById('imp-cerca') || {}).value || '';
+  const piano = SETTINGS_PIANO.filter(
+    ([k]) => typeof pianoTabVisibile === 'function' && isVis('piano') && pianoTabVisibile(k),
+  );
+  let h =
+    '<input type="search" id="imp-cerca" class="imp-cerca" placeholder="Cerca un’impostazione..." aria-label="Cerca un’impostazione" autocomplete="off" oninput="_settingsCerca(this.value)" onkeydown="if(event.key===\'Enter\')_settingsCercaApri()">' +
+    '<select class="imp-scegli" aria-label="Sezione delle impostazioni" onchange="_settingsMostra(this.value)">' +
+    gruppi
+      .map(
+        (g) =>
+          '<optgroup label="' +
+          escP(g) +
+          '">' +
+          perGruppo[g].map((v) => '<option value="' + v.id + '">' + escP(v.titolo) + '</option>').join('') +
+          '</optgroup>',
+      )
+      .join('') +
+    (piano.length
+      ? '<optgroup label="Piano di lavoro">' +
+        piano.map(([k, t]) => '<option value="piano:' + k + '">' + escP(t) + ' ›</option>').join('') +
+        '</optgroup>'
+      : '') +
+    '</select><div class="imp-elenco">';
   gruppi.forEach((g) => {
-    h +=
-      '<button type="button" class="settings-tab" data-gruppo="' +
-      escP(g) +
-      '" onclick="_settingsMostraGruppo(\'' +
-      _jsArg(g) +
-      '\')">' +
-      escP(g) +
-      '<span class="settings-tab-n">' +
-      perGruppo[g].length +
-      '</span></button>';
+    h += '<div class="imp-gruppo"><div class="imp-gruppo-tit">' + escP(g) + '</div>';
+    perGruppo[g].forEach((v) => {
+      h +=
+        '<button type="button" class="imp-voce" data-sez="' +
+        v.id +
+        '" data-parole="' +
+        escP(_settingsParole(v)) +
+        '" onclick="_settingsMostra(\'' +
+        v.id +
+        '\')">' +
+        escP(v.titolo) +
+        '</button>';
+    });
+    h += '</div>';
   });
-  h += '</div><div class="settings-indice-gruppo" id="settings-indice-chip"></div>';
+  if (piano.length)
+    h +=
+      '<div class="imp-gruppo"><div class="imp-gruppo-tit">Piano di lavoro</div>' +
+      piano
+        .map(
+          ([k, t, parole]) =>
+            '<button type="button" class="imp-voce imp-voce-piano" title="Si apre nella pagina Piano" data-parole="' +
+            escP(cercaNorma(t + ' piano ' + parole)) +
+            '" onclick="_settingsVaiPiano(\'' +
+            k +
+            '\')">' +
+            escP(t) +
+            '</button>',
+        )
+        .join('') +
+      '</div>';
+  h += '<p class="imp-nessuna" hidden>Nessuna impostazione trovata</p></div>';
   nav.innerHTML = h;
-  _settingsMostraGruppo(attivo);
+  if (cerca) {
+    document.getElementById('imp-cerca').value = cerca;
+    _settingsCerca(cerca);
+  }
+  const ricordata = localStorage.getItem('settings_sezione');
+  _settingsApri((tutte.find((v) => v.id === ricordata) || tutte[0]).id);
 }
-function _settingsMostraGruppo(g) {
+// Invio nella ricerca: si apre la prima trovata
+function _settingsCercaApri() {
+  const b = [...document.querySelectorAll('#settings-indice .imp-voce')].find((x) => !x.hidden);
+  if (b) b.click();
+}
+function _settingsCerca(testo) {
+  const parole = cercaNorma(testo).split(/\s+/).filter(Boolean);
+  let n = 0;
+  document.querySelectorAll('#settings-indice .imp-gruppo').forEach((g) => {
+    let qui = 0;
+    g.querySelectorAll('.imp-voce').forEach((b) => {
+      const ok = parole.every((p) => b.dataset.parole.includes(p));
+      b.hidden = !ok;
+      if (ok) qui++;
+    });
+    g.hidden = !qui;
+    n += qui;
+  });
+  const vuoto = document.querySelector('#settings-indice .imp-nessuna');
+  if (vuoto) vuoto.hidden = n > 0;
+}
+// mostra la sezione senza spostare la pagina
+function _settingsApri(id) {
   const page = document.getElementById('page-impostazioni');
-  if (!page) return;
-  const perGruppo = _settingsGruppiVisibili();
+  const el = document.getElementById(id);
+  if (!page || !el) return false;
   page.querySelectorAll('.settings-section').forEach((sec) => {
-    const mio = (sec.getAttribute('data-gruppo') || 'Altro') === g;
-    if (mio) sec.removeAttribute('data-fuori-gruppo');
+    if (sec === el) sec.removeAttribute('data-fuori-gruppo');
     else sec.setAttribute('data-fuori-gruppo', '1');
   });
-  document.querySelectorAll('.settings-tab').forEach((b) => b.classList.toggle('attiva', b.dataset.gruppo === g));
-  const chip = document.getElementById('settings-indice-chip');
-  if (chip)
-    chip.innerHTML = (perGruppo[g] || [])
-      .map(
-        (v) =>
-          '<button type="button" class="settings-chip" onclick="_settingsVai(\'' +
-          v.id +
-          '\')">' +
-          escP(v.titolo) +
-          '</button>',
-      )
-      .join('');
-  localStorage.setItem('settings_gruppo', g);
+  document.querySelectorAll('#settings-indice .imp-voce').forEach((b) => {
+    const on = b.dataset.sez === id;
+    b.classList.toggle('attiva', on);
+    if (on) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
+  });
+  const sel = document.querySelector('#settings-indice .imp-scegli');
+  if (sel) sel.value = id;
+  localStorage.setItem('settings_sezione', id);
+  return true;
+}
+// scelta dall elenco: la sezione comincia sempre in alto
+function _settingsMostra(id) {
+  if (String(id).startsWith('piano:')) return _settingsVaiPiano(String(id).substring(6)); // telefono
+  if (!_settingsApri(id)) return;
+  const page = document.getElementById('page-impostazioni');
+  const y = page.getBoundingClientRect().top + window.scrollY - 60;
+  if (window.scrollY > y) window.scrollTo({ top: Math.max(0, y) });
+}
+function _settingsVaiPiano(scheda) {
+  switchPage('piano');
+  pianoCambiaTab(scheda);
 }
 function _settingsVai(id) {
   const el = document.getElementById(id);
   if (!el) return;
-  // la sezione puo stare in un altro gruppo: prima si apre quello
-  const g = el.getAttribute('data-gruppo') || 'Altro';
-  if (el.hasAttribute('data-fuori-gruppo')) _settingsMostraGruppo(g);
-  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  _settingsMostra(id);
   el.classList.remove('settings-evidenzia');
   void el.offsetWidth;
   el.classList.add('settings-evidenzia');

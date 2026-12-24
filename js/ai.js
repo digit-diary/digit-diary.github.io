@@ -8,7 +8,7 @@
  * standard (chat/completions): Groq, Ollama o LM Studio sul server interno (Llama,
  * Qwen, Mistral...), altri servizi compatibili. Uno e attivo, uno puo fare da
  * riserva se il primo non risponde. Tutto si configura da Impostazioni >
- * Settori e moduli > Intelligenza artificiale (solo amministratore).
+ * Programma > Intelligenza artificiale (solo amministratore).
  *
  * Privacy invariata: chi chiama sostituisce i nomi con segnaposto prima dell invio
  * e non invia fotografie. Le chiavi stanno nella tabella ai_chiavi del database,

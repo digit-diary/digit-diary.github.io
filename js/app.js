@@ -235,6 +235,7 @@ function switchPage(name) {
   if (name === 'registro') renderRegistro();
   if (name === 'maison') {
     if (typeof _maisonAutoCleanup === 'function') _maisonAutoCleanup().catch(() => {});
+    maisonScheda(localStorage.getItem('maison_scheda') || 'costi', true);
     renderMaisonDashboard();
     renderMaisonBudgetUI();
     renderMaisonBudgetAlerts();

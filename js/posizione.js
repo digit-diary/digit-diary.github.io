@@ -152,7 +152,7 @@
 
   // cambio di pagina o di scheda dal menu: nessun ripristino (si parte dall inizio)
   let cambioPagina = 0;
-  ['switchPage', 'pianoCambiaTab', '_settingsMostraGruppo'].forEach((nome) => {
+  ['switchPage', 'pianoCambiaTab', '_settingsMostra', 'maisonScheda'].forEach((nome) => {
     if (typeof window[nome] !== 'function') return;
     const orig = window[nome];
     window[nome] = function () {
