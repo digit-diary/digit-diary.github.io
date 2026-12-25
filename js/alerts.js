@@ -228,6 +228,7 @@ function apriModuloVeloce(tipo, nome) {
     apriModulo(tipo);
     const ci = document.getElementById('mod-collaboratore');
     if (ci) ci.value = nome;
+    if (typeof moduloNomePulito === 'function') moduloNomePulito();
     moduloSegnaPartenza();
   }, 200);
 }

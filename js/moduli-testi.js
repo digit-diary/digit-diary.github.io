@@ -297,14 +297,19 @@ function _moduloGenere(campoNome, testo) {
 async function _moduloGenereChiedi(campoNome, testo) {
   const g = _moduloGenere(campoNome, testo);
   if (g) return g;
-  return chiediScelta(
-    'Il testo riguarda una collaboratrice o un collaboratore?\n\nPer non rispondere ogni volta, scrivi "Sig.ra" o "Sig." davanti al nome.',
+  // gia risposto per questa persona in questo modulo
+  const sel = document.getElementById('mod-titolo');
+  if (sel && sel.dataset.genere) return sel.dataset.genere;
+  const scelta = await chiediScelta(
+    'Il testo riguarda una collaboratrice o un collaboratore?\n\nPer non rispondere ogni volta, scegli Sig.ra o Sig. in «Titolo sul documento».',
     [
       { valore: 'f', etichetta: 'Collaboratrice' },
       { valore: 'm', etichetta: 'Collaboratore' },
     ],
     { titolo: 'Lei o lui' },
   );
+  if (sel && scelta) sel.dataset.genere = scelta;
+  return scelta;
 }
 // ultima rete: le frasi standard restate al maschile (o "il/la collaboratore/trice")
 function _moduloAccorda(testo, genere) {
@@ -826,7 +831,7 @@ async function generaModuloAI(tipo) {
     }))
   )
     return;
-  const campoNome = _moduloVal('mod-collaboratore');
+  const campoNome = _moduloNomeConTitolo();
   const genere = await _moduloGenereChiedi(campoNome, _aiAnonimizza(dati, [campoNome]));
   if (!genere) return;
   const btn = document.getElementById('btn-ai-gen');
@@ -870,7 +875,10 @@ async function generaModuloAI(tipo) {
     if (tipo !== 'apprezzamento') _moduloScrivi('mod-scadenza', pronto(r.scadenza));
     // il nome si scrive solo se il campo e vuoto e nel testo c e una persona riconosciuta
     const p = mappa.find((x) => x.seg === '[COLLABORATORE]');
-    if (!campoNome && p) _moduloScrivi('mod-collaboratore', (genere === 'f' ? 'Sig.ra ' : 'Sig. ') + p.nome);
+    if (!campoNome && p) {
+      _moduloScrivi('mod-collaboratore', p.nome);
+      moduloNomePulito();
+    }
     const avvisi = _moduloAvvisi(dati, testi.join('\n') + '\n' + _moduloVal('mod-scadenza'), controlli, rg, regole);
     if (!riletto) avvisi.push('La rilettura automatica non è riuscita: controlla il testo con più attenzione');
     if (status) status.innerHTML = _moduloAvvisiHtml(avvisi, 'Campi compilati: rileggi e correggi se serve.');
@@ -898,7 +906,7 @@ async function miglioraTesto(fieldId, contesto) {
     toast('Intelligenza artificiale non configurata: Impostazioni > Programma > Intelligenza artificiale');
     return;
   }
-  const campoNome = _moduloVal('mod-collaboratore');
+  const campoNome = _moduloNomeConTitolo();
   const genere = await _moduloGenereChiedi(campoNome, _aiAnonimizza(testo, [campoNome]));
   if (!genere) return;
   const btn = el.parentElement.querySelector('.btn-ai');
@@ -1065,7 +1073,7 @@ async function moduloRiassumi(tipo, massimo) {
     toast('Per riassumere serve l’intelligenza artificiale: Impostazioni > Programma > Intelligenza artificiale');
     return false;
   }
-  const campoNome = _moduloVal('mod-collaboratore');
+  const campoNome = _moduloNomeConTitolo();
   const SEP = '\n@@@\n';
   const prima = voci.map((v) => v.prima).join(SEP);
   const max = Math.max(300, massimo || Math.floor(prima.length * 0.7));

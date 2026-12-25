@@ -38,6 +38,46 @@ async function apriModuloNuovo(tipo) {
 }
 // il modulo si apre sotto i riquadri: si porta in vista e il cursore va sul primo campo
 // (prima il ridisegno della barra riportava la pagina in alto e sembrava non succedere niente)
+// IL TITOLO (Sig.ra / Sig.) STA IN UNA SCELTA A PARTE (titolare 25/12/2026): nella casella resta
+// solo il nome dell anagrafica. Prima «Sig.ra» tornava davanti al nome e la persona non si trovava
+function _moduloTitoloCampo() {
+  return (
+    '<div class="modulo-field"><label for="mod-titolo">Titolo sul documento</label><select id="mod-titolo">' +
+    '<option value="">Nessuno, solo il nome</option><option value="Sig.ra">Sig.ra</option><option value="Sig.">Sig.</option></select></div>'
+  );
+}
+// «Sig.ra Rossi Anna» scritto o incollato: il titolo passa nella scelta, nella casella il nome.
+// Senza titolo si propone quello dell ultimo modulo della stessa persona
+function moduloNomePulito() {
+  const el = document.getElementById('mod-collaboratore');
+  const sel = document.getElementById('mod-titolo');
+  if (!el || !sel) return;
+  const titolo = _moduloTitoloNome(el.value);
+  const nome = _aiSenzaTitolo(el.value);
+  if (nome.toLowerCase() !== (sel.dataset.nome || '')) {
+    sel.dataset.nome = nome.toLowerCase();
+    delete sel.dataset.genere;
+    if (!titolo) {
+      const m = (moduliCache || [])
+        .filter(
+          (x) =>
+            (x.dati || {}).titolo_nome && String(x.collaboratore || '').toLowerCase() === nome.toLowerCase() && nome,
+        )
+        .sort((a, b) => b.id - a.id)[0];
+      sel.value = m ? m.dati.titolo_nome : '';
+    }
+  }
+  if (titolo) {
+    sel.value = titolo;
+    el.value = nome;
+  }
+}
+// nome con il titolo scelto, come va sul documento (e per capire lei o lui)
+function _moduloNomeConTitolo() {
+  moduloNomePulito();
+  const v = (id) => ((document.getElementById(id) || {}).value || '').trim();
+  return v('mod-collaboratore') ? (v('mod-titolo') + ' ' + v('mod-collaboratore')).trim() : '';
+}
 function _moduloInVista(area) {
   area.scrollIntoView({ behavior: 'smooth', block: 'start' });
   if (window.matchMedia && matchMedia('(pointer: coarse)').matches) return;
@@ -72,7 +112,8 @@ function apriModulo(tipo) {
     html += 'Rilevamento di non conformità e colloquio di allineamento</div><div style="padding:18px">';
     html += aiBox;
     html +=
-      '<div class="modulo-field"><label>Collaboratore</label><div class="ac-wrap"><input type="text" id="mod-collaboratore" placeholder="Nome collaboratore..." oninput="acFiltra(\'mod-collaboratore\',\'ac-mod-nomi\')" onfocus="acFiltra(\'mod-collaboratore\',\'ac-mod-nomi\')"><div class="ac-drop" id="ac-mod-nomi"></div></div></div>';
+      '<div class="modulo-field"><label>Collaboratore</label><div class="ac-wrap"><input type="text" id="mod-collaboratore" placeholder="Nome collaboratore..." oninput="acFiltra(\'mod-collaboratore\',\'ac-mod-nomi\')" onfocus="acFiltra(\'mod-collaboratore\',\'ac-mod-nomi\')" onchange="moduloNomePulito()"><div class="ac-drop" id="ac-mod-nomi"></div></div></div>' +
+      _moduloTitoloCampo();
     html +=
       '<div class="modulo-field"><label>Resp. Settore</label><input type="text" id="mod-resp" value="' +
       escP(moduloRespSettore()) +
@@ -92,7 +133,8 @@ function apriModulo(tipo) {
     html += 'Colloquio di apprezzamento</div><div style="padding:18px">';
     html += aiBox;
     html +=
-      '<div class="modulo-field"><label>Collaboratore</label><div class="ac-wrap"><input type="text" id="mod-collaboratore" placeholder="Nome collaboratore..." oninput="acFiltra(\'mod-collaboratore\',\'ac-mod-nomi\')" onfocus="acFiltra(\'mod-collaboratore\',\'ac-mod-nomi\')"><div class="ac-drop" id="ac-mod-nomi"></div></div></div>';
+      '<div class="modulo-field"><label>Collaboratore</label><div class="ac-wrap"><input type="text" id="mod-collaboratore" placeholder="Nome collaboratore..." oninput="acFiltra(\'mod-collaboratore\',\'ac-mod-nomi\')" onfocus="acFiltra(\'mod-collaboratore\',\'ac-mod-nomi\')" onchange="moduloNomePulito()"><div class="ac-drop" id="ac-mod-nomi"></div></div></div>' +
+      _moduloTitoloCampo();
     html +=
       '<div class="modulo-field"><label>Resp. Settore</label><input type="text" id="mod-resp" value="' +
       escP(moduloRespSettore()) +
@@ -106,7 +148,8 @@ function apriModulo(tipo) {
     html += 'Rapporto disciplinare interno (RDI)</div><div style="padding:18px">';
     html += aiBox;
     html +=
-      '<div class="modulo-field"><label>Collaboratore</label><div class="ac-wrap"><input type="text" id="mod-collaboratore" placeholder="Nome collaboratore..." oninput="acFiltra(\'mod-collaboratore\',\'ac-mod-nomi\')" onfocus="acFiltra(\'mod-collaboratore\',\'ac-mod-nomi\')"><div class="ac-drop" id="ac-mod-nomi"></div></div></div>';
+      '<div class="modulo-field"><label>Collaboratore</label><div class="ac-wrap"><input type="text" id="mod-collaboratore" placeholder="Nome collaboratore..." oninput="acFiltra(\'mod-collaboratore\',\'ac-mod-nomi\')" onfocus="acFiltra(\'mod-collaboratore\',\'ac-mod-nomi\')" onchange="moduloNomePulito()"><div class="ac-drop" id="ac-mod-nomi"></div></div></div>' +
+      _moduloTitoloCampo();
     html +=
       '<div class="modulo-field"><label>Resp. Settore</label><input type="text" id="mod-resp" value="' +
       escP(moduloRespSettore()) +
@@ -391,7 +434,7 @@ async function _generaModuloPDFEsegui(tipo) {
   }
   // "Sig.ra Rossi Anna": il titolo va sul documento, il modulo si collega alla persona (v478:
   // prima con il titolo la persona non si riconosceva e si proponeva di aggiungerla)
-  const scritto = ((document.getElementById('mod-collaboratore') || {}).value || '').trim();
+  const scritto = _moduloNomeConTitolo();
   const titoloNome = _moduloTitoloNome(scritto);
   let collab = capitalizzaNome(_aiSenzaTitolo(scritto));
   const resp = ((document.getElementById('mod-resp') || {}).value || '').trim();
@@ -426,7 +469,7 @@ async function _generaModuloPDFEsegui(tipo) {
   if (!_isRistampaSnap) collab = await _verificaNome(collab, true);
   if (!collab) return;
   const collabDoc = (titoloNome ? titoloNome + ' ' : '') + collab;
-  document.getElementById('mod-collaboratore').value = collabDoc;
+  document.getElementById('mod-collaboratore').value = collab;
   // ALLINEAMENTO e RDI finiscono nel fascicolo personale: se mancano la non
   // conformita' o l'obiettivo il documento esce ufficiale ma vuoto, quindi si
   // chiede conferma invece di stamparlo in silenzio.
@@ -1279,8 +1322,12 @@ async function apriModuloSalvato(id) {
   // caricate in modo asincrono: la Promise si risolve quando sono sui canvas,
   // cosi' la ristampa del PDF le trova davvero.
   const ce = document.getElementById('mod-collaboratore');
-  // il titolo (Sig.ra / Sig.) torna davanti al nome come sul documento
-  if (ce) ce.value = (((m.dati || {}).titolo_nome || '') + ' ' + m.collaboratore).trim();
+  if (ce) ce.value = m.collaboratore;
+  const tit = document.getElementById('mod-titolo');
+  if (tit) {
+    tit.value = (m.dati || {}).titolo_nome || '';
+    tit.dataset.nome = String(m.collaboratore || '').toLowerCase();
+  }
   const re = document.getElementById('mod-resp');
   if (re) re.value = m.resp_settore;
   const de = document.getElementById('mod-data');
@@ -2601,6 +2648,7 @@ async function importaModuloFile(input) {
   setTimeout(() => {
     const ce = document.getElementById('mod-collaboratore');
     if (ce && parsed.collaboratore) ce.value = parsed.collaboratore;
+    moduloNomePulito();
     const re = document.getElementById('mod-resp');
     if (re && parsed.resp) re.value = parsed.resp;
     const de = document.getElementById('mod-data');
@@ -2973,7 +3021,9 @@ function acFiltra(inputId, dropId) {
   if (!inp || !drop) return;
   const v = inp.value.toLowerCase(),
     nomi = getNomiLista();
-  const filtrati = v ? nomi.filter((n) => n.toLowerCase().includes(v)) : nomi;
+  // «sig.ra bujic», «nada bujic»: senza titolo e in qualsiasi ordine
+  const parole = _aiSenzaTitolo(v).split(' ').filter(Boolean);
+  const filtrati = nomi.filter((n) => parole.every((p) => n.toLowerCase().includes(p)));
   if (!filtrati.length) {
     drop.classList.remove('show');
     return;
@@ -2991,6 +3041,7 @@ function acScegli(inputId, dropId, nome) {
   const inp = document.getElementById(inputId),
     drop = document.getElementById(dropId);
   if (inp) inp.value = nome;
+  if (inputId === 'mod-collaboratore') moduloNomePulito();
   if (drop) drop.classList.remove('show');
 }
 function acFiltraModuli(inputId, dropId) {
