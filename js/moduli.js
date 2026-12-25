@@ -1570,7 +1570,7 @@ function aggiungiCollaboratore() {
 }
 async function _aggiungiCollaboratoreEsegui() {
   if (!_soloAdminAnagrafica()) return;
-  const nome = capitalizzaNome(document.getElementById('new-collab-nome').value.trim());
+  const nome = capitalizzaNome(_aiSenzaTitolo(document.getElementById('new-collab-nome').value));
   if (!nome) {
     toast('Inserisci un nome');
     return;
@@ -2464,7 +2464,7 @@ async function importaCollaboratori(input) {
     input.value = '';
     return;
   }
-  nomi = nomi.map((n) => capitalizzaNome(n));
+  nomi = nomi.map((n) => capitalizzaNome(_aiSenzaTitolo(n))).filter(Boolean);
   if (!nomi.length) {
     toast('Nessun nome trovato nel file');
     input.value = '';

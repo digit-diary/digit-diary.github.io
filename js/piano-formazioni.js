@@ -256,7 +256,8 @@ async function _formSalvaAllievoNuovo(nome) {
 // LISTA CON RICERCA E SPUNTE: si scrive per filtrare, si spuntano una o piu persone;
 // le scelte restano in alto come etichette numerate (l ordine e la preferenza: il
 // primo formatore e quello proposto per primo) e si tolgono con la x.
-// gruppi: [{ titolo, nomi }]
+// gruppi: [{ titolo, nomi, chiuso }]; chiuso = testo del pulsante che lo apre (la ricerca li trova
+// comunque)
 window._selPers = window._selPers || {};
 function _selPersHtml(id, gruppi, scelti, opz) {
   opz = opz || {};
@@ -313,6 +314,17 @@ function selPersDisegna(id) {
   st.gruppi.forEach((g) => {
     const righe = g.nomi.filter((n) => !q || n.toLowerCase().includes(q));
     if (!righe.length) return;
+    if (g.chiuso && !q && !st.aperto) {
+      h +=
+        '<button type="button" class="btn-act" style="margin:8px" onclick="selPersApri(\'' +
+        id +
+        '\')">' +
+        escP(g.chiuso) +
+        ' (' +
+        righe.length +
+        ')</button>';
+      return;
+    }
     if (st.gruppi.length > 1) h += '<div class="selpers-gruppo">' + escP(g.titolo) + '</div>';
     righe.forEach((n) => {
       h +=
@@ -331,6 +343,11 @@ function selPersDisegna(id) {
     });
   });
   elL.innerHTML = h || '<div class="selpers-vuota">Nessun nome trovato</div>';
+}
+function selPersApri(id) {
+  if (!window._selPers[id]) return;
+  window._selPers[id].aperto = true;
+  selPersDisegna(id);
 }
 function selPersCambia(id, i, on) {
   const st = window._selPers[id];
@@ -671,7 +688,7 @@ async function formazioneScegliFormatori(compKey) {
       'fzf-sel',
       [
         { titolo: 'Abilitati a ' + comp.gruppo, nomi: abil },
-        { titolo: 'Altri del settore', nomi: altri },
+        { titolo: 'Altri del settore, non abilitati', nomi: altri, chiuso: 'Mostra anche chi non è abilitato' },
       ],
       prima,
     ) +
@@ -1025,12 +1042,13 @@ function formazioneAggiornaFormatori(preferito, preferitoN) {
     .filter((c) => c.attivo !== false && _pianoAppartieneAlReparto(c) && !fm.includes(c.nome) && nonAllievo(c.nome))
     .sort((a, b) => a.nome.localeCompare(b.nome));
   const abil = membri.filter((c) => !t || _pianoIdoneoStatico(c.nome, t, null, storia)).map((c) => c.nome);
-  // anche chi non risulta abilitato si puo scegliere (in fondo): decide chi pianifica
+  // anche chi non risulta abilitato si puo scegliere, ma dietro un pulsante (titolare 25/12/2026:
+  // per la cassa si vedono solo i cassieri)
   const altri = membri.map((c) => c.nome).filter((n) => !abil.includes(n));
   const gruppi = [
     { titolo: 'Formatori di ' + comp.label, nomi: fm.slice().sort((a, b) => a.localeCompare(b)) },
     { titolo: 'Altri abilitati a ' + comp.gruppo, nomi: abil },
-    { titolo: 'Altri del settore', nomi: altri },
+    { titolo: 'Altri del settore, non abilitati', nomi: altri, chiuso: 'Mostra anche chi non è abilitato' },
   ].filter((g) => g.nomi.length);
   [
     ['fz-box-d', 'fz-fmt-d'],

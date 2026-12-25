@@ -1068,7 +1068,29 @@ function _pianoTurniReparto() {
 // quel settore anche dopo che il turno e stato disattivato. Prima si cercavano solo i turni
 // attivi: disattivato il «9» delle Slots (06-14), le celle «9» gia scritte diventavano il 9
 // dei Tavoli (21-05), con ore, riposi e settore sbagliati (Brandolisio novembre 92,5 -> 96,7 h)
+// CHI NON LAVORA IN UN SETTORE (richiesta del titolare 25/12/2026): R30 scritto a chi e del
+// Valet e non copre le Slot e solo un orario; la persona resta nel suo settore, nel briefing,
+// nel calendario e nei conti. Vale per chi e in anagrafica attivo; il settore e il suo, o lo copre
+// con «Imposta copertura» (reparti_extra).
+let _pianoDoveIdx = null; // nome -> scheda (letta ogni volta: la copertura puo cambiare)
+let _pianoDoveArr = null;
+let _pianoDoveN = -1;
+function _pianoFuoriDaSettore(nome, rep) {
+  const l = typeof collaboratoriCache !== 'undefined' && Array.isArray(collaboratoriCache) ? collaboratoriCache : [];
+  if (!_pianoDoveIdx || _pianoDoveArr !== l || _pianoDoveN !== l.length) {
+    _pianoDoveIdx = new Map(l.map((c) => [c.nome, c]));
+    _pianoDoveArr = l;
+    _pianoDoveN = l.length;
+  }
+  const c = _pianoDoveIdx.get(nome);
+  return !!c && c.nome === nome && c.attivo !== false && !_pianoAppartieneAlReparto(c, rep);
+}
 function _pianoSettoreTurno(r, repAperto) {
+  const s = _pianoSettoreSigla(r, repAperto);
+  if (!r || !r.collaboratore || s === (r.reparto_dip || 'slots')) return s;
+  return _pianoFuoriDaSettore(r.collaboratore, s) ? r.reparto_dip || 'slots' : s;
+}
+function _pianoSettoreSigla(r, repAperto) {
   const qui = repAperto || _pianoReparto();
   const repRiga = (r && r.reparto_dip) || 'slots';
   const cod = r && r.codice;
@@ -3429,7 +3451,9 @@ async function _pianoCaricaMeseSettore(da, a, rep) {
   _pianoRegistraGiorniTurno(righe);
   window._pianoRigheBordo = (prima || []).concat(dopo || []);
   const visti = new Set(righe.map((r) => r.id).concat(window._pianoRigheBordo.map((r) => r.id)));
-  (loro || []).concat(conSigleQui || []).forEach((r) => {
+  // la sigla e di qui ma la persona non lavora qui (R30 a chi e del Valet): resta nel suo settore
+  const lavoraQui = (conSigleQui || []).filter((r) => !_pianoFuoriDaSettore(r.collaboratore, rep));
+  (loro || []).concat(lavoraQui).forEach((r) => {
     if (visti.has(r.id)) return;
     visti.add(r.id);
     const d = String(r.data).substring(0, 10);

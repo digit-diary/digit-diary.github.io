@@ -347,7 +347,11 @@ function _briefComponi(pianoRighe) {
     // della cella se c'è, altrimenti da scrivere a mano sul foglio)
     const isJg = String(r.codice).toUpperCase() === 'JG' && (r.reparto_dip || 'slots') === _pianoReparto();
     const custom = (!t && r.ora_inizio && r.ora_fine && (r.reparto_dip || 'slots') === _pianoReparto()) || (!t && isJg);
-    if (!t && !custom) return;
+    // sigla di un altro settore a chi lavora solo in questo (R30 a un Valet): e qui, con quegli orari
+    const orarioDi = t || custom || !_pianoCopreQui(r) ? null : _pianoTurnoInfoRiga(r);
+    if (!t && !custom && !orarioDi) return;
+    // la sigla e di qui ma la persona non lavora qui
+    if (t && !_pianoCopreQui(r)) return;
     const info = _pianoCollabInfo(r.collaboratore, r.data);
     if (info && info.attivo === false) return;
     if (info && info.funzione === 'RESP') return;
@@ -358,8 +362,8 @@ function _briefComponi(pianoRighe) {
       nome: cognome,
       nomeFull: r.collaboratore,
       turno: r.codice,
-      oi: r.ora_inizio ? _briefOrarioHM(r.ora_inizio) : '',
-      of: r.ora_fine ? _briefOrarioHM(r.ora_fine) : '',
+      oi: r.ora_inizio || orarioDi ? _briefOrarioHM(r.ora_inizio || orarioDi.ora_inizio) : '',
+      of: r.ora_fine || orarioDi ? _briefOrarioHM(r.ora_fine || orarioDi.ora_fine) : '',
       cd: '',
       uscita: '',
       firma: '',

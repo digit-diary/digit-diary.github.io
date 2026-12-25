@@ -909,6 +909,9 @@ async function _nomeNonAggiunto(nome, e) {
 async function _verificaNome(nome, annullabile) {
   const _annulla = () => (annullabile ? null : nome);
   if (!nome) return nome;
+  // «Sig.ra Rossi Anna»: il titolo non fa parte del nome (25/12/2026: nasceva una seconda
+  // scheda della stessa persona, che poi risultava senza turni)
+  if (typeof _aiSenzaTitolo === 'function') nome = _aiSenzaTitolo(nome) || nome;
   const nl = nome.toLowerCase();
   // Esiste esattamente? Vale il nome dell anagrafica, non quello scritto: capitalizzaNome
   // trasformava «QA-A Rossi» in «Qa-A Rossi» e «De Andrade» in «de Andrade», e la

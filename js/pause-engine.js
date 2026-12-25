@@ -2049,6 +2049,57 @@ function _peGeneraDomenica(sh, ctx, dataStr) {
     _pePatternR4(sh, ctx, startExtra + 2, 1, nR4);
   }
 }
+// COLONNA S7 di venerdi e sabato con S5: giri di cambi consecutivi. 21.00 S7 e collega; dalle
+// 22.00 S3, S5, poi S8; 23.30 S7 e collega; dalle 24.00 S3, S5; 01.00 S8; 02.00 ultimo giro.
+// _PE_S5_NOTTE 'prima': gli S5 alle 23.30 e l S7 dopo S3 (S5 finiti entro mezzanotte).
+const _PE_S5_NOTTE = 'dopo';
+function _peColonnaS7Coppie(sh, ctx, riga, nS7, nS3, numS7, notte) {
+  let r = riga;
+  let t = 1200;
+  const metti = (pos, min) => {
+    const o = _pbOra(t) + ' - ' + _pbOra(t + min);
+    if (pos === 'SALA' || pos === 'PAUSA') r = _peSS(sh, r, 1, pos, o);
+    else r = _peSPP(sh, ctx, r, 1, pos, o, nS7);
+    t += min;
+  };
+  const fino = (m) => t < m && metti('SALA', m - t);
+  const n3 = Math.min(nS3, 2);
+  const n5 = Math.min(_peConta(ctx.dT, 'S5'), 2);
+  const giro = (pos, n) => {
+    for (let i = 0; i < n; i++) metti(pos, 15);
+  };
+  const due = numS7 >= 2;
+  fino(1260);
+  metti('PAUSA', 30);
+  metti(due ? 'S7' : 'SALA', 30);
+  giro('S3', n3);
+  giro('S5', n5);
+  fino(1350);
+  metti('S8', 30);
+  fino(1410);
+  if ((notte || _PE_S5_NOTTE) === 'prima') {
+    giro('S5', n5);
+    fino(1440);
+    giro('S3', Math.min(n3, 1));
+    fino(1455);
+    metti('PAUSA', 15);
+    metti(due ? 'S7' : 'SALA', 15);
+    giro('S3', n3 - 1);
+  } else {
+    metti('PAUSA', 15);
+    metti(due ? 'S7' : 'SALA', 15);
+    giro('S3', n3);
+    giro('S5', n5);
+  }
+  fino(1500);
+  metti('S8', 15);
+  fino(1560);
+  metti('PAUSA', 15);
+  metti(due ? 'S7' : 'SALA', 15);
+  fino(1620);
+  metti('S8', 15);
+  fino(1680);
+}
 function _peGeneraVenSab(sh, ctx, dataStr) {
   const dT = ctx.dT;
   const dc = ctx.dc;
@@ -2184,6 +2235,9 @@ function _peGeneraVenSab(sh, ctx, dataStr) {
   const cassaAltVenSab = numC8Eff >= 3 && nCassaSec && window._peCassaVenSab === 'alternativa';
   if (nCassaPrinc && !cassaAltVenSab) _peScrHeader(sh, 5, 7, lblPrinc, nCassaPrinc, '20.50 - 05.00', _PE_CLR.azzurro);
 
+  // PAUSE S5 A COPPIE (titolare 25/12/2026): i cambi della notte li da l S7, tutti di fila e
+  // sempre nello stesso ordine (S3, S5, S8). Con S7C in turno resta lo schema di prima
+  const s5Coppia = !!nS7 && !!dT['S5'] && !dT['S7C'] && recSost !== 'S5';
   // Q1
   if (bg1.bg1IsC23) {
     _pePatternC23_Cassa(sh, ctx, 1, bg1.nBG1, bg1.nS1Orig === '');
@@ -2211,7 +2265,11 @@ function _peGeneraVenSab(sh, ctx, dataStr) {
     r = _peSS(sh, r, 1, 'SALA', '18.45 - 19.00');
     r = _peSS(sh, r, 1, 'PAUSA', '19.00 - 19.30');
     r = _peSPP(sh, ctx, r, 1, 'S5', '19.30 - 20.00', bg1.nBG1);
-    r = _peSS(sh, r, 1, 'SALA', '20.00 - 21.00');
+    // con due S5 le mezz ore una dopo l altra (titolare 25/12/2026)
+    if (s5Coppia && _peConta(dT, 'S5') >= 2) {
+      r = _peSPP(sh, ctx, r, 1, 'S5', '20.00 - 20.30', bg1.nBG1);
+      r = _peSS(sh, r, 1, 'SALA', '20.30 - 21.00');
+    } else r = _peSS(sh, r, 1, 'SALA', '20.00 - 21.00');
   }
 
   // Q2 REC
@@ -2402,7 +2460,9 @@ function _peGeneraVenSab(sh, ctx, dataStr) {
     // sala fino alle 21: l S7 va in pausa prima (20.30) e crea spazio per l S5, che
     // cosi non fa la pausa della sera troppo tardi
     const s5Presto = dT['S5'] && dT['S1'] && recSost !== 'S5' && sA !== 'S5' && sB !== 'S5';
-    if (numS7 >= 2 && s5Presto) {
+    if (s5Coppia) {
+      _peColonnaS7Coppie(sh, ctx, r, nS7, recSost === 'S3' ? 0 : _peConta(dT, 'S3'), numS7);
+    } else if (numS7 >= 2 && s5Presto) {
       r = _peSS(sh, r, 1, 'SALA', '20.00 - 20.30');
       r = _peSS(sh, r, 1, 'PAUSA', '20.30 - 21.00');
       r = _peSPP(sh, ctx, r, 1, 'S7', '21.00 - 21.30', nS7);
@@ -2413,7 +2473,9 @@ function _peGeneraVenSab(sh, ctx, dataStr) {
       r = _peSS(sh, r, 1, 'PAUSA', '21.00 - 21.30');
       r = _peSPP(sh, ctx, r, 1, 'S7', '21.30 - 22.00', nS7);
     }
-    if (numS7 >= 2) {
+    if (s5Coppia) {
+      // colonna gia scritta
+    } else if (numS7 >= 2) {
       if (sA) r = _peSPP(sh, ctx, r, 1, sA, '22.00 - 22.15', nS7);
       else r = _peSS(sh, r, 1, 'SALA', '22.00 - 22.15');
       if (sB) r = _peSPP(sh, ctx, r, 1, sB, '22.15 - 22.30', nS7);
@@ -2786,12 +2848,15 @@ function _peGeneraSlotsUna(righeTutte, dstr, forzaBG1) {
   const dN = {};
   const c8Nomi = [];
   const c8Cd = [];
+  const accScelte = _pcAccScelte();
   (righe || []).forEach((r) => {
     const nome = (r.nome || '').trim();
     const turno = String(r.turno || '')
       .trim()
       .toUpperCase();
     if (!nome || !turno) return;
+    // l S5 all accoglienza non e in sala: lo schema non gli mette cambi
+    if (turno === 'S5' && accScelte.has(nome.toUpperCase())) return;
     if (turno === 'C8') {
       c8Nomi.push(nome);
       c8Cd.push(parseInt(r.cd) || 0);
@@ -2826,6 +2891,13 @@ function _peGeneraSlotsUna(righeTutte, dstr, forzaBG1) {
     if (biglietto) out.biglietti = [biglietto];
     _peOrariSpecialiApplica(out, ctx, righe, dstr);
     if (form.affiancati.length) out.formazione = form.affiancati;
+    const inAcc = (righe || []).filter(
+      (r) =>
+        String(r.turno || '')
+          .trim()
+          .toUpperCase() === 'S5' && accScelte.has(String(r.nome).trim().toUpperCase()),
+    );
+    if (inAcc.length) out.accoglienza = inAcc.map((r) => String(r.nome).trim());
     if (ctx.dc._nonTrovati && ctx.dc._nonTrovati.length) out.nonTrovati = ctx.dc._nonTrovati.slice();
     if (ctx.sost) out.sostituto = { sigla: ctx.sost.sigla, nome: ctx.sost.nome };
     const orfane = _peR23Serale(out, ctx, righe, dstr).concat(_peAssegnaOrfane(out, ctx, righe, dstr));
@@ -3403,7 +3475,7 @@ function _pcBloccoPersonale(c, p, pause, opz) {
 // 20.00-20.30); poi i quarti, distribuiti nella serata, con l ordine che si alterna
 // a ogni giro. Chi rientra copre il collega successivo. Colonne "S5 ALT." facoltative:
 // per i controlli sono un alternativa alla giornata nel foglio, non si sommano.
-function _peS5TraLoro(c, s5) {
+function _peS5TraLoro(c, s5, venSab) {
   if (!s5 || s5.length < 2) return;
   const lista = s5.slice().sort((a, b) => a.ini - b.ini || a.nome.localeCompare(b.nome));
   const durate = lista.map((p) => p.attese.slice().sort((a, b) => b - a));
@@ -3419,9 +3491,19 @@ function _peS5TraLoro(c, s5) {
   const disponibile = Math.max(0, finMin - 30 - lenUltimo - (t1 + len1));
   const pause = lista.map(() => []); // per persona: { ini, fin, da: chi copre }
   const coperture = lista.map(() => []); // per persona: { ini, fin, per: chi e in pausa }
+  // venerdi e sabato, due S5 17.00-02.00: gli stessi orari del foglio
+  const fissi =
+    venSab && lista.length === 2 && t1 === 1170 && finMin === 1560
+      ? [1170, 1335, _PE_S5_NOTTE === 'prima' ? 1410 : 1455]
+      : null;
   for (let k = 0; k < giri; k++) {
-    const ordine = lista.map((_, i) => (i + k) % lista.length);
-    let t = k === 0 ? t1 : Math.floor((t1 + len1 + (disponibile * k) / Math.max(1, giri - 1)) / 15) * 15;
+    const ordine = lista.map((_, i) => (fissi ? i : (i + k) % lista.length));
+    let t =
+      fissi && fissi[k]
+        ? fissi[k]
+        : k === 0
+          ? t1
+          : Math.floor((t1 + len1 + (disponibile * k) / Math.max(1, giri - 1)) / 15) * 15;
     ordine.forEach((i, pos) => {
       const d = durate[i][k];
       if (!d) return;
@@ -3710,7 +3792,8 @@ function _peCompletaPause(c, ctx, righe, dstr) {
   // S5 TRA LORO (facoltative, v375): con due o piu S5 una colonna alternativa ciascuno
   _peS5TraLoro(
     c,
-    persone.filter((p) => p.turno === 'S5' && p.ini != null && p.fin != null && p.attese && p.attese.length),
+    persone.filter((p) => p.turno === 'S5' && !p.acc && p.ini != null && p.fin != null && p.attese && p.attese.length),
+    venSab,
   );
   return proposte;
 }
@@ -3753,6 +3836,36 @@ function _pcJgScelte() {
   const out = {};
   Object.keys(m).forEach((k) => (out[k.toUpperCase()] = m[k]));
   return out;
+}
+// CHI E ALL ACCOGLIENZA con un turno di sala (richiesta del titolare 25/12/2026: tre S5, uno
+// e all accoglienza): durante la generazione la scelta appena data, poi quella del foglio
+function _pcAccScelte() {
+  const c = typeof _briefState !== 'undefined' && _briefState && _briefState.pause && _briefState.pause.contenuto;
+  const l = window._peAcc || (c && c.accoglienza) || [];
+  return new Set(l.map((x) => String(x).trim().toUpperCase()));
+}
+// turni del gruppo ACCOGLIENZA nella tabella Turni (es. S31)
+function _peTurniAccoglienza() {
+  return (typeof _pianoTurniReparto === 'function' ? _pianoTurniReparto() : []).filter(
+    (t) => String(t.gruppo || '').toUpperCase() === 'ACCOGLIENZA',
+  );
+}
+// proposta: con due S5 o piu e nessun turno di accoglienza quel giorno, il primo S5 che e
+// nell elenco dei turni di accoglienza (Regole di gruppo, «Turni riservati a collaboratori scelti»)
+function _peAccProposta(righe) {
+  const sig = (r) =>
+    String(r.turno || '')
+      .trim()
+      .toUpperCase();
+  const turni = _peTurniAccoglienza();
+  if (righe.some((r) => turni.some((t) => String(t.codice).toUpperCase() === sig(r)))) return '';
+  const regole = typeof pianoRegoleGruppoCache !== 'undefined' ? pianoRegoleGruppoCache : [];
+  const R = window.PianoRegole;
+  if (!R || !R.sceltoPerTurno) return '';
+  const r = righe.find(
+    (x) => sig(x) === 'S5' && turni.some((t) => R.sceltoPerTurno({ nome: x.nomeFull || x.nome }, t, regole)),
+  );
+  return r ? String(r.nome).trim() : '';
 }
 // cella del Piano del giorno del briefing per un JG (commento e orario)
 function _peJgCella(r) {
@@ -3798,6 +3911,7 @@ function _pcPersone(righeTutte, dstr, standard) {
   const dow = new Date(dstr + 'T12:00:00').getDay();
   const visti = new Set();
   const out = [];
+  const accScelte = _pcAccScelte();
   (righe || []).forEach((r) => {
     const nome = String(r.nome || '').trim();
     const turno = String(r.turno || '')
@@ -3842,7 +3956,9 @@ function _pcPersone(righeTutte, dstr, standard) {
       typeof _pianoTurniReparto === 'function'
         ? _pianoTurniReparto().find((t) => String(t.codice).toUpperCase() === turno)
         : null;
-    const acc = !!(info && String(info.gruppo || '').toUpperCase() === 'ACCOGLIENZA');
+    const acc =
+      !!(info && String(info.gruppo || '').toUpperCase() === 'ACCOGLIENZA') ||
+      (turno === 'S5' && accScelte.has(nome.toUpperCase()));
     out.push({
       nome: nome,
       turno: turno,
@@ -4135,6 +4251,46 @@ async function briefGeneraPause() {
   // JG senza orario: il programma chiede se oggi e in sala e con che orario
   const jg = _pianoReparto() === 'slots' ? await _peChiediOrariJG(righe) : { jg: {} };
   if (!jg) return;
+  // DUE S5 O PIU: chi e all accoglienza non conta in sala e non riceve cambi. Si chiede qui,
+  // con la proposta del programma o la scelta gia salvata nel foglio di quel giorno
+  let sceltaAcc = null;
+  const s5G =
+    _pianoReparto() === 'slots'
+      ? righe.filter(
+          (x) =>
+            String(x.turno || '')
+              .trim()
+              .toUpperCase() === 'S5',
+        )
+      : [];
+  if (s5G.length >= 2) {
+    const prima = _briefState.pause && _briefState.pause.contenuto && _briefState.pause.contenuto.accoglienzaScelta;
+    const nomi = s5G.map((x) => String(x.nome).trim());
+    const pred = prima != null && (prima === '' || nomi.includes(prima)) ? prima : _peAccProposta(righe);
+    const sc = await chiediModulo(
+      'Oggi ci sono ' +
+        s5G.length +
+        ' S5. Uno di loro è all’accoglienza? Chi è all’accoglienza non conta in sala, si organizza da solo e non riceve cambi nel foglio.',
+      [
+        {
+          titolo: 'S5 all’accoglienza',
+          campi: [
+            {
+              id: 'acc',
+              tipo: 'scelta',
+              valore: pred || '-',
+              opzioni: nomi
+                .map((n) => ({ valore: n, etichetta: n }))
+                .concat([{ valore: '-', etichetta: 'Nessuno: sono tutti in sala' }]),
+            },
+          ],
+        },
+      ],
+      { titolo: 'S5 e accoglienza', ok: 'Avanti' },
+    );
+    if (!sc) return;
+    sceltaAcc = sc.acc === '-' ? '' : sc.acc;
+  }
   // VENERDI e SABATO con due casse (almeno 3 cassieri): pause della seconda cassa
   // normali o alternative. Si scrive solo quella scelta (prima uscivano tutte e due)
   let sceltaCassa = null;
@@ -4191,12 +4347,14 @@ async function briefGeneraPause() {
   // motore algoritmico (durate per fascia, gap, una-alla-volta)
   window._peJg = jg.jg;
   window._peCassaVenSab = sceltaCassa;
+  window._peAcc = sceltaAcc ? [sceltaAcc] : [];
   let contenuto;
   try {
     contenuto = _pianoReparto() === 'slots' ? _peGeneraSlots(righe, _briefData) : _peGeneraValet(righe, _briefData);
   } finally {
     window._peJg = null;
     window._peCassaVenSab = null;
+    window._peAcc = null;
   }
   // MANCA S1: piu fogli possibili (un sostituto ciascuno); il responsabile sceglie e si
   // salva solo quello scelto
@@ -4239,6 +4397,7 @@ async function briefGeneraPause() {
   }
   if (contenuto) delete contenuto.varianti;
   if (contenuto && sceltaCassa) contenuto.cassaVenSab = sceltaCassa;
+  if (contenuto && sceltaAcc != null) contenuto.accoglienzaScelta = sceltaAcc;
   if (contenuto && Object.keys(jg.jg).length) contenuto.jg = jg.jg;
   // con quali orari speciali e nato il foglio: se poi cambiano, il programma lo dice
   if (contenuto && Object.keys(_briefOrariSpeciali()).length)
@@ -6202,11 +6361,19 @@ function _pcFormazioneTesto(c) {
 }
 function _pcFormazioneHtml(c) {
   const t = _pcFormazioneTesto(c);
-  return t
-    ? '<div class="pb-formazione" style="margin:0 0 8px;padding:5px 10px;font-size:var(--fs-sm,.8125rem);border-left:3px solid var(--c-verde,#2c6e49);background:var(--card-bg,transparent)"><b>In formazione</b> (stesse pause del collega, contano come una persona): ' +
+  const acc = ((c && c.accoglienza) || []).join(', ');
+  return (
+    (acc
+      ? '<div class="pb-formazione" style="margin:0 0 8px;padding:5px 10px;font-size:var(--fs-sm,.8125rem);border-left:3px solid var(--c-oro,#8b6914);background:var(--card-bg,transparent)"><b>All’accoglienza</b> con S5 (non conta in sala, si organizza da solo): ' +
+        escP(acc) +
+        '</div>'
+      : '') +
+    (t
+      ? '<div class="pb-formazione" style="margin:0 0 8px;padding:5px 10px;font-size:var(--fs-sm,.8125rem);border-left:3px solid var(--c-verde,#2c6e49);background:var(--card-bg,transparent)"><b>In formazione</b> (stesse pause del collega, contano come una persona): ' +
         escP(t) +
         '</div>'
-    : '';
+      : '')
+  );
 }
 function briefPauseStampaOpz(nome, si) {
   if (!puoGestireBriefing() || !_briefState || !_briefState.pause) return;

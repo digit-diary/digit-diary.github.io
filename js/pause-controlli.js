@@ -130,6 +130,7 @@
   // quelle che coprono esattamente una pausa di chi ha una colonna propria (sono
   // sue), il resto a chi non ha colonna: a chi aspetta ancora una pausa di quella
   // durata e da piu tempo e senza pausa (15.00-15.15 e 15.15-15.30 vanno a due persone).
+  const traLoro = (b) => /ALT/.test(b.post) && b.opz === 'S5 tra loro';
   function attribuisci(c, persone, biglietti) {
     const bl = blocchi(c);
     const out = {};
@@ -139,8 +140,14 @@
     persone.forEach((p) => (turni[norm(p.turno)] = 1));
     Object.keys(turni).forEach((t) => {
       const rotazione = ROTAZIONE.includes(t);
-      const tutti = persone.filter((p) => norm(p.turno) === t);
-      const conCol = tutti.filter((p) => bl.some((b) => norm(b.nome) === norm(p.nome)));
+      // chi e all accoglienza si organizza da solo: le righe con la sua sigla sono dei colleghi
+      // di sala con lo stesso turno (es. tre S5, uno all accoglienza)
+      const stessi = persone.filter((p) => norm(p.turno) === t);
+      const diSala = stessi.filter((p) => !p.acc);
+      const tutti = diSala.length ? diSala : stessi;
+      // le colonne facoltative «S5 tra loro» non sono la colonna della persona: le sue pause
+      // restano le righe del foglio (prima il foglio poteva restare senza e nessuno avvisava)
+      const conCol = tutti.filter((p) => bl.some((b) => norm(b.nome) === norm(p.nome) && !traLoro(b)));
       if (rotazione && !conCol.length) return;
       // rotazione (C8): chi non ha colonna non si controlla, le righe non sue restano rotazioni
       const liberi = rotazione ? [] : tutti.filter((p) => !conCol.includes(p));
@@ -352,7 +359,9 @@
     };
     persone.forEach((p) => {
       const nome = norm(p.nome);
-      const propri = bl.filter((b) => norm(b.nome) === nome);
+      // «S5 tra loro» vale al posto del foglio solo se e stata scelta per la stampa
+      const scelta = !!(c.stampaOpz && c.stampaOpz[p.nome]);
+      const propri = bl.filter((b) => norm(b.nome) === nome && (scelta || !traLoro(b)));
       if (propri.length) {
         const pauseDi = (lista) => {
           const l = [];
