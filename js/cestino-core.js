@@ -1221,7 +1221,7 @@ async function controlloSalute() {
     const annoPross = oggi.getFullYear() + 1;
     const [collab, righe, festivi, turni] = await Promise.all([
       secGet(
-        'collaboratori?select=nome,attivo,impiego,is_jolly,reparto_dip,reparti_extra,percentuale,mesi_congedo_non_pagato,data_nascita&limit=2000',
+        'collaboratori?select=id,nome,attivo,impiego,is_jolly,reparto_dip,reparti_extra,percentuale,mesi_congedo_non_pagato,data_nascita&limit=2000',
       ),
       secGet('piano?data=gte.' + ym + '-01'),
       secGet('piano_festivi?select=data&limit=500'),
@@ -1449,11 +1449,29 @@ async function controlloSalute() {
       '',
     );
 
+    // 7-bis) due schede della stessa persona (25/12/2026: «Sig.ra Rossi Anna» e «Rossi Anna»).
+    // Il pulsante c e sempre: prima si arrivava a Unisci solo se c era altro da correggere
+    if (typeof _schedeDoppie === 'function') {
+      window._schedeDoppieTrovate = _schedeDoppie(collab || []);
+      const dd = window._schedeDoppieTrovate;
+      add(
+        dd.length ? 'attenzione' : 'ok',
+        'Due schede della stessa persona',
+        dd.length
+          ? dd.map((x) => '«' + x[1] + '» e «' + x[0] + '»').join(', ') +
+              ': sembrano la stessa persona. Prima di unire si vede l’anteprima.'
+          : 'Nessun nome uguale. Se una persona ha due schede con nomi diversi, uniscile da qui.',
+        dd.length
+          ? 'FIX:coerenzaUnisciApri(window._schedeDoppieTrovate[0][0],window._schedeDoppieTrovate[0][1])|Unisci schede'
+          : 'FIX:coerenzaUnisciApri()|Unisci due schede',
+      );
+    }
+
     // 8) schede di prova rimaste
     // nomi segnaposto e dati di prova: QA-..., QAFIX-..., TEST..., Xxxxx, "Cognome Nome",
     // nomi di una sola parola tutta di lettere ripetute (C31: prima QA-... e Xxxxxxxxx passavano)
     const _nomeDiProva = (n) =>
-      /^(sig\.|test\b|mario rossi|zztest|qa[a-z]*[-_ ]|prova\b|cognome\b|nome cognome)/i.test(n) ||
+      /^(sig\.?(ra)?\s+cognome\b|test\b|mario rossi|zztest|qa[a-z]*[-_ ]|prova\b|cognome\b|nome cognome)/i.test(n) ||
       /^x{3,}$/i.test(n.replace(/\s+/g, '')) ||
       /^(.)\1{3,}$/i.test(n.replace(/\s+/g, ''));
     const prova = attivi.filter((c) => _nomeDiProva(nomeDi(c.nome)));

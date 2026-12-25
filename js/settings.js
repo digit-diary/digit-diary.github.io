@@ -3581,6 +3581,9 @@ function gcApriScheda(id) {
       '<div class="gc-azione"><div><b>Cambia il nome</b><span>Il nuovo nome vale ovunque: piano, Diario, storico</span></div><button type="button" class="btn-secondario fz-btn-piccolo" onclick="gcAltraAzione(\'rinomina\',' +
       c.id +
       ')">Rinomina</button></div>' +
+      '<div class="gc-azione"><div><b>Due schede della stessa persona</b><span>Unisce questa scheda con un’altra: piano, Diario e moduli passano a quella che resta</span></div><button type="button" class="btn-secondario fz-btn-piccolo" onclick="gcAltraAzione(\'unisci\',' +
+      c.id +
+      ')">Unisci schede</button></div>' +
       '<div class="gc-azione"><div><b>' +
       (c.data_fine_rapporto ? 'Fine contratto' : 'Disattiva o fine contratto') +
       '</b><span>' +
@@ -3647,6 +3650,7 @@ async function gcAltraAzione(cosa, id) {
   if (!c || !(await gcChiudiScheda())) return;
   if (cosa === 'copertura' && typeof apriCoperturaCollab === 'function') apriCoperturaCollab(id);
   else if (cosa === 'rinomina' && typeof rinominaCollaboratore === 'function') rinominaCollaboratore(c.nome);
+  else if (cosa === 'unisci' && typeof coerenzaUnisciDaScheda === 'function') coerenzaUnisciDaScheda(c.nome);
   else if (cosa === 'disattiva' && typeof disattivaCollaboratore === 'function') disattivaCollaboratore(c.nome);
 }
 // SALVA: per ogni campo cambiato si chiama la funzione di sempre, una alla volta.

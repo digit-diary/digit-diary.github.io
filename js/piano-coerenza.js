@@ -715,6 +715,31 @@ function _coerenzaUnisciDoppia(tab, d) {
   return { chiave: chiave, tieni: tieni, togli: togli, uguali: !diversi.length, diversi: diversi };
 }
 let _coerenzaUnisci = null; // { schede, anteprima, tieni, togli }
+// SCHEDE DOPPIE: stesso nome senza titolo («Sig.ra»), maiuscole, accenti e ordine delle parole.
+// Restituisce le coppie [da tenere, da togliere]
+function _schedeDoppie(schede) {
+  const chiave = (n) => cercaNorma(_aiSenzaTitolo(n)).split(/\s+/).filter(Boolean).sort().join(' ');
+  const per = {};
+  (schede || []).forEach((c) => {
+    const k = chiave(c.nome);
+    if (k) (per[k] = per[k] || []).push(c);
+  });
+  // si tiene quella senza titolo e attiva; a parita la piu vecchia
+  const peso = (c) => (_moduloTitoloNome(c.nome) ? 2 : 0) + (c.attivo === false ? 1 : 0);
+  return Object.values(per)
+    .filter((l) => l.length > 1)
+    .map((l) => l.slice().sort((a, b) => peso(a) - peso(b) || (a.id || 0) - (b.id || 0)))
+    .flatMap((l) => l.slice(1).map((x) => [l[0].nome, x.nome]));
+}
+// dalla scheda della persona (Altre azioni): si apre l unione gia pronta, se c e la scheda gemella
+function coerenzaUnisciDaScheda(nome) {
+  const coppia = _schedeDoppie(collaboratoriCache).find((x) => x.includes(nome));
+  switchPage('impostazioni');
+  setTimeout(() => {
+    _settingsMostra('db-stats-section');
+    coerenzaUnisciApri(coppia ? coppia[0] : nome, coppia ? coppia[1] : undefined);
+  }, 60);
+}
 async function coerenzaUnisciApri(nomeA, nomeB) {
   if (typeof isAdmin !== 'function' || !isAdmin()) {
     toastErrore('Unire due schede: solo amministratore');
@@ -735,6 +760,9 @@ async function coerenzaUnisciApri(nomeA, nomeB) {
   const b = trova(nomeB);
   _coerenzaUnisci = { schede: schede, anteprima: null, tieni: a ? a.id : null, togli: b ? b.id : null };
   _coerenzaUnisciDisegna();
+  // le due schede si sanno gia: subito l anteprima (non cambia niente)
+  if (a && b) await coerenzaUnisciAnteprima();
+  el.scrollIntoView({ block: 'nearest' });
 }
 function _coerenzaUnisciDisegna() {
   const el = document.getElementById('salute-content');
