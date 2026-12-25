@@ -969,7 +969,7 @@ function _pianoDomDirittoDi(contr) {
   return contr.diritto;
 }
 // giorni di vacanza di un anno intero della persona per il conto delle domeniche
-// (PianoRegole.giorniVacanzaDomeniche: 35 = 5 settimane, 12 x 47 / 52 = 11)
+// (PianoRegole.giorniVacanzaDomeniche: 28 = 4 settimane, 12 domeniche; 35 = 5 settimane, 11)
 function _pianoDomGiorniVacanza(nome, anno) {
   const info = (nome && _pianoCollabInfo(nome)) || {};
   const cfg = typeof _pianoVacCfg === 'function' ? _pianoVacCfg() : {};

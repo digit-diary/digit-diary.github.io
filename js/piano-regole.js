@@ -1007,7 +1007,7 @@
   //   giorniVacanza (facoltativo): giorni di vacanza della persona in un anno intero (35 = 5
   //   settimane). SECO, indicazioni OLL 2 art. 12: le domeniche libere si contano sulle sole
   //   settimane di lavoro, tolte le vacanze: 12 x (52 - 5) / 52 = 10,85 -> 11 (titolare
-  //   13/12/2026). Si arrotonda da mezzo in su. Senza (0, ausiliari): niente da togliere.
+  //   13/12/2026). Fino a 4 settimane restano 12 (direttiva 16-007, vedi fattoreVacanzeDomeniche).
   function domenicheContratto(anno, inizio, fine, dirittoAnno, escludi, giorniVacanza) {
     const dir = dirittoAnno == null || isNaN(dirittoAnno) ? 12 : Number(dirittoAnno);
     const fattore = fattoreVacanzeDomeniche(giorniVacanza);
@@ -1036,10 +1036,14 @@
       attese: (mm) => quota(mesi.filter((x) => x <= mm).length),
     };
   }
-  // quota delle settimane di lavoro: (52 - settimane di vacanza) / 52 (giorni di vacanza / 7)
+  // DIRETTIVA 16-007 (versione 10.40 del 23.11.2026), alla lettera: 12 domeniche libere con 4
+  // settimane di vacanza, 11 con 5. La formula SECO ((52 - settimane di vacanza) / 52) da 11,08 e
+  // 10,85 e il numero e un MINIMO: 11,08 sono 12 (prima si arrotondava al piu vicino e chi aveva
+  // 4 settimane ne aveva 11). Fino a 4 settimane quindi non si toglie niente: 1 al mese
+  const DOM_VACANZE_12 = 28;
   function fattoreVacanzeDomeniche(giorniVacanza) {
     const g = parseFloat(giorniVacanza);
-    if (!(g > 0)) return 1;
+    if (!(g > DOM_VACANZE_12)) return 1;
     return Math.max(0, 52 - g / 7) / 52;
   }
   // domeniche dovute per k mesi di contratto (1 al mese con la regola a 12), tolte le vacanze,
@@ -1049,7 +1053,7 @@
     return Math.floor(((dirittoAnno * mesi) / 12) * f + 0.5 + 1e-9);
   }
   // giorni di vacanza di un anno INTERO per il conto delle domeniche: ausiliari 28 (4 settimane,
-  // il minimo di legge, pagate in percentuale: titolare 17/12/2026 «anche per loro 11»); con la
+  // il minimo di legge, pagate in percentuale), quindi 12 come dice la direttiva; con la
   // data di inizio la quota dei primi due anni finche non sono compiuti entro l anno, poi quella
   // piena; senza data quella piena
   function giorniVacanzaDomeniche(inizio, anno, base1, base2, jolly) {

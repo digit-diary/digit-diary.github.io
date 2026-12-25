@@ -84,7 +84,7 @@ function _renderPianoDomenicheBody() {
   let h =
     '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-bottom:8px">Diritto: ' +
     diritto +
-    ' domeniche libere all’anno (regola "Domeniche libere garantite in un anno") contate sulle settimane di lavoro: si tolgono le settimane di vacanza (indicazioni SECO all’OLL 2, art. 12), con 5 settimane 12 x 47 / 52 = 10,85, cioè <b>11</b>; anche gli ausiliari, che per legge hanno almeno 4 settimane di vacanza pagate in percentuale (12 x 48 / 52 = 11,08, cioè 11). In proporzione ai mesi di contratto, dalla data di inizio (o fino alla fine del rapporto); un mese conta se il contratto ne copre almeno metà (inizio il 16.8: agosto conta, il 20.8 no). Si arrotonda da mezzo in su: inizio il 1.7 = 6 (primo anno: 4 settimane di vacanza), inizio a metà dicembre = 1. Senza data di inizio si contano i mesi con il piano e quelli che restano (segno *). Vacanza e malattia non contano né tra le libere né tra le lavorate (stesso criterio di Controlla le regole e di Benessere)' +
+    ' domeniche libere all’anno con 4 settimane di vacanza, <b>11</b> con 5 settimane (direttiva 16-007 e indicazioni SECO all’OLL 2, art. 12: 12 x 47 / 52 = 10,85). Ha 4 settimane chi non compie ancora due anni di servizio entro l’anno e chi è ausiliario. In proporzione ai mesi di contratto, dalla data di inizio (o fino alla fine del rapporto); un mese conta se il contratto ne copre almeno metà (inizio il 16.8: agosto conta, il 20.8 no). Si arrotonda da mezzo in su: inizio il 1.7 = 6, inizio a metà dicembre = 1. Senza data di inizio (segno *) si contano i mesi con il piano e quelli che restano, e valgono 5 settimane di vacanza: a un nuovo va scritta la data nella scheda. Vacanza e malattia non contano né tra le libere né tra le lavorate (stesso criterio di Controlla le regole e di Benessere)' +
     (chkSab ? '; il sabato deve finire entro le 23, come in Controlla le regole' : '') +
     '. Nei mesi senza piano non si conta nulla. Rosso = le domeniche rimaste nell’anno non bastano più per arrivare al diritto: da li in poi vanno restituite per prime.</p>';
   h +=
@@ -380,7 +380,9 @@ async function caricaBenesserePiano() {
       (typeof PianoRegole !== 'undefined' && PianoRegole.quotaDomeniche
         ? PianoRegole.quotaDomeniche(sog.domenicheAnno, 12, PianoRegole.fattoreVacanzeDomeniche(sog.vacBase2))
         : sog.domenicheAnno) +
-      ' domeniche libere all’anno, tolte le vacanze) valgono per tutti. I turni del mattino e le malattie non pesano. Passa il mouse su una riga per tutte le voci; le soglie si cambiano in Regole, gruppo Benessere.</p>';
+      ' domeniche libere all’anno con 5 settimane di vacanza, ' +
+      sog.domenicheAnno +
+      ' con 4) valgono per tutti. I turni del mattino e le malattie non pesano. Passa il mouse su una riga per tutte le voci; le soglie si cambiano in Regole, gruppo Benessere.</p>';
     h +=
       '<p style="font-size:var(--fs-base,.9375rem);margin:6px 0 8px">' +
       '<b style="color:' +

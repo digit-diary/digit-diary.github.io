@@ -21,7 +21,8 @@ const PIANO_REGOLE_FONTE = {
   notte_percentuale: 'RAP Allegato 1: 10% del tempo di lavoro notturno come tempo libero pagato',
   min_riposo_ore: 'LL art. 15a · direttiva 16-007',
   max_consecutivi: 'LL art. 21 · OLL1 art. 20',
-  domeniche_libere_anno: 'OLL2 art. 24 cpv. 2 · direttiva 16-007 · indicazioni SECO OLL 2 art. 12 (tolte le vacanze)',
+  domeniche_libere_anno:
+    'OLL2 art. 24 cpv. 2 · direttiva 16-007 (12 con 4 settimane di vacanza, 11 con 5) · indicazioni SECO OLL 2 art. 12',
   turno_prima_domenica_libera: 'LL art. 18: la domenica libera vale se il sabato si finisce entro le 23:00',
   nd_jolly_giorno: 'Direttiva 16-007 · formulario HR 1187',
   jolly_percentuale_piano: 'RAP All. 1 · personale ausiliario: bersaglio della generazione, non ore dovute',
