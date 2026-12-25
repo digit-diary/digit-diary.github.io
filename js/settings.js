@@ -3041,8 +3041,23 @@ function _settingsAggiornaIndice(k) {
     document.getElementById(k.cerca).value = cerca;
     _settingsCerca(cerca, k);
   }
+  _settingsOsserva(k, page);
   const ricordata = localStorage.getItem(k.mem);
-  _settingsApri((tutte.find((v) => v.id === ricordata) || tutte[0]).id);
+  // la sezione ricordata non c e (ancora): si apre la prima, ma la scelta resta quella
+  const giusta = tutte.find((v) => v.id === ricordata);
+  _settingsApri((giusta || tutte[0]).id, !giusta);
+}
+// UNA SEZIONE CHE COMPARE DOPO (ricaricando la pagina Gestione collaboratori arrivava quando
+// l elenco era gia scritto e spariva fino a rientrare in Impostazioni, titolare 25/12/2026):
+// quando una sezione si mostra o si nasconde l elenco si rifa
+function _settingsOsserva(k, page) {
+  const foto = () => [...page.querySelectorAll('.settings-section')].map((s) => +(s.style.display !== 'none')).join('');
+  k.foto = foto();
+  if (k !== IMP_GENERALI || k.osserva || typeof MutationObserver !== 'function') return;
+  k.osserva = new MutationObserver(() => {
+    if (foto() !== k.foto) _settingsAggiornaIndice(k);
+  });
+  k.osserva.observe(page, { subtree: true, attributes: true, attributeFilter: ['style'] });
 }
 // Invio nella ricerca: si apre la prima trovata
 function _settingsCercaApri(k) {
@@ -3068,7 +3083,7 @@ function _settingsCerca(testo, k) {
   if (vuoto) vuoto.hidden = n > 0;
 }
 // mostra la sezione senza spostare la pagina
-function _settingsApri(id) {
+function _settingsApri(id, provvisoria) {
   const k = _impDi(id);
   const page = document.getElementById(k.page);
   const el = document.getElementById(id);
@@ -3085,7 +3100,7 @@ function _settingsApri(id) {
   });
   const sel = document.querySelector('#' + k.nav + ' .imp-scegli');
   if (sel) sel.value = id;
-  localStorage.setItem(k.mem, id);
+  if (!provvisoria) localStorage.setItem(k.mem, id);
   return true;
 }
 // scelta dall elenco: la sezione comincia sempre in alto
