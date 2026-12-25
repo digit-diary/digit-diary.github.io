@@ -30,7 +30,7 @@ const MODELLI_SEGNAPOSTI = {
   azienda: "nome dell'azienda (Identità del programma)",
   programma: 'nome del programma (Identità del programma)',
   mese: 'mese di riferimento (es. novembre 2026)',
-  giorno: 'giorno del mese entro cui consegnare la lista (Piano › Impostazioni)',
+  giorno: 'giorno del mese entro cui consegnare la lista (Piano › Regole)',
   richiesto: 'chi ha preparato il foglio',
   reparto_hr: 'reparto del personale (Nomi e ruoli)',
   redattore: 'chi ha redatto i moduli HR (Nomi e ruoli)',

@@ -4652,22 +4652,20 @@ async function _renderPianoCore() {
     } else if (_pianoTab === 'guida') {
       h += _renderPianoGuidaTab();
     } else if (_pianoTab === 'impostazioni') {
-      h +=
-        '<div id="piano-config">' +
-        // prima quello che si usa di piu, import ed export in fondo
-        _renderPianoPreferenzeCard() +
-        (typeof _renderPianoFunzioniCard === 'function' ? _renderPianoFunzioniCard() : '') +
-        _renderPianoMappatureCard() +
-        _renderPianoImpostazioniCard() +
-        (typeof _renderOrganicoInterruttoreCard === 'function' ? _renderOrganicoInterruttoreCard() : '') +
-        _renderPianoImportExportCard() +
-        '</div>';
+      h += _renderPianoImpostazioniTab();
     }
     // chi naviga con la tastiera resta sulla scheda appena aperta
     const ae = document.activeElement;
     const fuocoSuScheda = !!(ae && ae.classList && ae.classList.contains('piano-tab') && el.contains(ae));
+    // in Impostazioni il cursore resta sul campo dopo un salvataggio (prima si perdeva)
+    const campoAperto = _pianoTab === 'impostazioni' && ae && ae.id && el.contains(ae) ? ae.id : '';
     el.innerHTML = h;
     el.style.opacity = '';
+    if (_pianoTab === 'impostazioni') {
+      _settingsAggiornaIndice(IMP_PIANO);
+      const campo = campoAperto && document.getElementById(campoAperto);
+      if (campo) campo.focus({ preventScroll: true });
+    }
     _pianoTabBarDopo(fuocoSuScheda);
     _pianoSettoreDoppio();
     _pianoAvvisiMeseAvvia();
@@ -4683,7 +4681,11 @@ async function _renderPianoCore() {
     // i filtri di Regole e Preferenze restano anche dopo un ridisegno
     if (document.getElementById('regole-cerca')) _pianoRegoleFiltra();
     if (window._prefSoloCon && document.getElementById('pref-solo')) _filtraPrefCollab();
-    if (typeof initCardRichiudibili === 'function' && document.getElementById('piano-config'))
+    if (
+      typeof initCardRichiudibili === 'function' &&
+      _pianoTab !== 'impostazioni' &&
+      document.getElementById('piano-config')
+    )
       initCardRichiudibili(
         'piano-config',
         ['timbrature', 'festivi', 'benessere', 'statistiche', 'turni'].includes(_pianoTab) ? 'prima' : [],

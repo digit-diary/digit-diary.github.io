@@ -784,7 +784,7 @@ function _pianoValidaRegola(nome, valore, settore) {
       .map((x) => x.trim().toUpperCase())
       .filter((x) => x && !note.has(x));
     if (ignote.length)
-      return 'Funzioni sconosciute: ' + ignote.join(', ') + ' (Impostazioni del piano, Funzioni disponibili)';
+      return 'Funzioni sconosciute: ' + ignote.join(', ') + ' (Piano › Impostazioni › Funzioni del settore)';
     return null;
   }
   if (nome === 'turno_preferito_sigle') {

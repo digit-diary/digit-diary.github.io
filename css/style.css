@@ -4920,12 +4920,12 @@ body.dark-theme .piano-fisse3 td:nth-child(-n + 3) {
 }
 
 /* ===== IMPOSTAZIONI · componenti uniformi (una sola lingua visiva) ===== */
-#page-impostazioni .settings-section {
+:is(#page-impostazioni, #piano-config.imp-pagina) .settings-section {
   padding: 22px 26px 24px;
   border-left: 3px solid var(--line);
   border-radius: 3px;
 }
-#page-impostazioni .sez-head {
+:is(#page-impostazioni, #piano-config.imp-pagina) .sez-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -4934,26 +4934,26 @@ body.dark-theme .piano-fisse3 td:nth-child(-n + 3) {
   padding-bottom: 12px;
   border-bottom: 1px solid var(--line);
 }
-#page-impostazioni .sez-head h4 {
+:is(#page-impostazioni, #piano-config.imp-pagina) .sez-head h4 {
   margin: 0 0 4px;
   padding: 0;
   border: 0;
   font-size: var(--fs-lg);
 }
-#page-impostazioni .sez-desc {
+:is(#page-impostazioni, #piano-config.imp-pagina) .sez-desc {
   margin: 0;
   color: var(--muted);
   font-size: var(--fs-md);
   line-height: 1.45;
   max-width: 860px;
 }
-#page-impostazioni .sez-desc a {
+:is(#page-impostazioni, #piano-config.imp-pagina) .sez-desc a {
   color: var(--accent2);
 }
-#page-impostazioni .sez-azione {
+:is(#page-impostazioni, #piano-config.imp-pagina) .sez-azione {
   flex-shrink: 0;
 }
-#page-impostazioni .sez-sottotitolo {
+:is(#page-impostazioni, #piano-config.imp-pagina) .sez-sottotitolo {
   margin: 18px 0 6px;
   font-size: var(--fs-xs);
   letter-spacing: 0.14em;
@@ -4961,25 +4961,25 @@ body.dark-theme .piano-fisse3 td:nth-child(-n + 3) {
   color: var(--muted);
   font-weight: 700;
 }
-#page-impostazioni .sez-stato {
+:is(#page-impostazioni, #piano-config.imp-pagina) .sez-stato {
   margin: 8px 0 0;
   font-size: var(--fs-sm);
   color: var(--muted);
 }
-#page-impostazioni .sez-stato:empty {
+:is(#page-impostazioni, #piano-config.imp-pagina) .sez-stato:empty {
   display: none;
 }
-#page-impostazioni .sez-box {
+:is(#page-impostazioni, #piano-config.imp-pagina) .sez-box {
   margin-top: 12px;
   padding: 12px 16px;
   background: var(--paper2);
   border-radius: 3px;
 }
-#page-impostazioni .sez-azioni-riga {
+:is(#page-impostazioni, #piano-config.imp-pagina) .sez-azioni-riga {
   margin-bottom: 12px;
 }
 /* moduli di inserimento: campi allineati, sfondo leggero */
-#page-impostazioni .sez-form {
+:is(#page-impostazioni, #piano-config.imp-pagina) .sez-form {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
@@ -4989,12 +4989,12 @@ body.dark-theme .piano-fisse3 td:nth-child(-n + 3) {
   background: var(--paper2);
   border-radius: 3px;
 }
-#page-impostazioni .sez-form .field {
+:is(#page-impostazioni, #piano-config.imp-pagina) .sez-form .field {
   flex: 1 1 180px;
   min-width: 160px;
   margin: 0;
 }
-#page-impostazioni .sez-form .field label {
+:is(#page-impostazioni, #piano-config.imp-pagina) .sez-form .field label {
   font-size: var(--fs-xs);
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -5002,10 +5002,10 @@ body.dark-theme .piano-fisse3 td:nth-child(-n + 3) {
   margin-bottom: 4px;
   display: block;
 }
-#page-impostazioni .sez-form input[type='text'],
-#page-impostazioni .sez-form input[type='password'],
-#page-impostazioni .sez-form input[type='number'],
-#page-impostazioni .sez-form select {
+:is(#page-impostazioni, #piano-config.imp-pagina) .sez-form input[type='text'],
+:is(#page-impostazioni, #piano-config.imp-pagina) .sez-form input[type='password'],
+:is(#page-impostazioni, #piano-config.imp-pagina) .sez-form input[type='number'],
+:is(#page-impostazioni, #piano-config.imp-pagina) .sez-form select {
   width: 100%;
   padding: 9px 10px;
   border: 1px solid var(--line);
@@ -5015,10 +5015,10 @@ body.dark-theme .piano-fisse3 td:nth-child(-n + 3) {
   font: inherit;
   font-size: var(--fs-md);
 }
-#page-impostazioni .sez-form input[type='number'] {
+:is(#page-impostazioni, #piano-config.imp-pagina) .sez-form input[type='number'] {
   max-width: 160px;
 }
-#page-impostazioni .sez-form input[type='color'] {
+:is(#page-impostazioni, #piano-config.imp-pagina) .sez-form input[type='color'] {
   width: 46px;
   height: 38px;
   padding: 2px;
@@ -5029,30 +5029,30 @@ body.dark-theme .piano-fisse3 td:nth-child(-n + 3) {
 }
 /* pulsanti delle Impostazioni: dal sistema unico in fondo al file (v440) */
 /* righe degli elenchi */
-#page-impostazioni .tipo-list {
+:is(#page-impostazioni, #piano-config.imp-pagina) .tipo-list {
   gap: 6px;
 }
-#page-impostazioni .tipo-item,
-#page-impostazioni .collab-riga {
+:is(#page-impostazioni, #piano-config.imp-pagina) .tipo-item,
+:is(#page-impostazioni, #piano-config.imp-pagina) .collab-riga {
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 3px;
   padding: 9px 12px;
   gap: 10px;
 }
-#page-impostazioni .tipo-item:hover,
-#page-impostazioni .collab-riga:hover {
+:is(#page-impostazioni, #piano-config.imp-pagina) .tipo-item:hover,
+:is(#page-impostazioni, #piano-config.imp-pagina) .collab-riga:hover {
   border-color: #b8aa95;
 }
-#page-impostazioni .tipo-item .tipo-item-name {
+:is(#page-impostazioni, #piano-config.imp-pagina) .tipo-item .tipo-item-name {
   font-size: var(--fs-base);
 }
-#page-impostazioni .tipo-item-default {
+:is(#page-impostazioni, #piano-config.imp-pagina) .tipo-item-default {
   font-weight: 400;
 }
-#page-impostazioni .tipo-item select,
-#page-impostazioni .tipo-item input[type='text'],
-#page-impostazioni .tipo-item input[type='number'] {
+:is(#page-impostazioni, #piano-config.imp-pagina) .tipo-item select,
+:is(#page-impostazioni, #piano-config.imp-pagina) .tipo-item input[type='text'],
+:is(#page-impostazioni, #piano-config.imp-pagina) .tipo-item input[type='number'] {
   padding: 5px 8px;
   border: 1px solid var(--line);
   border-radius: 2px;
@@ -5061,13 +5061,13 @@ body.dark-theme .piano-fisse3 td:nth-child(-n + 3) {
   font: inherit;
   font-size: var(--fs-md);
 }
-#page-impostazioni .settings-btn-row {
+:is(#page-impostazioni, #piano-config.imp-pagina) .settings-btn-row {
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
 }
 /* visibilita e permessi: riga compatta per voce */
-#page-impostazioni .vis-riga {
+:is(#page-impostazioni, #piano-config.imp-pagina) .vis-riga {
   display: grid;
   grid-template-columns: minmax(200px, 1fr) 220px;
   gap: 8px 16px;
@@ -5078,11 +5078,11 @@ body.dark-theme .piano-fisse3 td:nth-child(-n + 3) {
   border-radius: 3px;
   margin-bottom: 6px;
 }
-#page-impostazioni .vis-riga .vis-nome {
+:is(#page-impostazioni, #piano-config.imp-pagina) .vis-riga .vis-nome {
   font-weight: 600;
   font-size: var(--fs-md);
 }
-#page-impostazioni .vis-riga select {
+:is(#page-impostazioni, #piano-config.imp-pagina) .vis-riga select {
   width: 100%;
   padding: 6px 8px;
   border: 1px solid var(--line);
@@ -5092,7 +5092,7 @@ body.dark-theme .piano-fisse3 td:nth-child(-n + 3) {
   font: inherit;
   font-size: var(--fs-md);
 }
-#page-impostazioni .vis-ops {
+:is(#page-impostazioni, #piano-config.imp-pagina) .vis-ops {
   grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
@@ -5101,14 +5101,14 @@ body.dark-theme .piano-fisse3 td:nth-child(-n + 3) {
   background: var(--paper2);
   border-radius: 3px;
 }
-#page-impostazioni .vis-ops label {
+:is(#page-impostazioni, #piano-config.imp-pagina) .vis-ops label {
   display: flex;
   align-items: center;
   gap: 4px;
   font-size: var(--fs-sm);
   cursor: pointer;
 }
-#page-impostazioni .vis-gruppo {
+:is(#page-impostazioni, #piano-config.imp-pagina) .vis-gruppo {
   margin: 20px 0 8px;
   font-size: var(--fs-xs);
   letter-spacing: 0.14em;
@@ -5116,10 +5116,10 @@ body.dark-theme .piano-fisse3 td:nth-child(-n + 3) {
   color: var(--muted);
   font-weight: 700;
 }
-#page-impostazioni .vis-gruppo:first-of-type {
+:is(#page-impostazioni, #piano-config.imp-pagina) .vis-gruppo:first-of-type {
   margin-top: 0;
 }
-#page-impostazioni .prof-riga {
+:is(#page-impostazioni, #piano-config.imp-pagina) .prof-riga {
   display: grid;
   grid-template-columns: minmax(180px, 1fr) 260px;
   gap: 10px;
@@ -5130,7 +5130,7 @@ body.dark-theme .piano-fisse3 td:nth-child(-n + 3) {
   border-radius: 3px;
   margin-bottom: 6px;
 }
-#page-impostazioni .prof-riga select {
+:is(#page-impostazioni, #piano-config.imp-pagina) .prof-riga select {
   padding: 6px 8px;
   border: 1px solid var(--line);
   border-radius: 2px;
@@ -5140,11 +5140,11 @@ body.dark-theme .piano-fisse3 td:nth-child(-n + 3) {
   font-size: var(--fs-md);
 }
 @media (max-width: 700px) {
-  #page-impostazioni .vis-riga,
-  #page-impostazioni .prof-riga {
+  :is(#page-impostazioni, #piano-config.imp-pagina) .vis-riga,
+  :is(#page-impostazioni, #piano-config.imp-pagina) .prof-riga {
     grid-template-columns: 1fr;
   }
-  #page-impostazioni .sez-head {
+  :is(#page-impostazioni, #piano-config.imp-pagina) .sez-head {
     flex-direction: column;
   }
 }
@@ -6986,8 +6986,8 @@ body.dark-theme .btn-login:hover,
 body.dark-theme .finestra-ok:hover {
   filter: brightness(0.92);
 }
-#page-impostazioni .btn-salva,
-#page-impostazioni .btn-add-tipo {
+:is(#page-impostazioni, #piano-config.imp-pagina) .btn-salva,
+:is(#page-impostazioni, #piano-config.imp-pagina) .btn-add-tipo {
   margin: 0;
 }
 
@@ -7054,7 +7054,7 @@ body.dark-theme .finestra-ok:hover {
 .btn-pericolo,
 .btn-secondario.btn-pericolo,
 .btn-export.btn-pericolo,
-#page-impostazioni .btn-del-tipo.pericolo {
+:is(#page-impostazioni, #piano-config.imp-pagina) .btn-del-tipo.pericolo {
   background: var(--paper);
   color: var(--muted);
   border-color: var(--line-forte);
@@ -11424,16 +11424,16 @@ tr.org-passato td {
 }
 
 /* ===== v484 · IMPOSTAZIONI: elenco a sinistra, una sezione alla volta ===== */
-#page-impostazioni.active {
+:is(#page-impostazioni.active, #piano-config.imp-pagina) {
   display: grid;
   grid-template-columns: 236px minmax(0, 1fr);
   gap: 0 20px;
   align-items: start;
 }
-#page-impostazioni > * {
+:is(#page-impostazioni, #piano-config.imp-pagina) > * {
   grid-column: 2;
 }
-#page-impostazioni > .imp-indice {
+:is(#page-impostazioni, #piano-config.imp-pagina) > .imp-indice {
   grid-column: 1;
   grid-row: 1 / span 30;
   position: sticky;
@@ -11446,7 +11446,7 @@ tr.org-passato td {
   box-shadow: var(--ombra-1);
   padding: 12px 10px;
 }
-#page-impostazioni > .settings-section {
+:is(#page-impostazioni, #piano-config.imp-pagina) > .settings-section {
   margin: 0;
 }
 .imp-cerca {
@@ -11538,7 +11538,7 @@ tr.org-passato td {
   gap: 0 14px;
   margin-bottom: 12px;
 }
-#page-impostazioni .prof-riga {
+:is(#page-impostazioni, #piano-config.imp-pagina) .prof-riga {
   grid-template-columns: minmax(120px, 1fr) minmax(150px, 210px);
 }
 /* permessi: una riga per voce, una colonna per operatore */
@@ -11591,7 +11591,7 @@ tr.org-passato td {
   padding: 4px 8px;
   text-align: left;
 }
-#page-impostazioni .vis-tabella .vis-chi select {
+:is(#page-impostazioni, #piano-config.imp-pagina) .vis-tabella .vis-chi select {
   width: 122px;
   padding: 4px 6px;
   border: 1px solid var(--line);
@@ -11605,13 +11605,13 @@ tr.org-passato td {
   text-align: center;
   min-width: 62px;
 }
-#page-impostazioni .vis-tabella tbody .vis-nome {
+:is(#page-impostazioni, #piano-config.imp-pagina) .vis-tabella tbody .vis-nome {
   font-weight: 400;
 }
-#page-impostazioni .vis-tabella .vis-riga {
+:is(#page-impostazioni, #piano-config.imp-pagina) .vis-tabella .vis-riga {
   display: table-row;
 }
-#page-impostazioni .vis-tabella .vis-riga[hidden],
+:is(#page-impostazioni, #piano-config.imp-pagina) .vis-tabella .vis-riga[hidden],
 .vis-tabella tbody[hidden],
 .vis-tabella tbody.chiuso:not(.cercando) .vis-riga {
   display: none;
@@ -11905,10 +11905,10 @@ tbody.chiuso .vis-gruppo-riga .icx {
   }
 }
 @media (max-width: 900px) {
-  #page-impostazioni.active {
+  :is(#page-impostazioni.active, #piano-config.imp-pagina) {
     display: block !important;
   }
-  #page-impostazioni > .imp-indice {
+  :is(#page-impostazioni, #piano-config.imp-pagina) > .imp-indice {
     position: static;
     max-height: none;
     margin-bottom: 12px;
@@ -11937,7 +11937,7 @@ tbody.chiuso .vis-gruppo-riga .icx {
   .vis-tabella .vis-chi {
     padding: 4px 2px;
   }
-  #page-impostazioni .vis-tabella .vis-chi select {
+  :is(#page-impostazioni, #piano-config.imp-pagina) .vis-tabella .vis-chi select {
     width: 84px;
     padding: 4px 2px;
   }
@@ -12026,4 +12026,187 @@ tbody.chiuso .vis-gruppo-riga .icx {
   margin-left: 4px;
   color: var(--c-oro, #8b6914);
   cursor: help;
+}
+
+/* ===== Piano › Impostazioni: stesse sezioni delle Impostazioni generali ===== */
+#piano-config.imp-pagina {
+  margin-top: 14px;
+}
+#piano-config.imp-pagina.imp-una {
+  display: block;
+}
+#piano-config.imp-pagina.imp-una > .imp-indice {
+  display: none;
+}
+.sez-ambito {
+  flex-shrink: 0;
+  align-self: flex-start;
+  padding: 2px 9px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+}
+.sez-ambito.tutti {
+  border-color: var(--c-oro, #8b6914);
+  color: var(--c-oro, #8b6914);
+}
+.sez-nota {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-left: 3px solid var(--c-oro, #8b6914);
+  background: var(--paper2);
+  font-size: var(--fs-md);
+  line-height: 1.5;
+}
+.sez-aiuto,
+.sez-salva {
+  margin: 8px 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.imp-pagina .sez-form {
+  margin-top: 0;
+}
+.imp-pagina .sez-form small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.wk-giorni {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.comp-aree {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 8px 24px;
+}
+.comp-aree label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: var(--fs-md);
+}
+.comp-aree select,
+.pa-tab select {
+  padding: 5px 8px;
+  border: 1px solid var(--line-forte, var(--line));
+  border-radius: var(--r-1);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-md);
+}
+.pa-tab {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-md);
+}
+.pa-tab :is(th, td) {
+  padding: 6px 8px;
+  text-align: left;
+}
+.mapp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 3px 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.mapp-chip b {
+  color: var(--ink);
+}
+.mapp-chip.principale {
+  border-color: var(--accent2);
+}
+.mapp-chip.ammesso {
+  border-style: dashed;
+}
+.mapp-chip button {
+  min-width: 24px;
+  height: 24px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.mapp-chip button:hover {
+  color: var(--c-rosso, #c0392b);
+}
+@media (max-width: 700px) {
+  /* tabelle larghe: una scheda per riga, con il nome della colonna davanti */
+  .tab-schede,
+  .tab-schede tbody {
+    display: block;
+    min-width: 0;
+    width: 100%;
+  }
+  .tab-schede thead {
+    display: none;
+  }
+  .tab-schede tr {
+    display: block;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .tab-schede td {
+    display: block;
+    border: 0;
+    padding: 3px 0;
+    text-align: left;
+    white-space: normal;
+  }
+  .tab-schede td[data-l]::before {
+    content: attr(data-l) ': ';
+    color: var(--muted);
+    font-size: var(--fs-sm);
+  }
+  #pref-collab-table,
+  #pref-collab-table tbody {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+  #pref-collab-table thead {
+    display: none;
+  }
+  #pref-collab-table .pref-riga {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    border-bottom: 1px solid var(--line);
+  }
+  #pref-collab-table .pref-riga > td {
+    border: 0;
+    white-space: normal;
+  }
+  #pref-collab-table .pref-riga > .pref-riassunto {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  #pref-collab-table .pref-riga[style*='none'],
+  #pref-collab-table .pref-riga[hidden],
+  #pref-collab-table .pref-det[hidden] {
+    display: none !important;
+  }
+  #pref-collab-table .pref-det,
+  #pref-collab-table .pref-det > td {
+    display: block;
+  }
+  .pref-griglia {
+    grid-template-columns: 1fr;
+  }
 }

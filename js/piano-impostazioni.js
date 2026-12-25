@@ -14,19 +14,67 @@
 // settore la hanno e i turni che fa (Turni per funzione). Si aggiunge con sigla e nome, si
 // toglie con un avviso se qualcuno la usa ancora. L elenco si salva con salvaPianoFunzioni
 // (stessi controlli di prima), i nomi in piano_funzioni_nomi (validi per tutti i settori).
-function _renderPianoFunzioniCard() {
+// ===== PIANO › IMPOSTAZIONI (25/12/2026): elenco a sinistra e una sezione alla volta, come le
+// Impostazioni generali (motore in settings.js, IMP_PIANO). Gli id pimp-... sono fissi: li usano la
+// ricerca, «Chi può fare cosa» e la sezione ricordata.
+// o: { id, gruppo, titolo, desc, come, corpo, tutti (vale per tutti i settori), parole, salva }
+function _pianoSez(o) {
+  return (
+    '<section class="settings-section" id="pimp-' +
+    o.id +
+    '" data-gruppo="' +
+    escP(o.gruppo) +
+    '" data-parole="' +
+    escP(o.parole || '') +
+    '"><div class="sez-head"><div><h4>' +
+    escP(o.titolo) +
+    '</h4><p class="sez-desc">' +
+    o.desc +
+    '</p>' +
+    (o.come ? '<details class="sez-come"><summary>Come funziona</summary><p>' + o.come + '</p></details>' : '') +
+    '</div><span class="sez-ambito' +
+    (o.tutti ? ' tutti' : '') +
+    '" title="' +
+    (o.tutti ? 'Quello che cambi qui vale per tutti i settori' : 'Vale solo per il settore aperto') +
+    '">' +
+    (o.tutti ? 'Tutti i settori' : escP(repartoLabel(_pianoReparto()))) +
+    '</span></div>' +
+    o.corpo +
+    (o.salva ? '<p class="sez-salva">Si salva da solo appena cambi.</p>' : '') +
+    '</section>'
+  );
+}
+function _renderPianoImpostazioniTab() {
+  const sezioni = [
+    _renderPianoPreferenzeSez(),
+    _renderPianoBloccatiSez(),
+    _renderPianoFunzioniSez(),
+    _renderPianoMappatureSez(),
+    _renderPianoCompetenzeSez(),
+    _renderPianoOreSez(),
+    _renderPianoAutoSez(),
+    _renderPianoMotoreSez(),
+    typeof _renderOrganicoSez === 'function' ? _renderOrganicoSez() : '',
+    _renderPianoEsportaSez(),
+  ].join('');
+  if (!sezioni)
+    return '<div class="main-card" id="piano-config"><div style="padding:22px 26px"><h4 style="margin:0 0 6px">Impostazioni del piano</h4><p style="margin:0;color:var(--muted)">Qui non c’è nulla che puoi cambiare. Il permesso lo dà un amministratore in Impostazioni generali › Visibilità e permessi.</p></div></div>';
+  return (
+    '<div id="piano-config" class="imp-pagina"><nav id="' +
+    IMP_PIANO.nav +
+    '" class="imp-indice" aria-label="Sezioni delle impostazioni del piano"></nav>' +
+    sezioni +
+    '</div>'
+  );
+}
+function _renderPianoFunzioniSez() {
   if (!isAdmin()) return '';
   const rep = _pianoReparto();
   const lista = _pianoFunzioniDi(rep);
   const salvate = _pianoFunzioniConfig(rep);
   const mapp = (pianoMappatureCache || []).filter((m) => (m.reparto_dip || 'slots') === rep);
   let h =
-    '<div class="main-card" style="margin-top:16px"><div class="card-header">Funzioni del settore · ' +
-    escP(repartoLabel(rep)) +
-    '</div><div style="padding:10px 14px">' +
-    '<p class="fz-sett-intro">La funzione è il ruolo che ogni collaboratore ha nel piano (es. Supervisore, Croupier). Si assegna nella scheda del collaboratore (Impostazioni generali › Gestione collaboratori); i turni di ogni funzione si indicano qui sotto in <b>Turni per funzione</b>.</p>';
-  h +=
-    '<div style="overflow-x:auto"><table class="piano-table fz-sett-tab"><thead><tr><th style="text-align:left">Sigla</th><th style="text-align:left">Nome per esteso</th><th>Persone</th><th style="text-align:left">Turni che fa (da Turni per funzione)</th><th></th></tr></thead><tbody>';
+    '<div style="overflow-x:auto"><table class="piano-table fz-sett-tab tab-schede"><thead><tr><th style="text-align:left">Sigla</th><th style="text-align:left">Nome per esteso</th><th>Persone</th><th style="text-align:left">Turni che fa (da Turni per funzione)</th><th></th></tr></thead><tbody>';
   lista.forEach((f) => {
     const n = collaboratoriCache.filter(
       (c) => c.attivo !== false && _repartoDi(c) === rep && String(c.funzione || '').toUpperCase() === f,
@@ -76,9 +124,9 @@ function _renderPianoFunzioniCard() {
       escP(f) +
       '" onchange="pianoFunzioneNome(\'' +
       escP(f) +
-      '\',this.value)"></td><td class="fz-sett-n">' +
+      '\',this.value)"></td><td class="fz-sett-n" data-l="Persone">' +
       n +
-      '</td><td style="text-align:left">' +
+      '</td><td style="text-align:left" data-l="Turni che fa">' +
       turni +
       '</td><td><button type="button" class="btn-del-tipo pericolo" onclick="pianoFunzioneRimuovi(\'' +
       escP(f) +
@@ -103,8 +151,15 @@ function _renderPianoFunzioniCard() {
     '<div class="field" style="flex:1;min-width:200px"><label for="fz-nuova-nome">Nome per esteso</label><input type="text" id="fz-nuova-nome" maxlength="40" placeholder="es. Ispettore di gioco" onkeydown="if(event.key===\'Enter\'){event.preventDefault();pianoFunzioneAggiungi()}"></div>' +
     '<button type="button" class="btn-add-tipo" onclick="pianoFunzioneAggiungi()">Aggiungi funzione</button></div>' +
     '<p class="fz-sett-vuoto" style="margin:6px 0 0">Sigla: lettere e cifre, al massimo 12 (es. SUP, CR, ISP1). Il nome per esteso compare nelle schede e negli elenchi.</p>';
-  h += '</div></div>';
-  return h;
+  return _pianoSez({
+    id: 'funzioni',
+    gruppo: 'Funzioni e aree',
+    titolo: 'Funzioni del settore',
+    desc: 'I ruoli usati nel piano, per esempio Supervisore o Croupier.',
+    come: 'La funzione è il ruolo che ogni collaboratore ha nel piano. Si assegna nella sua scheda (Impostazioni generali › Gestione collaboratori) e compare nei menu. I turni di ogni funzione si scelgono in <a href="#" onclick="_settingsVai(\'pimp-turni-funzione\');return false">Turni per funzione</a>. Il nome per esteso vale per tutti i settori.',
+    parole: 'ruoli sigle supervisor back office host',
+    corpo: h,
+  });
 }
 async function pianoFunzioneAggiungi() {
   if (!isAdmin()) return;
@@ -127,9 +182,8 @@ async function pianoFunzioneAggiungi() {
     return;
   }
   if (nome) await _pianoFunzioneSalvaNome(sigla, nome);
+  // messaggio e ridisegno li fa salvaPianoFunzioni, solo se il salvataggio riesce
   await salvaPianoFunzioni([...new Set(_pianoFunzioniConfig(rep).concat(lista, [sigla]))].join(','));
-  toast('Funzione aggiunta: ' + sigla + (nome ? ' · ' + nome : ''));
-  renderPiano();
 }
 async function pianoFunzioneRimuovi(sigla) {
   if (!isAdmin()) return;
@@ -179,28 +233,15 @@ async function _pianoFunzioneSalvaNome(sigla, nome) {
   logAzione('Piano: nome funzione', sigla + ' = ' + (nome || '(nessuno)'));
   return true;
 }
-function _renderPianoMappatureCard() {
+// nomi semplici dei tipi: nel database restano PRINCIPALE, AMMESSO e PREFERITO
+const PIANO_MAPP_TIPI = { PRINCIPALE: 'Principale', AMMESSO: 'Solo se serve', PREFERITO: 'Preferito' };
+function _pianoMappTipo(t) {
+  return PIANO_MAPP_TIPI[t] || t;
+}
+function _renderPianoMappatureSez() {
   if (!isAdmin()) return '';
   let h =
-    '<div class="main-card" style="margin-top:16px"><div class="card-header">Turni per funzione · ' +
-    escP(repartoLabel(_pianoReparto())) +
-    '</div><div style="padding:10px 14px">';
-  // SPIEGAZIONE CHIARA (v428, richiesta del titolare: "non e chiaro"): su chi agisce ogni
-  // mappatura e cosa fa davvero; un solo PRINCIPALE o AMMESSO limita TUTTA la funzione
-  const pill = (col, t) => '<span class="mini-badge" style="background:' + col + ';cursor:default">' + t + '</span>';
-  h +=
-    '<div style="font-size:var(--fs-md,.875rem);line-height:1.55;margin-bottom:8px">Valgono per la <b>funzione</b> scritta nella scheda del collaboratore (SUP, HOST, BO...), per il settore aperto. Non servono per singole persone (per quelle: Regole di gruppo, <i>Turni riservati a collaboratori scelti</i>) ne per forti e deboli (livelli di Formazione).' +
-    '<div style="display:flex;flex-direction:column;gap:4px;margin-top:6px">' +
-    '<div>' +
-    pill('#2c6e49', 'PRINCIPALE') +
-    ' i turni normali della funzione: la bozza li da per primi.</div>' +
-    '<div>' +
-    pill('#8b6914', 'AMMESSO') +
-    ' solo se serve: la bozza li usa dopo tutti gli altri e solo per chi è sotto le sue ore.</div>' +
-    '<div>' +
-    pill('#1a4a7a', 'PREFERITO') +
-    ' solo una preferenza: non limita niente.</div></div>' +
-    '<p style="margin-top:6px;color:var(--c-rosso,#c0392b)"><b>Attenzione:</b> basta un turno PRINCIPALE o AMMESSO e <b>tutti</b> quelli con quella funzione fanno <b>solo</b> i turni elencati.</p></div>';
+    '<p class="sez-nota"><b>Attenzione:</b> basta un turno Principale o Solo se serve e <b>tutti</b> quelli con quella funzione fanno <b>solo</b> i turni elencati.</p>';
   const personeFz = (fz) =>
     collaboratoriCache.filter(
       (c) =>
@@ -239,26 +280,27 @@ function _renderPianoMappatureCard() {
       perFz[fz]
         .sort((a, b) => (ordine[a.tipo] || 9) - (ordine[b.tipo] || 9) || a.turno_codice.localeCompare(b.turno_codice))
         .forEach((m) => {
-          const col = m.tipo === 'PRINCIPALE' ? '#2c6e49' : m.tipo === 'AMMESSO' ? '#8b6914' : '#1a4a7a';
           h +=
-            '<span class="mini-badge" style="background:' +
-            col +
-            ';cursor:pointer" title="' +
-            m.tipo +
-            ' · clicca per rimuovere" onclick="rimuoviPianoMappatura(' +
-            m.id +
-            ')">' +
+            '<span class="mapp-chip ' +
+            String(m.tipo).toLowerCase() +
+            '"><b>' +
             escP(m.turno_codice) +
-            '</span>';
+            '</b> ' +
+            escP(_pianoMappTipo(m.tipo).toLowerCase()) +
+            '<button type="button" aria-label="Togli ' +
+            escP(m.turno_codice + ' da ' + fz) +
+            '" title="Togli" onclick="rimuoviPianoMappatura(' +
+            m.id +
+            ')">&times;</button></span>';
         });
       h += '</div>';
     });
   h +=
-    '<div class="add-tipo-row" style="margin-top:10px"><div class="field"><label>Funzione</label><select id="mp-funzione" style="padding:8px">' +
+    '<div class="add-tipo-row sez-form"><div class="field"><label for="mp-funzione">Funzione</label><select id="mp-funzione">' +
     _pianoFunzioniDi(_pianoReparto())
       .map((f) => '<option>' + escP(f) + '</option>')
       .join('') +
-    '</select></div><div class="field"><label>Turno</label><select id="mp-turno" style="padding:8px">' +
+    '</select></div><div class="field"><label for="mp-turno">Turno</label><select id="mp-turno">' +
     _pianoTurniReparto()
       .slice()
       .sort((a, b) => String(a.codice).localeCompare(String(b.codice)))
@@ -267,10 +309,20 @@ function _renderPianoMappatureCard() {
       )
       .join('') +
     '</select></div>' +
-    '<div class="field"><label>Tipo</label><select id="mp-tipo" style="padding:8px"><option>PRINCIPALE</option><option>AMMESSO</option><option>PREFERITO</option></select></div>' +
-    '<button class="btn-add-tipo" onclick="aggiungiPianoMappatura()">+ Aggiungi</button></div>';
-  h += '</div></div>';
-  return h;
+    '<div class="field"><label for="mp-tipo">Tipo</label><select id="mp-tipo">' +
+    Object.keys(PIANO_MAPP_TIPI)
+      .map((t) => '<option value="' + t + '">' + PIANO_MAPP_TIPI[t] + '</option>')
+      .join('') +
+    '</select></div><button class="btn-add-tipo" onclick="aggiungiPianoMappatura()">Aggiungi turno</button></div>';
+  return _pianoSez({
+    id: 'turni-funzione',
+    gruppo: 'Funzioni e aree',
+    titolo: 'Turni per funzione',
+    desc: 'Quali turni fa ogni funzione.',
+    come: '<b>Principale</b>: i turni normali della funzione, la bozza li dà per primi. <b>Solo se serve</b>: la bozza li usa dopo tutti gli altri e solo per chi è sotto le sue ore. <b>Preferito</b>: solo una preferenza, non limita niente. Per una singola persona si usa invece Regole di gruppo, «Turni riservati a collaboratori scelti»; per forti e deboli i livelli di Formazione.',
+    parole: 'principale ammesso preferito solo se serve sigle funzione',
+    corpo: h,
+  });
 }
 async function aggiungiPianoMappatura() {
   if (!isAdmin()) return;
@@ -283,18 +335,14 @@ async function aggiungiPianoMappatura() {
   }
   if (!_pianoTurniReparto().some((t) => String(t.codice).toUpperCase() === turno)) {
     toastErrore(
-      'Il turno ' +
-        turno +
-        ' non esiste in ' +
-        repartoLabel(_pianoReparto()) +
-        ': le mappature usano le sigle del settore',
+      'Il turno ' + turno + ' non esiste in ' + repartoLabel(_pianoReparto()) + ': si usano le sigle del settore',
     );
     return;
   }
   if (
     pianoMappatureCache.some((m) => m.funzione === fz && m.turno_codice === turno && _repartoDi(m) === _pianoReparto())
   ) {
-    toastErrore('Mappatura già presente: ' + fz + ' → ' + turno);
+    toastErrore(fz + ' ha già il turno ' + turno);
     return;
   }
   // il primo PRINCIPALE o AMMESSO limita tutta la funzione: lo si dice prima di salvare
@@ -318,12 +366,12 @@ async function aggiungiPianoMappatura() {
         (nPers === 1 ? ' potrà' : ' potranno') +
         ' fare SOLO ' +
         turno +
-        ' (e gli altri turni che aggiungerai come PRINCIPALE o AMMESSO).\n\nPer singole persone si usa invece Regole di gruppo, "Turni riservati a collaboratori scelti".\n\nConfermi?'
+        ' (e gli altri turni che aggiungerai come Principale o Solo se serve).\n\nPer singole persone si usa invece Regole di gruppo, "Turni riservati a collaboratori scelti".\n\nConfermi?'
       : 'Nessun collaboratore di ' +
         repartoLabel(_pianoReparto()) +
         ' ha la funzione ' +
         fz +
-        ': la mappatura non avrà effetto finché qualcuno non ha questa funzione.\n\nAggiungerla comunque?';
+        ': il turno non avrà effetto finché qualcuno non ha questa funzione.\n\nAggiungerla comunque?';
     if (!(await chiediConferma(testo, { titolo: 'Turni per funzione' }))) return;
   }
   try {
@@ -342,16 +390,20 @@ async function aggiungiPianoMappatura() {
       'assente',
       tipo,
     );
-    toast('Mappatura aggiunta');
+    toast('Aggiunto: ' + fz + ' → ' + turno);
     renderPiano();
   } catch (e) {
-    toastErrore('Errore nel salvataggio della mappatura: ' + (e.message || ''));
+    toastErrore('Turno non salvato: ' + (e.message || ''));
   }
 }
 async function rimuoviPianoMappatura(id) {
   if (!isAdmin()) return;
   const m = pianoMappatureCache.find((x) => x.id === id);
-  if (!m || !(await chiediConferma('Rimuovere ' + m.funzione + ' → ' + m.turno_codice + ' (' + m.tipo + ')?'))) return;
+  if (
+    !m ||
+    !(await chiediConferma('Rimuovere ' + m.funzione + ' → ' + m.turno_codice + ' (' + _pianoMappTipo(m.tipo) + ')?'))
+  )
+    return;
   try {
     await secDel('piano_mappature', 'id=eq.' + id);
     pianoMappatureCache = pianoMappatureCache.filter((x) => x.id !== id);
@@ -370,59 +422,21 @@ async function rimuoviPianoMappatura(id) {
     );
     if ((m.tipo === 'PRINCIPALE' || m.tipo === 'AMMESSO') && !limitaAncora && conFz)
       toast(
-        'Mappatura rimossa: chi ha la funzione ' +
+        'Tolto: chi ha la funzione ' +
           m.funzione +
           ' non è più limitato (segue settori, Formazione e Regole di gruppo)',
         7000,
       );
-    else toast('Mappatura rimossa');
+    else toast('Tolto: ' + m.funzione + ' → ' + m.turno_codice);
     renderPiano();
   } catch (e) {
-    toast('Errore rimozione');
+    toastErrore('Turno non tolto: ' + ((e && e.message) || ''));
   }
 }
 
-function _renderPianoImpostazioniCard() {
+function _renderPianoCompetenzeSez() {
   if (!isAdmin()) return '';
-  let h =
-    '<div class="main-card" style="margin-top:16px"><div class="card-header">Impostazioni piano</div><div style="padding:10px 14px">';
-  h +=
-    '<div class="add-tipo-row"><div class="field"><label>Ore settimanali contratto (per il saldo ore)</label><input type="number" step="0.5" id="pi-ore-sett" value="' +
-    _pianoOreSett +
-    '" style="width:90px" onchange="salvaOreSettimanali(this.value)"></div>' +
-    '<div class="field"><label title="0 = illimitati">Max cambi turno al mese</label><input type="number" min="0" max="99" value="' +
-    _pianoMaxCambi() +
-    '" style="width:80px" onchange="salvaMaxCambi(this.value)"></div>' +
-    '<div class="field" style="flex:1;min-width:260px"><label title="Indirizzo del motore avanzato sul server interno, dietro IIS (es. https://diario.casino.local/solver). Vuoto = voce nascosta, resta Prepara il mese">Motore avanzato (server interno), indirizzo</label><input type="text" id="pi-solver-url" placeholder="https://server/solver" value="' +
-    escP(window._pianoSolverUrl || '') +
-    '" onchange="salvaSolverUrl(this.value)"></div>' +
-    '<div class="field"><label title="Giorni di affiancamento (dai commenti con formazione) prima della proposta di certificazione">Giorni formazione per certificare</label><input type="number" min="1" max="30" id="imp-gg-formazione" value="' +
-    (window._pianoGgFormazione || 5) +
-    '" style="width:80px" onchange="salvaGiorniFormazione()"></div></div>';
-  // giorni weekend configurabili (come get_giorni_weekend di Turnivo)
-  const GG_LBL = ['Dom', 'Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab'];
-  const wk = _pianoGiorniWeekend();
-  h +=
-    '<p style="font-size:var(--fs-md,.875rem);font-weight:700;margin:12px 0 4px">Giorni weekend</p>' +
-    '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-bottom:6px">Colonne evidenziate in verde nel calendario e conteggio weekend nelle statistiche. La domenica ha sempre il suo colore.</p>' +
-    '<div style="display:flex;gap:12px;flex-wrap:wrap">' +
-    [1, 2, 3, 4, 5, 6, 0]
-      .map(
-        (d) =>
-          '<label style="font-size:var(--fs-sm,.8125rem)"><input type="checkbox"' +
-          (wk.includes(d) ? ' checked' : '') +
-          ' onchange="salvaGiornoWeekend(' +
-          d +
-          ',this.checked)"> ' +
-          GG_LBL[d] +
-          '</label>',
-      )
-      .join('') +
-    '</div>';
-  // competenze Formazione -> gruppi del piano
-  h +=
-    '<p data-pcfc-comp-gruppi style="font-size:var(--fs-md,.875rem);font-weight:700;margin:12px 0 4px">Competenze Formazione → aree del piano</p>' +
-    '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-bottom:6px">Per i gruppi collegati qui <b>decide la Formazione</b>: chi ha la competenza certificata è abilitato al gruppo, chi non ce l’ha ne e escluso, anche se il gruppo era fra i suoi Settori (togliere una spunta in Formazione toglie la persona da quei turni). I gruppi senza collegamento seguono i Settori della persona. "-" = nessun collegamento.</p>';
+  let h = '';
   // solo i gruppi dei turni DI QUESTO settore (i turni sono divisi per settore)
   const gruppiDisp = [
     ...new Set(
@@ -435,14 +449,14 @@ function _renderPianoImpostazioniCard() {
   const compRep0 = typeof getCompetenzeConfigAll === 'function' ? getCompetenzeConfigAll()[_pianoReparto()] || [] : [];
   const compRep = typeof _compOrdinate === 'function' ? _compOrdinate(compRep0) : compRep0;
   if (compRep.length) {
-    h += '<div style="display:flex;gap:12px;flex-wrap:wrap">';
+    h += '<div class="comp-aree">';
     compRep.forEach((k) => {
       h +=
-        '<label style="font-size:var(--fs-sm,.8125rem);display:flex;align-items:center;gap:4px">' +
+        '<label><span>' +
         escP(k.label) +
-        ' → <select onchange="salvaCompetenzaGruppo(\'' +
+        '</span><select onchange="salvaCompetenzaGruppo(\'' +
         escP(k.key) +
-        '\',this.value)" style="padding:4px;border:1px solid var(--line);border-radius:2px;background:var(--paper);color:var(--ink)"><option value="">-</option>' +
+        '\',this.value)"><option value="">nessuna area</option>' +
         gruppiDisp
           .map(
             (g) => '<option' + ((mappaCG[k.key] || '').toUpperCase() === g ? ' selected' : '') + '>' + g + '</option>',
@@ -454,18 +468,95 @@ function _renderPianoImpostazioniCard() {
             escP(mappaCG[k.key]) +
             '">' +
             escP(mappaCG[k.key]) +
-            ' (non è un gruppo di questo settore: non vale)</option>'
+            ' (non è un’area di questo settore: non vale)</option>'
           : '') +
         '</select></label>';
     });
     h += '</div>';
-  }
+  } else
+    h +=
+      '<p class="sez-nota">Questo settore non ha ancora competenze: si creano in <a href="#" onclick="switchPage(\'formazione\');return false">Formazione</a>.</p>';
   h +=
-    '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-top:10px">Le funzioni compaiono nei menu di Gestione collaboratori e nelle mappature. Preferenze per collaboratore (solo diurni, turni bloccati, giorni di lavoro...) nella card Preferenze collaboratori di questa scheda.</p>';
-  h += '</div></div>';
-  // generazione automatica (js/piano-auto.js): scheda propria, si riempie da sola
-  if (typeof _pianoAutoCardSegnaposto === 'function') h += _pianoAutoCardSegnaposto();
-  return h;
+    '<p class="sez-sottotitolo">Certificazione <span class="sez-ambito tutti">Tutti i settori</span></p><div class="add-tipo-row sez-form"><div class="field"><label for="imp-gg-formazione">Giorni di formazione per certificare</label><input type="number" min="1" max="30" id="imp-gg-formazione" value="' +
+    (window._pianoGgFormazione || 5) +
+    '" onchange="salvaGiorniFormazione()"><small>Giorni di affiancamento nel piano prima di proporre la certificazione</small></div></div>';
+  return _pianoSez({
+    id: 'competenze',
+    gruppo: 'Funzioni e aree',
+    titolo: 'Competenze e aree',
+    desc: 'Quale competenza di Formazione serve per lavorare in ogni area del piano.',
+    come: 'Per le aree collegate qui <b>decide la Formazione</b>: chi ha la competenza certificata può fare i turni di quell’area, chi non ce l’ha ne è escluso. Togliere una spunta in Formazione toglie la persona da quei turni. Le aree senza collegamento seguono le aree della persona.',
+    parole: 'formazione certificata gruppo reparto giorni di formazione certificare affiancamento',
+    corpo: '<div data-pcfc-comp-gruppi>' + h + '</div>',
+    salva: true,
+  });
+}
+function _renderPianoOreSez() {
+  if (!isAdmin()) return '';
+  const GG_LBL = ['Dom', 'Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab'];
+  const wk = _pianoGiorniWeekend();
+  return _pianoSez({
+    id: 'ore',
+    gruppo: 'Ore e calendario',
+    titolo: 'Ore, cambi e fine settimana',
+    desc: 'Ore di contratto, cambi turno al mese e giorni di fine settimana.',
+    parole: 'ore settimanali contratto saldo massimo cambi al mese weekend sabato domenica venerdi',
+    tutti: true,
+    salva: true,
+    corpo:
+      '<div class="add-tipo-row sez-form"><div class="field"><label for="pi-ore-sett">Ore settimanali di contratto</label><input type="number" step="0.5" min="1" max="60" id="pi-ore-sett" value="' +
+      _pianoOreSett +
+      '" onchange="salvaOreSettimanali(this.value)"><small>Servono per le ore dovute e il saldo</small></div>' +
+      '<div class="field"><label for="pi-max-cambi">Cambi turno al mese, al massimo</label><input type="number" min="0" max="31" id="pi-max-cambi" value="' +
+      _pianoMaxCambi() +
+      '" onchange="salvaMaxCambi(this.value)"><small>0 = nessun limite</small></div></div>' +
+      '<p class="sez-sottotitolo">Giorni di fine settimana</p><div class="wk-giorni">' +
+      [1, 2, 3, 4, 5, 6, 0]
+        .map(
+          (d) =>
+            '<label><input type="checkbox" id="pi-wk-' +
+            d +
+            '"' +
+            (wk.includes(d) ? ' checked' : '') +
+            ' onchange="salvaGiornoWeekend(' +
+            d +
+            ',this.checked)"> ' +
+            GG_LBL[d] +
+            '</label>',
+        )
+        .join('') +
+      '</div><p class="sez-aiuto">In verde nel calendario e contati nelle statistiche. La domenica ha sempre il suo colore.</p>',
+  });
+}
+// generazione automatica (js/piano-auto.js): il corpo si riempie da solo; intanto si vede l ultimo
+function _renderPianoAutoSez() {
+  if (!isAdmin() || typeof _pianoAutoCardSegnaposto !== 'function') return '';
+  return _pianoSez({
+    id: 'automatica',
+    gruppo: 'Preparazione del mese',
+    titolo: 'Generazione automatica',
+    desc: 'Il programma prepara da solo il piano del mese dopo.',
+    come: 'Dal giorno scelto in poi il primo PC con il programma aperto prepara il piano del mese dopo (vacanze, congedi, CGF, turni) e lo migliora per i minuti indicati. Se il PC si accende più tardi, lo fa appena acceso. Una sola volta per mese e settore, anche con più PC. Servono le vacanze dell’anno importate: se mancano aspetta e avvisa. Non tocca mai quello che è scritto a mano e non rifà un mese che ha già una bozza. Alla fine avvisa con una nota chi ha il permesso «Piano: preparare il mese (bozza)».',
+    parole: 'bozza automatica prepara mese riprova esecuzioni minuti',
+    tutti: true,
+    corpo: _pianoAutoCardSegnaposto(),
+  });
+}
+function _renderPianoMotoreSez() {
+  if (!isAdmin()) return '';
+  return _pianoSez({
+    id: 'motore',
+    gruppo: 'Preparazione del mese',
+    titolo: 'Motore avanzato (IT)',
+    desc: 'Indirizzo del server che calcola il piano, se l’IT lo ha attivato.',
+    parole: 'solver server interno indirizzo informatica',
+    tutti: true,
+    salva: true,
+    corpo:
+      '<div class="add-tipo-row sez-form"><div class="field" style="flex:1;min-width:240px"><label for="pi-solver-url">Indirizzo</label><input type="text" id="pi-solver-url" placeholder="https://server/solver" value="' +
+      escP(window._pianoSolverUrl || '') +
+      '" onchange="salvaSolverUrl(this.value)"><small>Vuoto = non usato: resta «Prepara il mese»</small></div></div>',
+  });
 }
 // Cambi RICHIESTI nel mese per collaboratore (dal Registro: nel log dello
 // scambio il richiedente è il primo nome). Chi ACCETTA non consuma il limite.
@@ -1053,8 +1144,8 @@ async function salvaMaxCambi(v) {
     return;
   }
   const prima = window._pianoMaxCambiCfg;
+  if (!(await salvaImp('piano_max_cambi_mese', String(n)))) return renderPiano();
   window._pianoMaxCambiCfg = n;
-  if (!(await salvaImp('piano_max_cambi_mese', String(n)))) return;
   logAzione('Piano: max cambi mese', (prima != null ? prima : 'vuoto') + ' \u2192 ' + n);
   _pianoRegistraModifica(
     'Impostazioni',
@@ -1076,8 +1167,8 @@ async function salvaGiornoWeekend(dow, attivo) {
   if (attivo && !wk.includes(dow)) wk.push(dow);
   if (!attivo) wk = wk.filter((x) => x !== dow);
   const primaW = _pianoGiorniWeekend().join(',');
+  if (!(await salvaImp('piano_giorni_weekend', JSON.stringify(wk)))) return renderPiano();
   window._pianoWeekendCfg = wk;
-  if (!(await salvaImp('piano_giorni_weekend', JSON.stringify(wk)))) return;
   const _gg = ['domenica', 'lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato'];
   const nomi = (v) =>
     v
@@ -1096,8 +1187,8 @@ async function salvaCompetenzaGruppo(chiave, gruppo) {
   const cfg = Object.assign({}, window._pianoCompGruppiCfg || {});
   const primaG = cfg[chiave] || 'nessuno';
   cfg[chiave] = gruppo || '';
+  if (!(await salvaImp('piano_competenze_gruppi', JSON.stringify(cfg)))) return renderPiano();
   window._pianoCompGruppiCfg = cfg;
-  if (!(await salvaImp('piano_competenze_gruppi', JSON.stringify(cfg)))) return;
   logAzione('Piano: competenza-gruppo', chiave + ': ' + primaG + ' \u2192 ' + (gruppo || 'nessuno'));
   _pianoRegistraModifica('Impostazioni', chiave, 'gruppo di turni', primaG, gruppo || 'nessuno');
   toast('Salvato \u00b7 ' + chiave + ': ' + primaG + ' \u2192 ' + (gruppo || 'nessuno'));
@@ -1111,8 +1202,8 @@ async function salvaOreSettimanali(v) {
     return;
   }
   const primaO = _pianoOreSett;
+  if (!(await salvaImp('piano_ore_settimanali', String(n)))) return renderPiano();
   _pianoOreSett = n;
-  if (!(await salvaImp('piano_ore_settimanali', String(n)))) return;
   logAzione('Piano: ore settimanali', primaO + ' \u2192 ' + n);
   _pianoRegistraModifica('Impostazioni', 'Orario', 'ore settimanali', primaO, n);
   toast('Salvato \u00b7 ore settimanali: ' + primaO + ' \u2192 ' + n);
@@ -1379,42 +1470,41 @@ function scaricaTemplatePiano(tipo) {
       'template_timbrature.csv',
       _csv([
         ['Nome', 'Data', 'Entrata', 'Uscita'],
-        ['Bushi Musa', ym + '-01', '14:00', '22:15'],
+        ['Rossi Mario', ym + '-01', '14:00', '22:15'],
       ]),
     );
   }
 }
-function _renderPianoImportExportCard() {
+function _renderPianoEsportaSez() {
   if (!puoGestirePiano()) return '';
-  const btn = (testo, onclick, colore) =>
-    // pulsanti neutri (v440): il colore resta solo dove ha un significato
-    '<button class="btn-export" style="font-size:var(--fs-sm,.8125rem);padding:4px 12px" onclick="' +
-    onclick +
-    '">' +
-    testo +
-    '</button>';
-  let h =
-    '<div class="main-card" style="margin-top:16px"><div class="card-header">Import / Export dati</div><div style="padding:10px 14px">';
-  h +=
-    '<p style="font-size:var(--fs-md,.875rem);font-weight:700;margin-bottom:6px">Esporta (CSV, apribile in Excel)</p><div style="display:flex;gap:8px;flex-wrap:wrap">';
-  h += btn('Piano del mese', "esportaPianoDati('piano')");
-  h += btn('Fabbisogno del mese', "esportaPianoDati('fabbisogno')");
-  h += btn('Collaboratori', "esportaPianoDati('collaboratori')");
-  h += btn('Turni', "esportaPianoDati('turni')");
-  h += btn('Codici speciali', "esportaPianoDati('codici')");
-  h += btn('Vacanze anno', "esportaPianoDati('vacanze')");
-  h += btn('Timbrature del mese', "esportaPianoDati('timbrature')");
-  h += '</div>';
-  h +=
-    '<p style="font-size:var(--fs-md,.875rem);font-weight:700;margin:12px 0 6px">Template per l\'import</p><div style="display:flex;gap:8px;flex-wrap:wrap">';
-  h += btn('Template fabbisogno', "scaricaTemplatePiano('fabbisogno')", '#2c6e49');
-  h += btn('Template vacanze', "scaricaTemplatePiano('vacanze')", '#2c6e49');
-  h += btn('Template timbrature', "scaricaTemplatePiano('timbrature')", '#2c6e49');
-  h += '</div>';
-  h +=
-    '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-top:8px">Gli import si fanno nelle rispettive schermate: fabbisogno nel Calendario, vacanze nella tab Vacanze, timbrature nella tab Timbrature (o in automatico dalla timbratrice). L\'export copre anche il backup completo in Impostazioni del Diario.</p>';
-  h += '</div></div>';
-  return h;
+  const btn = (testo, onclick) =>
+    '<button type="button" class="btn-secondario" onclick="' + onclick + '">' + testo + '</button>';
+  const riga = (l) => '<div class="settings-btn-row">' + l.join('') + '</div>';
+  return _pianoSez({
+    id: 'esporta',
+    gruppo: 'Analisi e file',
+    titolo: 'Esporta e modelli',
+    desc: 'Scarica i dati in Excel e i modelli da compilare per l’importazione.',
+    come: 'I file si importano nelle loro schermate: fabbisogno e piano nel Calendario, vacanze in Vacanze, timbrature in Timbrature (o da sole dalla timbratrice). La copia completa di tutti i dati è in Impostazioni generali › Dati e sistema.',
+    parole: 'importa esporta excel csv file template modello scarica import export',
+    corpo:
+      '<p class="sez-sottotitolo">Esporta per Excel</p>' +
+      riga([
+        btn('Piano del mese', "esportaPianoDati('piano')"),
+        btn('Fabbisogno del mese', "esportaPianoDati('fabbisogno')"),
+        btn('Collaboratori', "esportaPianoDati('collaboratori')"),
+        btn('Turni', "esportaPianoDati('turni')"),
+        btn('Codici speciali', "esportaPianoDati('codici')"),
+        btn('Vacanze dell’anno', "esportaPianoDati('vacanze')"),
+        btn('Timbrature del mese', "esportaPianoDati('timbrature')"),
+      ]) +
+      '<p class="sez-sottotitolo">Modelli vuoti da compilare</p>' +
+      riga([
+        btn('Fabbisogno', "scaricaTemplatePiano('fabbisogno')"),
+        btn('Vacanze', "scaricaTemplatePiano('vacanze')"),
+        btn('Timbrature', "scaricaTemplatePiano('timbrature')"),
+      ]),
+  });
 }
 
 const _REGOLE_GRUPPO_TIPI = {
@@ -2900,7 +2990,7 @@ function _pianoValidaRegolaGruppo(gruppo, tipo, valore, settore) {
         ctx.label +
         ': ' +
         ignote.join(', ') +
-        ' (Impostazioni del piano, Funzioni disponibili)'
+        ' (Piano › Impostazioni › Funzioni del settore)'
       );
     return null;
   }
@@ -3558,40 +3648,12 @@ async function eliminaCongedoNp(id) {
     toastErrore('Errore: ' + (e.message || ''));
   }
 }
-function _renderPianoPreferenzeCard() {
+function _renderPianoPreferenzeSez() {
   if (!puoVedereStoricoHr()) return '';
   const collabs = collaboratoriCache
     .filter((c) => c.attivo !== false && _pianoAppartieneAlReparto(c))
     .sort((a, b) => a.nome.localeCompare(b.nome));
-  let h =
-    '<div class="main-card" style="margin-top:16px"><div class="card-header">Preferenze collaboratori · ' +
-    escP(repartoLabel(_pianoReparto())) +
-    '</div><div style="padding:10px 14px">';
-  // turni bloccati di partenza e requisiti (solo amministratore)
-  if (isAdmin()) {
-    const rep = _pianoReparto();
-    const bc = _pianoBloccatiCfg(rep);
-    const inp = (id, campo, val, ph, w) =>
-      '<input type="text" id="' +
-      id +
-      '" value="' +
-      escP(val) +
-      '" placeholder="' +
-      ph +
-      '" onchange="salvaBloccatiNuovi(\'' +
-      campo +
-      '\',this.value)" style="width:' +
-      w +
-      'px;padding:3px 6px;border:1px solid var(--line);border-radius:2px;background:var(--paper);color:var(--ink)">';
-    h +=
-      '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px;padding:8px 10px;background:var(--paper2);border-radius:3px;font-size:var(--fs-md,.875rem)">' +
-      '<label for="pref-bloccati-nuovi">Turni bloccati</label>' +
-      inp('pref-bloccati-nuovi', 'codici', bc.codici, 'Es: S1, S3', 100) +
-      '<label for="pref-bloccati-gruppi" title="Reparti dei turni: competenza certificata in Formazione oppure turni di quel reparto nel piano dell’ultimo anno">a chi non copre</label>' +
-      inp('pref-bloccati-gruppi', 'gruppi', bc.gruppi, 'Es: SALA, REC, CASSA', 150) +
-      '<button class="btn-act" onclick="pianoBloccaSenzaRequisiti()" title="Mostra chi oggi non ha i requisiti e, dopo la conferma, aggiunge i turni bloccati">Applica ora</button>' +
-      '<span style="flex-basis:100%;font-size:var(--fs-xs,.75rem);color:var(--muted)">I collaboratori nuovi partono con questi turni bloccati (all’import Excel non chi nel file fa già tutti quei reparti); poi si cambiano con Modifica nella loro riga.</span></div>';
-  }
+  let h = '';
   const conPref = collabs.filter((c) => _prefRiassunto(c).length).length;
   h +=
     '<div class="pref-barra"><input type="text" id="pref-collab-cerca" class="piano-cerca campo-cerca" placeholder="Cerca collaboratore..." oninput="_filtraPrefCollab(this.value)"><label><input type="checkbox" id="pref-solo"' +
@@ -3733,8 +3795,8 @@ function _renderPianoPreferenzeCard() {
         testo(c, 'accompagnamento_settori', c.accompagnamento_settori || '', 'es. REC'),
       ) +
       campo(
-        'Reparti extra',
-        'Altri reparti in cui lavora: appare anche nei loro piani e le ore si sommano. Si imposta qui e in Gestione collaboratori (stessa finestra)',
+        'Copre anche',
+        'Altri settori in cui lavora: appare anche nei loro piani e le ore si sommano. Si imposta qui e in Gestione collaboratori (stessa finestra)',
         typeof apriCoperturaCollab === 'function'
           ? '<button type="button" class="btn-act" onclick="apriCoperturaCollab(' +
               c.id +
@@ -3751,10 +3813,57 @@ function _renderPianoPreferenzeCard() {
       '</div></td></tr>';
   });
   h += '</tbody></table></div></fieldset>';
-  h +=
-    '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-top:6px">"Solo diurni" e i turni bloccati vengono rispettati dalla bozza automatica. Funzione e percentuale si modificano in Impostazioni del Diario → Gestione collaboratori; i <b>Settori</b> derivano dalle competenze certificate in <b>Formazione</b> (spunta = idoneo, sola lettura qui).</p>';
-  h += '</div></div>';
-  return h;
+  return _pianoSez({
+    id: 'preferenze',
+    gruppo: 'Persone',
+    titolo: 'Preferenze collaboratori',
+    desc: 'Le eccezioni di ogni persona: giorni di lavoro, turni bloccati o consentiti, solo diurni.',
+    come: 'La bozza e i controlli rispettano queste scelte. Funzione e percentuale si cambiano in Impostazioni generali › Gestione collaboratori; le <b>aree abilitate</b> vengono dalle competenze certificate in <b>Formazione</b> e qui si leggono soltanto.',
+    parole: 'giorni garantiti notturni vietati affiancato accoglienza reparti extra turni solo a mano preferisce',
+    corpo: h,
+  });
+}
+// turni che i collaboratori nuovi non ricevono finche non coprono certe aree
+function _renderPianoBloccatiSez() {
+  if (!isAdmin()) return '';
+  const bc = _pianoBloccatiCfg(_pianoReparto());
+  const inp = (id, campo, et, val, ph, aiuto) =>
+    '<div class="field"><label for="' +
+    id +
+    '">' +
+    et +
+    '</label><input type="text" id="' +
+    id +
+    '" value="' +
+    escP(val) +
+    '" placeholder="' +
+    ph +
+    '" onchange="salvaBloccatiNuovi(\'' +
+    campo +
+    '\',this.value)"><small>' +
+    aiuto +
+    '</small></div>';
+  return _pianoSez({
+    id: 'bloccati',
+    gruppo: 'Persone',
+    titolo: 'Turni bloccati ai nuovi',
+    desc: 'I turni che un collaboratore nuovo non riceve finché non copre certe aree.',
+    come: 'I collaboratori nuovi partono con questi turni bloccati; poi si cambiano nella loro riga di Preferenze collaboratori. Importando un piano da Excel non si bloccano a chi nel file fa già tutte quelle aree. Un’area è coperta con la competenza certificata in Formazione oppure con turni di quell’area nell’ultimo anno.',
+    parole: 'nuovo allievo s1 s3 applica requisiti',
+    salva: true,
+    corpo:
+      '<div class="add-tipo-row sez-form">' +
+      inp('pref-bloccati-nuovi', 'codici', 'Turni bloccati', bc.codici, 'es. S1, S3', 'Sigle separate da virgola') +
+      inp(
+        'pref-bloccati-gruppi',
+        'gruppi',
+        'A chi non copre',
+        bc.gruppi,
+        'es. SALA, REC, CASSA',
+        'Aree separate da virgola',
+      ) +
+      '</div><p class="sez-sottotitolo">Collaboratori di oggi</p><p class="sez-aiuto">Mostra chi non copre ancora quelle aree e, solo dopo la conferma, gli blocca i turni.</p><button type="button" class="btn-secondario" onclick="pianoBloccaSenzaRequisiti()">Controlla e applica</button>',
+  });
 }
 // RIASSUNTO DELLE PREFERENZE (v484): si vedono solo le eccezioni; i campi si aprono con Modifica.
 // Prima 14 colonne di caselle quasi tutte vuote per ogni persona.

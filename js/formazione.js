@@ -1265,7 +1265,7 @@ function renderFormazione() {
       '<th class="num' +
       (lvK ? '' : ' fz-col-spec') +
       '"' +
-      (cc ? ' style="background:' + cc + ' !important;color:#000"' : '') +
+      (cc ? ' style="background:' + cc + ' !important;color:' + _briefTestoSu(cc) + '"' : '') +
       ' title="' +
       _escAttr(lvK ? 'Livello ' + lvK + ' della scala' : 'Specialità: non conta per il livello') +
       '">' +

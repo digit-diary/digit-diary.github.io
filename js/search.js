@@ -417,11 +417,28 @@ const RG_FUNZIONI = [
   [
     'Preferenze collaboratori',
     'giorni di lavoro turni preferiti bloccati',
-    { tab: 'impostazioni', card: 'Preferenze' },
+    { tab: 'impostazioni', pimp: 'pimp-preferenze' },
   ],
-  ['Turni per funzione', 'mappature supervisor host', { tab: 'impostazioni', card: 'Turni per funzione' }],
-  ['Funzioni del settore', 'ruoli supervisor back office', { tab: 'impostazioni', card: 'Funzioni del settore' }],
-  ['Importa ed esporta il piano', 'excel file import export', { tab: 'impostazioni', card: 'Import' }],
+  [
+    'Turni per funzione',
+    'mappature supervisor host principale preferito',
+    { tab: 'impostazioni', pimp: 'pimp-turni-funzione' },
+  ],
+  ['Funzioni del settore', 'ruoli supervisor back office', { tab: 'impostazioni', pimp: 'pimp-funzioni' }],
+  ['Turni bloccati ai nuovi', 'collaboratori nuovi s1 s3 requisiti', { tab: 'impostazioni', pimp: 'pimp-bloccati' }],
+  [
+    'Competenze e aree',
+    'formazione gruppo giorni di formazione certificare',
+    { tab: 'impostazioni', pimp: 'pimp-competenze' },
+  ],
+  [
+    'Ore, cambi e fine settimana',
+    'ore settimanali contratto massimo cambi al mese weekend',
+    { tab: 'impostazioni', pimp: 'pimp-ore' },
+  ],
+  ['Generazione automatica', 'bozza da sola prepara mese dopo', { tab: 'impostazioni', pimp: 'pimp-automatica' }],
+  ['Motore avanzato', 'solver server interno it', { tab: 'impostazioni', pimp: 'pimp-motore' }],
+  ['Esporta e modelli', 'importa excel file import export template csv', { tab: 'impostazioni', pimp: 'pimp-esporta' }],
 ];
 const _rgPuo = (k) => isAdmin() || (typeof puoModificare === 'function' && puoModificare(k));
 const _rgSemplice = (t) =>
@@ -493,6 +510,7 @@ function _rgFunzioneVai(i) {
       setTimeout(() => {
         if (_pianoTab !== d.tab) return;
         if (d.fai) d.fai();
+        if (d.pimp) return _settingsVai(d.pimp);
         if (!d.card) return;
         navEvidenzia(() =>
           [...document.querySelectorAll('#piano-content .card-header')]

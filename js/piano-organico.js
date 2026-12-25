@@ -37,22 +37,25 @@ async function organicoImpostaAttivo(on) {
 }
 
 // interruttore (solo amministratore) in Piano > Impostazioni
-function _renderOrganicoInterruttoreCard() {
+function _renderOrganicoSez() {
   if (!isAdmin()) return '';
   const on = organicoAttivo();
-  return (
-    '<div class="main-card" style="margin-top:16px"><div class="card-header">Analisi organico</div><div style="padding:10px 14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">' +
-    '<span style="font-size:var(--fs-md,.875rem)">La scheda <b>Organico</b> del Piano e <b style="color:' +
-    (on ? 'var(--c-verde,#2c6e49)' : 'var(--c-rosso,#c0392b)') +
-    '">' +
-    (on ? 'attiva' : 'disattivata') +
-    '</b>. Chi la vede si decide in Visibilità e permessi (Piano · Organico).</span>' +
-    '<button class="btn-export" onclick="organicoImpostaAttivo(' +
-    (on ? 'false' : 'true') +
-    ')">' +
-    (on ? 'Disattiva' : 'Attiva') +
-    '</button></div></div>'
-  );
+  return _pianoSez({
+    id: 'organico',
+    gruppo: 'Analisi e file',
+    titolo: 'Analisi organico',
+    desc: 'Mostra o nasconde la scheda Organico del Piano.',
+    parole: 'quante persone servono personale attiva disattiva',
+    tutti: true,
+    corpo:
+      '<p>La scheda Organico è <b>' +
+      (on ? 'attiva' : 'spenta') +
+      '</b>. Chi la vede si decide in Impostazioni generali › Visibilità e permessi.</p><button type="button" class="btn-secondario" id="pi-organico" onclick="organicoImpostaAttivo(' +
+      (on ? 'false' : 'true') +
+      ')">' +
+      (on ? 'Spegni' : 'Attiva') +
+      '</button>',
+  });
 }
 
 const _orgOre = (x) => (Math.round(x || 0) || 0).toLocaleString('de-CH');

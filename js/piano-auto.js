@@ -488,7 +488,7 @@ async function _pianoAutoCoperture(repT, ym, righe) {
 function _pianoAutoCardSegnaposto() {
   if (!isAdmin()) return '';
   setTimeout(() => pianoAutoRenderCard(), 0);
-  return '<div id="pa-card"></div>';
+  return '<div id="pa-card">' + (window._paCardHtml || '<p class="sez-aiuto">Caricamento…</p>') + '</div>';
 }
 
 async function pianoAutoRenderCard() {
@@ -499,46 +499,39 @@ async function pianoAutoRenderCard() {
     st = await _rpcSicura('piano_auto_stato', { p_token: getOpToken() });
   } catch (e) {
     el.innerHTML =
-      '<div class="main-card" style="margin-top:16px"><div class="card-header">Generazione automatica del piano</div>' +
-      '<div style="padding:10px 14px;color:var(--muted)">Non disponibile: manca l’aggiornamento del database 20260894 (vedi cartella IT).</div></div>';
+      '<p class="sez-nota">Non disponibile: manca l’aggiornamento del database 20260894 (vedi cartella IT).</p>';
     return;
   }
   const cfg = (st && st.config) || {};
   const es = (st && st.esecuzioni) || [];
   const mese = st && st.mese_prossimo;
-  const sel = 'padding:4px;border:1px solid var(--line);border-radius:2px;background:var(--paper);color:var(--ink)';
   let h =
-    '<div class="main-card" style="margin-top:16px"><div class="card-header">Generazione automatica del piano</div><div style="padding:10px 14px">' +
-    '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-bottom:8px;line-height:1.5">Dal giorno scelto in poi il primo PC con il programma aperto genera il piano del mese dopo (vacanze, congedi, CGF, turni) e lo migliora per i minuti indicati. Se il PC si accende più tardi, la fa appena acceso. Una sola volta per mese e settore, anche con più PC accesi. Serve che le vacanze dell’anno siano importate: se mancano aspetta e avvisa. Non tocca mai gli inserimenti a mano; se il mese ha già una bozza non la rifa. Alla fine avvisa con una nota chi ha il permesso "Piano: preparare il mese (bozza)". Prossimo mese da generare: <b>' +
+    '<p class="sez-aiuto">Prossimo mese da preparare: <b>' +
     escP(_pianoAutoMeseLabel(mese || '')) +
-    '</b>.</p>' +
-    '<div style="overflow-x:auto"><table class="tbl-semplice" style="border-collapse:collapse;font-size:var(--fs-sm,.8125rem)"><thead><tr>' +
-    '<th style="text-align:left;padding:4px 8px">Settore</th><th style="padding:4px 8px">Attiva</th><th style="padding:4px 8px">Dal giorno</th><th style="padding:4px 8px">Migliora per</th><th style="text-align:left;padding:4px 8px">Questo mese</th></tr></thead><tbody>';
+    '</b>.</p><table class="tbl-semplice tab-schede pa-tab"><thead><tr><th>Settore</th><th>Attiva</th><th>Dal giorno</th><th>Migliora per</th><th>Questo mese</th></tr></thead><tbody>';
   getReparti().forEach((rp) => {
     const c = cfg[rp.key] || {};
     const g = c.giorno == null ? 5 : parseInt(c.giorno);
     const m = c.minuti == null ? 3 : parseInt(c.minuti);
     const e = es.find((x) => x.reparto_dip === rp.key && x.mese === mese);
     h +=
-      '<tr><td style="padding:4px 8px">' +
+      '<tr><td><b>' +
       escP(rp.label || rp.key) +
-      '</td><td style="text-align:center;padding:4px 8px"><input type="checkbox"' +
+      '</b></td><td data-l="Attiva"><input type="checkbox" aria-label="Attiva in ' +
+      escP(rp.label || rp.key) +
+      '"' +
       (c.attivo ? ' checked' : '') +
       ' onchange="pianoAutoSalva(\'' +
       escP(rp.key) +
       "','attivo',this.checked)\"></td>" +
-      '<td style="padding:4px 8px"><select style="' +
-      sel +
-      '" onchange="pianoAutoSalva(\'' +
+      '<td data-l="Dal giorno"><select onchange="pianoAutoSalva(\'' +
       escP(rp.key) +
       "','giorno',this.value)\">";
     for (let d = 1; d <= 28; d++)
       h += '<option value="' + d + '"' + (g === d ? ' selected' : '') + '>' + d + '</option>';
     h += '<option value="0"' + (g === 0 ? ' selected' : '') + '>ultimo del mese</option></select></td>';
     h +=
-      '<td style="padding:4px 8px"><select style="' +
-      sel +
-      '" onchange="pianoAutoSalva(\'' +
+      '<td data-l="Migliora per"><select onchange="pianoAutoSalva(\'' +
       escP(rp.key) +
       "','minuti',this.value)\">" +
       [
@@ -550,14 +543,13 @@ async function pianoAutoRenderCard() {
       ]
         .map((o) => '<option value="' + o[0] + '"' + (m === o[0] ? ' selected' : '') + '>' + o[1] + '</option>')
         .join('') +
-      '</select></td><td style="padding:4px 8px">' +
+      '</select></td><td data-l="Questo mese">' +
       _pianoAutoStatoHtml(e, c) +
       '</td></tr>';
   });
-  h += '</tbody></table></div>';
+  h += '</tbody></table><p class="sez-salva">Si salva da solo appena cambi.</p>';
   if (es.length) {
-    h +=
-      '<p style="font-size:var(--fs-md,.875rem);font-weight:700;margin:14px 0 4px">Ultime esecuzioni</p><div style="display:flex;flex-direction:column;gap:6px">';
+    h += '<p class="sez-sottotitolo">Ultime esecuzioni</p><div style="display:flex;flex-direction:column;gap:6px">';
     es.forEach((x) => {
       const msg = (x.esito && x.esito.messaggio) || '';
       h +=
@@ -580,9 +572,8 @@ async function pianoAutoRenderCard() {
     });
     h += '</div>';
   }
-  h += '</div></div>';
+  window._paCardHtml = h;
   el.innerHTML = h;
-  if (typeof initCardRichiudibili === 'function') initCardRichiudibili('pa-card', []);
 }
 
 const _PIANO_AUTO_STATI = {

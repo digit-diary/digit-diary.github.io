@@ -375,7 +375,7 @@ function pcfcVai(i) {
           escP(fz) +
           ' evidenziata. Per dargli ' +
           escP(cod) +
-          ' aggiungilo qui sotto (già compilato) come AMMESSO o PRINCIPALE.'
+          ' aggiungilo qui sotto (già compilato) come Principale o Solo se serve.'
         : ' Funzione ' + escP(fz) + ' evidenziata.';
     trova = () => {
       const els = document.querySelectorAll('[data-mapp-fz="' + CSS.escape(fz) + '"]');

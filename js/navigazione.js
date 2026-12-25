@@ -136,13 +136,18 @@ function _navEvidenziaPasso(trova, gen, tentativi, scorri) {
       c.classList.remove('card-collapsed');
       c = c.parentElement && c.parentElement.closest('.card-collapsed');
     }
+    // Impostazioni (generali e del Piano): si apre la sezione che lo contiene
+    const sez = el.closest('.settings-section[data-fuori-gruppo]');
+    if (sez && typeof _settingsApri === 'function') _settingsApri(sez.id);
     el.classList.add('nav-evidenza');
   });
   if (scorri)
     setTimeout(() => {
       if (gen !== _navEvidGen) return;
       try {
-        els[0].scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+        // piu alto dello schermo: dall inizio (al centro il titolo restava fuori vista)
+        const alto = els[0].getBoundingClientRect().height > window.innerHeight * 0.8;
+        els[0].scrollIntoView({ behavior: 'smooth', block: alto ? 'start' : 'center', inline: 'nearest' });
       } catch (e) {
         els[0].scrollIntoView();
       }

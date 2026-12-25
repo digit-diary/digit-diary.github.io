@@ -4497,10 +4497,7 @@ async function pianoCreditiDettaglio(i) {
     righe.push('Saldo ore ' + u.anno + ': ' + d.saldoOre + ' h, riporto più i mesi con un piano (scheda Saldo).');
   if (d.recMese != null)
     righe.push('Recupero ore di ' + u.meseLbl + ': ' + d.recMese + ' h di scostamenti (scheda Recupero ore).');
-  if (d.cnp)
-    righe.push(
-      'Congedo non pagato nell’anno: ' + d.cnp + ' giorni (scheda Impostazioni del Piano, Congedi non pagati).',
-    );
+  if (d.cnp) righe.push('Congedo non pagato nell’anno: ' + d.cnp + ' giorni (scheda Congedi del Piano).');
   await mostraAvviso(d.nome + '\n\n' + righe.join('\n\n'));
 }
 function pianoCreditiStampa() {

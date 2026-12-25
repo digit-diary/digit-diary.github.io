@@ -2838,6 +2838,9 @@ function initCardRichiudibili(rootId, aperteDefault) {
     h.addEventListener('click', (e) => {
       if (e.target.closest('button, input, select, a, label')) return;
       card.classList.toggle('card-collapsed');
+      try {
+        stato = JSON.parse(localStorage.getItem('_sezioni_aperte') || '{}');
+      } catch (err) {}
       stato[key] = !card.classList.contains('card-collapsed');
       try {
         localStorage.setItem('_sezioni_aperte', JSON.stringify(stato));
@@ -2868,10 +2871,44 @@ const SETTINGS_PIANO = [
   ['festivi', 'Festivi e orari di chiusura', 'festivita vigilia cgf chiusura'],
   [
     'impostazioni',
-    'Preferenze e impostazioni del piano',
-    'turni bloccati consentiti vietati giorni di lavoro garantiti solo diurni notturni affiancato funzioni turni per funzione generazione automatica importa esporta organico',
+    'Preferenze collaboratori',
+    'turni bloccati consentiti vietati giorni di lavoro garantiti solo diurni notturni affiancato',
+    'pimp-preferenze',
+  ],
+  [
+    'impostazioni',
+    'Funzioni e turni per funzione',
+    'ruoli supervisor croupier principale preferito competenze aree',
+    'pimp-funzioni',
+  ],
+  [
+    'impostazioni',
+    'Ore, generazione automatica, esporta',
+    'ore settimanali cambi weekend generazione automatica importa esporta modelli organico motore',
+    'pimp-ore',
   ],
 ];
+// UN MOTORE, DUE PAGINE (25/12/2026): Impostazioni generali e Piano › Impostazioni. Le due pagine
+// stanno insieme nel documento: ognuna ha il suo elenco, la sua ricerca e la sua sezione ricordata
+const IMP_GENERALI = {
+  page: 'page-impostazioni',
+  nav: 'settings-indice',
+  mem: 'settings_sezione',
+  cerca: 'imp-cerca',
+  gruppi: SETTINGS_GRUPPI,
+};
+const IMP_PIANO = {
+  page: 'piano-config',
+  nav: 'piano-imp-indice',
+  mem: 'piano_imp_sezione',
+  cerca: 'piano-imp-cerca',
+  gruppi: ['Persone', 'Funzioni e aree', 'Ore e calendario', 'Preparazione del mese', 'Analisi e file'],
+};
+// pagina a cui appartiene una sezione
+function _impDi(id) {
+  const el = document.getElementById(id);
+  return el && el.closest('#' + IMP_PIANO.page) ? IMP_PIANO : IMP_GENERALI;
+}
 // ricerca senza accenti ne maiuscole: "visibilita" trova Visibilità
 function cercaNorma(t) {
   return String(t == null ? '' : t)
@@ -2879,8 +2916,8 @@ function cercaNorma(t) {
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase();
 }
-function _settingsGruppiVisibili() {
-  const page = document.getElementById('page-impostazioni');
+function _settingsGruppiVisibili(k) {
+  const page = document.getElementById((k || IMP_GENERALI).page);
   const perGruppo = {};
   if (!page) return perGruppo;
   page.querySelectorAll('.settings-section').forEach((sec, i) => {
@@ -2896,29 +2933,53 @@ function _settingsGruppiVisibili() {
 // parole con cui si puo cercare una sezione: titolo, descrizione e i sinonimi di Cerca ovunque
 function _settingsParole(v) {
   const sin = (typeof RG_FUNZIONI !== 'undefined' ? RG_FUNZIONI : [])
-    .filter((f) => f[2] && f[2].sez && v.titolo.toLowerCase().startsWith(f[2].sez.toLowerCase()))
+    .filter(
+      (f) =>
+        f[2] &&
+        ((f[2].sez && v.titolo.toLowerCase().startsWith(f[2].sez.toLowerCase())) || (f[2].pimp && f[2].pimp === v.id)),
+    )
     .map((f) => f[0] + ' ' + f[1])
     .join(' ');
   const testi = [...v.el.querySelectorAll('.sez-desc, .sez-come p, .sez-sottotitolo')].map((x) => x.textContent);
-  return cercaNorma(v.titolo + ' ' + sin + ' ' + testi.join(' '));
+  return cercaNorma(v.titolo + ' ' + sin + ' ' + (v.el.dataset.parole || '') + ' ' + testi.join(' '));
 }
-function _settingsAggiornaIndice() {
-  const nav = document.getElementById('settings-indice');
-  const page = document.getElementById('page-impostazioni');
+function _settingsAggiornaIndice(k) {
+  k = k === IMP_PIANO ? IMP_PIANO : IMP_GENERALI;
+  const nav = document.getElementById(k.nav);
+  const page = document.getElementById(k.page);
   if (!nav || !page) return;
-  const perGruppo = _settingsGruppiVisibili();
-  const gruppi = SETTINGS_GRUPPI.filter((g) => perGruppo[g] && perGruppo[g].length);
+  const perGruppo = _settingsGruppiVisibili(k);
+  const gruppi = k.gruppi.filter((g) => perGruppo[g] && perGruppo[g].length);
   if (!gruppi.length) {
     nav.innerHTML = '';
     return;
   }
   const tutte = gruppi.map((g) => perGruppo[g]).flat();
-  const cerca = (document.getElementById('imp-cerca') || {}).value || '';
-  const piano = SETTINGS_PIANO.filter(
-    ([k]) => typeof pianoTabVisibile === 'function' && isVis('piano') && pianoTabVisibile(k),
-  );
+  // una sola voce: niente elenco, la sezione a tutta larghezza
+  page.classList.toggle('imp-una', tutte.length === 1);
+  // il testo cercato resta anche se la pagina e stata ridisegnata (Piano)
+  const cerca = (document.getElementById(k.cerca) || {}).value || k.testo || '';
+  const piano =
+    k === IMP_GENERALI
+      ? SETTINGS_PIANO.filter(
+          ([t, , , sez]) =>
+            typeof pianoTabVisibile === 'function' &&
+            isVis('piano') &&
+            pianoTabVisibile(t) &&
+            (!sez || sez === 'pimp-preferenze' || isAdmin()),
+        )
+      : [];
+  const arg = k === IMP_PIANO ? ',IMP_PIANO' : '';
   let h =
-    '<input type="search" id="imp-cerca" class="imp-cerca" placeholder="Cerca un’impostazione..." aria-label="Cerca un’impostazione" autocomplete="off" oninput="_settingsCerca(this.value)" onkeydown="if(event.key===\'Enter\')_settingsCercaApri()">' +
+    '<input type="search" id="' +
+    k.cerca +
+    '" class="imp-cerca"' +
+    (tutte.length < 3 ? ' hidden' : '') +
+    ' placeholder="Cerca un’impostazione..." aria-label="Cerca un’impostazione" autocomplete="off" oninput="_settingsCerca(this.value' +
+    arg +
+    ')" onkeydown="if(event.key===\'Enter\')_settingsCercaApri(' +
+    arg.substring(1) +
+    ')">' +
     '<select class="imp-scegli" aria-label="Sezione delle impostazioni" onchange="_settingsMostra(this.value)">' +
     gruppi
       .map(
@@ -2932,7 +2993,11 @@ function _settingsAggiornaIndice() {
       .join('') +
     (piano.length
       ? '<optgroup label="Piano di lavoro">' +
-        piano.map(([k, t]) => '<option value="piano:' + k + '">' + escP(t) + ' ›</option>').join('') +
+        piano
+          .map(
+            ([t, nome, , sez]) => '<option value="piano:' + t + ':' + (sez || '') + '">' + escP(nome) + ' ›</option>',
+          )
+          .join('') +
         '</optgroup>'
       : '') +
     '</select><div class="imp-elenco">';
@@ -2957,13 +3022,15 @@ function _settingsAggiornaIndice() {
       '<div class="imp-gruppo"><div class="imp-gruppo-tit">Piano di lavoro</div>' +
       piano
         .map(
-          ([k, t, parole]) =>
+          ([t, nome, parole, sez]) =>
             '<button type="button" class="imp-voce imp-voce-piano" title="Si apre nella pagina Piano" data-parole="' +
-            escP(cercaNorma(t + ' piano ' + parole)) +
+            escP(cercaNorma(nome + ' piano ' + parole)) +
             '" onclick="_settingsVaiPiano(\'' +
-            k +
+            t +
+            "','" +
+            (sez || '') +
             '\')">' +
-            escP(t) +
+            escP(nome) +
             '</button>',
         )
         .join('') +
@@ -2971,21 +3038,23 @@ function _settingsAggiornaIndice() {
   h += '<p class="imp-nessuna" hidden>Nessuna impostazione trovata</p></div>';
   nav.innerHTML = h;
   if (cerca) {
-    document.getElementById('imp-cerca').value = cerca;
-    _settingsCerca(cerca);
+    document.getElementById(k.cerca).value = cerca;
+    _settingsCerca(cerca, k);
   }
-  const ricordata = localStorage.getItem('settings_sezione');
+  const ricordata = localStorage.getItem(k.mem);
   _settingsApri((tutte.find((v) => v.id === ricordata) || tutte[0]).id);
 }
 // Invio nella ricerca: si apre la prima trovata
-function _settingsCercaApri() {
-  const b = [...document.querySelectorAll('#settings-indice .imp-voce')].find((x) => !x.hidden);
+function _settingsCercaApri(k) {
+  const b = [...document.querySelectorAll('#' + (k || IMP_GENERALI).nav + ' .imp-voce')].find((x) => !x.hidden);
   if (b) b.click();
 }
-function _settingsCerca(testo) {
+function _settingsCerca(testo, k) {
+  k = k || IMP_GENERALI;
+  k.testo = testo;
   const parole = cercaNorma(testo).split(/\s+/).filter(Boolean);
   let n = 0;
-  document.querySelectorAll('#settings-indice .imp-gruppo').forEach((g) => {
+  document.querySelectorAll('#' + k.nav + ' .imp-gruppo').forEach((g) => {
     let qui = 0;
     g.querySelectorAll('.imp-voce').forEach((b) => {
       const ok = parole.every((p) => b.dataset.parole.includes(p));
@@ -2995,38 +3064,42 @@ function _settingsCerca(testo) {
     g.hidden = !qui;
     n += qui;
   });
-  const vuoto = document.querySelector('#settings-indice .imp-nessuna');
+  const vuoto = document.querySelector('#' + k.nav + ' .imp-nessuna');
   if (vuoto) vuoto.hidden = n > 0;
 }
 // mostra la sezione senza spostare la pagina
 function _settingsApri(id) {
-  const page = document.getElementById('page-impostazioni');
+  const k = _impDi(id);
+  const page = document.getElementById(k.page);
   const el = document.getElementById(id);
   if (!page || !el) return false;
   page.querySelectorAll('.settings-section').forEach((sec) => {
     if (sec === el) sec.removeAttribute('data-fuori-gruppo');
     else sec.setAttribute('data-fuori-gruppo', '1');
   });
-  document.querySelectorAll('#settings-indice .imp-voce').forEach((b) => {
+  document.querySelectorAll('#' + k.nav + ' .imp-voce').forEach((b) => {
     const on = b.dataset.sez === id;
     b.classList.toggle('attiva', on);
     if (on) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
   });
-  const sel = document.querySelector('#settings-indice .imp-scegli');
+  const sel = document.querySelector('#' + k.nav + ' .imp-scegli');
   if (sel) sel.value = id;
-  localStorage.setItem('settings_sezione', id);
+  localStorage.setItem(k.mem, id);
   return true;
 }
 // scelta dall elenco: la sezione comincia sempre in alto
 function _settingsMostra(id) {
-  if (String(id).startsWith('piano:')) return _settingsVaiPiano(String(id).substring(6)); // telefono
+  if (String(id).startsWith('piano:')) return _settingsVaiPiano(...String(id).split(':').slice(1)); // telefono
+  // scelta a mano: un evidenziato di prima non deve riaprire la sua sezione
+  if (typeof navTogliEvidenza === 'function') navTogliEvidenza();
   if (!_settingsApri(id)) return;
-  const page = document.getElementById('page-impostazioni');
+  const page = document.getElementById(_impDi(id).page);
   const y = page.getBoundingClientRect().top + window.scrollY - 60;
   if (window.scrollY > y) window.scrollTo({ top: Math.max(0, y) });
 }
-function _settingsVaiPiano(scheda) {
+function _settingsVaiPiano(scheda, sezione) {
+  if (sezione) localStorage.setItem(IMP_PIANO.mem, sezione);
   switchPage('piano');
   pianoCambiaTab(scheda);
 }
