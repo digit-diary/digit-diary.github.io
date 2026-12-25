@@ -142,6 +142,37 @@ function _formSequenzaDN(comp, nd, nn) {
   for (let i = 0; i < nn && no.length; i++) out.push({ codice: no[i % no.length], fase: 'N' });
   return out;
 }
+// ULTIMI GIORNI CON IL SUPERVISOR (titolare 25/12/2026): gli ultimi k giorni li fa un supervisor,
+// sullo stesso turno dell allievo (C23, C0...); il suo turno Z lo prende un altro. come: 'dentro'
+// il totale, oppure in piu di presto ('piuD') o di notte ('piuN')
+function _formSequenzaSup(comp, nd, nn, k, come) {
+  const base = _formSequenzaDN(comp, nd, nn);
+  if (!k) return base;
+  if (come === 'piuD' || come === 'piuN') {
+    const fase = come === 'piuD' ? 'D' : 'N';
+    const gia = base.filter((x) => x.fase === fase).length;
+    const tutti = _formSequenzaDN(comp, fase === 'D' ? gia + k : 0, fase === 'N' ? gia + k : 0);
+    return base.concat(tutti.slice(gia).map((x) => Object.assign(x, { sup: true })));
+  }
+  return base.map((x, i) => (i >= base.length - k ? Object.assign(x, { sup: true }) : x));
+}
+// supervisor che possono seguire quella competenza: funzione SUP e turni del modello possibili A
+// MANO (la bozza non mette i SUP in cassa o al rec: qui lo chiede chi pianifica)
+function _formSupervisori(comp) {
+  const m = _formModello(comp);
+  const cod = (m.diurni || []).concat(m.notti || [])[0];
+  const t = _pianoTurniReparto().find((x) => x.codice === cod);
+  return collaboratoriCache
+    .filter(
+      (c) =>
+        c.attivo !== false &&
+        _pianoAppartieneAlReparto(c) &&
+        String((_pianoCollabInfo(c.nome) || c).funzione || '').toUpperCase() === 'SUP' &&
+        (!t || _pianoIdoneoAMano(c.nome, t)),
+    )
+    .map((c) => c.nome)
+    .sort((a, b) => a.localeCompare(b));
+}
 // presti e notti proposti per la competenza scelta (secondo il modello dei turni)
 function formazioneProponiGiorni(pre) {
   const sel = document.getElementById('fz-comp');
@@ -820,6 +851,45 @@ async function formazioneNuova(pre) {
       'Prima i presti, poi le notti, con i turni del modello del reparto.',
     ) +
     riga(
+      'Supervisor',
+      '<label style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="fz-sup"' +
+        (pre.supN ? ' checked' : '') +
+        ' onchange="document.getElementById(\'fz-box-sup\').hidden=!this.checked"> Ultimi giorni con il supervisor</label>' +
+        '<div id="fz-box-sup"' +
+        (pre.supN ? '' : ' hidden') +
+        ' style="margin-top:6px"><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px"><select id="fz-sup-n" aria-label="Quanti giorni con il supervisor" style="padding:6px 8px">' +
+        [1, 2, 3]
+          .map(
+            (k) =>
+              '<option value="' +
+              k +
+              '"' +
+              (pre.supN === k ? ' selected' : '') +
+              '>' +
+              (k === 1 ? 'L’ultimo giorno' : 'Gli ultimi ' + k + ' giorni') +
+              '</option>',
+          )
+          .join('') +
+        '</select><select id="fz-sup-come" aria-label="Come contare i giorni con il supervisor" style="padding:6px 8px;flex:1;min-width:180px">' +
+        [
+          ['dentro', 'Dentro i giorni scritti sopra'],
+          ['piuD', 'In più, di presto'],
+          ['piuN', 'In più, di notte'],
+        ]
+          .map(
+            (o) =>
+              '<option value="' +
+              o[0] +
+              '"' +
+              (pre.supCome === o[0] ? ' selected' : '') +
+              '>' +
+              escP(o[1]) +
+              '</option>',
+          )
+          .join('') +
+        '</select></div><div id="fz-box-sup-nomi"></div><div style="font-size:var(--fs-xs,.75rem);color:var(--muted);margin-top:3px">Nessuno spuntato = il programma sceglie fra tutti. Quel giorno il supervisor fa lo stesso turno dell’allievo e il suo turno passa a un altro supervisor.</div></div>',
+    ) +
+    riga(
       'Periodo',
       '<input id="fz-dal" type="date" value="' +
         dal +
@@ -848,7 +918,8 @@ async function formazioneNuova(pre) {
   // scelte di una finestra precedente: si riparte da capo
   delete window._selPers['fz-fmt-d'];
   delete window._selPers['fz-fmt-n'];
-  formazioneAggiornaFormatori(pre.formatoriD || pre.formatore, pre.formatoriN);
+  delete window._selPers['fz-sup-nomi'];
+  formazioneAggiornaFormatori(pre.formatoriD || pre.formatore, pre.formatoriN, pre.supervisori);
   formazioneProponiGiorni(pre);
   if (pre.formatoriN && String(pre.formatoriN) !== String(pre.formatoriD)) {
     document.getElementById('fz-stessi').checked = false;
@@ -931,6 +1002,22 @@ async function formazioneNuova(pre) {
         secondi: parseInt(v('fz-tempo')) || 45,
       };
       richiesta.n = richiesta.nd + richiesta.nn;
+      if ((document.getElementById('fz-sup') || {}).checked) {
+        richiesta.supN = parseInt(v('fz-sup-n')) || 1;
+        richiesta.supCome = v('fz-sup-come') || 'dentro';
+        richiesta.supScelti = selPersValori('fz-sup-nomi');
+        richiesta.supervisori = (
+          richiesta.supScelti.length ? richiesta.supScelti : _formSupervisori(richiesta.comp)
+        ).filter((n) => n !== richiesta.allievo);
+        if (!richiesta.supervisori.length) {
+          toastErrore('Nessun supervisor può fare i turni di ' + richiesta.comp.label);
+          return;
+        }
+        if (richiesta.supCome === 'dentro' && richiesta.supN > richiesta.n) {
+          toastErrore('I giorni con il supervisor sono più dei giorni della formazione');
+          return;
+        }
+      }
       if (!richiesta.n) {
         toastErrore('Scrivi quanti presti e quante notti');
         return;
@@ -956,7 +1043,17 @@ async function formazioneNuova(pre) {
         return;
       }
       // numero di giorni: si conferma prima di generare
-      const seq = _formSequenzaDN(richiesta.comp, richiesta.nd, richiesta.nn);
+      const seq = _formSequenzaSup(richiesta.comp, richiesta.nd, richiesta.nn, richiesta.supN || 0, richiesta.supCome);
+      if (richiesta.supN && seq.filter((x) => x.sup).length !== richiesta.supN) {
+        toastErrore(
+          'Il modello di ' +
+            richiesta.comp.label +
+            ' non ha turni di ' +
+            (richiesta.supCome === 'piuD' ? 'presto' : 'notte') +
+            ' per i giorni in più',
+        );
+        return;
+      }
       richiesta.n = seq.length;
       if (!seq.length) {
         toastErrore('Nessun modello di turni per ' + richiesta.comp.gruppo);
@@ -997,6 +1094,17 @@ async function formazioneNuova(pre) {
           (elenco(richiesta.formatoriN) !== elenco(richiesta.formatoriD)
             ? ' (diurni), ' + elenco(richiesta.formatoriN) + ' (notti)'
             : '') +
+          (richiesta.supN
+            ? '\n' +
+              (richiesta.supN === 1 ? 'Ultimo giorno' : 'Ultimi ' + richiesta.supN + ' giorni') +
+              ' (' +
+              seq
+                .filter((x) => x.sup)
+                .map((x) => x.codice)
+                .join(', ') +
+              ') con il supervisor: ' +
+              (richiesta.supScelti.length ? elenco(richiesta.supScelti) : 'lo sceglie il programma')
+            : '') +
           '\nPeriodo: dal ' +
           _formGg(richiesta.dal) +
           ' al ' +
@@ -1019,7 +1127,7 @@ async function formazioneNuova(pre) {
 }
 // formatori proposti per la competenza scelta: prima i formatori, poi gli abilitati.
 // Le scelte gia fatte restano se la persona e ancora nella lista.
-function formazioneAggiornaFormatori(preferito, preferitoN) {
+function formazioneAggiornaFormatori(preferito, preferitoN, preferitoSup) {
   const sel = document.getElementById('fz-comp');
   if (!sel) return;
   const comp = _formCompetenze().find((c) => c.key === sel.value);
@@ -1063,6 +1171,16 @@ function formazioneAggiornaFormatori(preferito, preferitoN) {
     el.innerHTML = _selPersHtml(id, gruppi, scelti, { numeri: true, segnaposto: 'Cerca formatore...' });
     selPersDisegna(id);
   });
+  const elS = document.getElementById('fz-box-sup-nomi');
+  if (!elS) return;
+  const prima = selPersValori('fz-sup-nomi').filter(nonAllievo);
+  elS.innerHTML = _selPersHtml(
+    'fz-sup-nomi',
+    [{ titolo: 'Supervisor', nomi: _formSupervisori(comp).filter(nonAllievo) }],
+    prima.length ? prima : preferitoSup || [],
+    { numeri: true, segnaposto: 'Cerca supervisor...' },
+  );
+  selPersDisegna('fz-sup-nomi');
 }
 
 // ---------------------------------------------------------------- proposte
@@ -1104,8 +1222,8 @@ function _formCandidati(r, seq, ym, righe, vacanze, fabb) {
   const fine = r.al.startsWith(ym) ? r.al : ym + '-' + String(_pianoUltimoGiorno(ym)).padStart(2, '0');
   const inizio = r.dal > ym + '-01' ? r.dal : ym + '-01';
   const memo = {};
-  const scelteDi = (d, fase) => {
-    const k = d + fase;
+  const scelteDi = (d, fase, sup) => {
+    const k = d + fase + (sup ? 'S' : '');
     if (memo[k]) return memo[k];
     const out = (memo[k] = []);
     // si cambia solo da domani: i colleghi di oggi non si possono piu spostare
@@ -1113,7 +1231,7 @@ function _formCandidati(r, seq, ym, righe, vacanze, fabb) {
     const dow = new Date(d + 'T12:00:00').getDay();
     const weekend = fase === 'N' && (dow === 5 || dow === 6 || dow === 0);
     const suo = turno(r.allievo, d);
-    (fase === 'N' ? r.formatoriN : r.formatoriD).forEach((n, k2) => {
+    (sup ? r.supervisori || [] : fase === 'N' ? r.formatoriN : r.formatoriD).forEach((n, k2) => {
       if (n === r.allievo || !libero(n, d)) return;
       const ha = turno(n, d);
       const t = ha && _pianoTurnoInfo(ha);
@@ -1127,7 +1245,9 @@ function _formCandidati(r, seq, ym, righe, vacanze, fabb) {
       )
         codici.push(ha);
       codici.forEach((cod) => {
-        let costo = (r.tuttiUguali ? 0 : k2 * 0.15) + (weekend && r.weekend ? -0.5 : 0);
+        // senza un supervisor indicato valgono tutti uguale (non il primo in ordine alfabetico)
+        const pari = sup ? !(r.supScelti || []).length : r.tuttiUguali;
+        let costo = (pari ? 0 : k2 * 0.15) + (weekend && r.weekend && !sup ? -0.5 : 0);
         if (ha !== cod) {
           costo += ha ? 2 : 2.5;
           // nessuno fa quel turno quel giorno: non c e uno scambio semplice
@@ -1136,7 +1256,16 @@ function _formCandidati(r, seq, ym, righe, vacanze, fabb) {
         }
         if (suo !== cod) costo += suo ? 1 : 0.5;
         if (riposoAMano(r.allievo, d)) costo += 2;
-        out.push({ data: d, fase: fase, codice: cod, formatore: n, costo: costo, weekend: weekend ? 1 : 0, ha: ha });
+        out.push({
+          data: d,
+          fase: fase,
+          codice: cod,
+          formatore: n,
+          costo: costo,
+          weekend: weekend ? 1 : 0,
+          ha: ha,
+          sup: !!sup,
+        });
       });
     });
     return out;
@@ -1154,9 +1283,19 @@ function _formCandidati(r, seq, ym, righe, vacanze, fabb) {
         for (let p = 0; p <= (prec ? pauseMax - b.pause : 0); p++) {
           const d = piu(base, p);
           if (d > fine) break;
-          scelteDi(d, seq[i].fase).forEach((x) => {
+          scelteDi(d, seq[i].fase, seq[i].sup).forEach((x) => {
             // alternative: al massimo due formatori, l allievo non cambia insegnante ogni giorno
-            if (r.tuttiUguali && new Set(b.giorni.map((g) => g.formatore).concat(x.formatore)).size > 2) return;
+            if (
+              r.tuttiUguali &&
+              !x.sup &&
+              new Set(
+                b.giorni
+                  .filter((g) => !g.sup)
+                  .map((g) => g.formatore)
+                  .concat(x.formatore),
+              ).size > 2
+            )
+              return;
             const fatto = b.giorni.some((g) => g.codice === x.codice);
             const varia = turniFase[x.fase].some((c) => !b.giorni.some((g) => g.codice === c));
             nuovi.push({
@@ -1166,7 +1305,7 @@ function _formCandidati(r, seq, ym, righe, vacanze, fabb) {
                 b.costo +
                 x.costo +
                 p * costoPausa +
-                (prec && prec.formatore !== x.formatore ? (r.tuttiUguali ? 1 : 0.3) : 0) +
+                (prec && prec.sup === x.sup && prec.formatore !== x.formatore ? (r.tuttiUguali ? 1 : 0.3) : 0) +
                 (x.codice === seq[i].codice ? 0 : 0.2) +
                 (fatto && varia ? 0.2 : 0),
             });
@@ -1186,6 +1325,7 @@ function _formCandidati(r, seq, ym, righe, vacanze, fabb) {
           codice: g.codice,
           formatore: g.formatore,
           ha: g.ha,
+          sup: g.sup,
         })),
         costo: b.costo,
         weekend: b.giorni.reduce((t, g) => t + g.weekend, 0),
@@ -1212,7 +1352,7 @@ function _formScegliCandidati(lista, quanti) {
 // ALTRI FORMATORI per le alternative: quelli della competenza (Formatori) oppure, se non ce ne
 // sono altri, chi ha la competenza ed e abilitato ai turni; mai chi fa tutti i turni (RESP, SUP)
 function _formAltriFormatori(r) {
-  const usati = new Set((r.formatoriD || []).concat(r.formatoriN || [], [r.allievo]));
+  const usati = new Set((r.formatoriD || []).concat(r.formatoriN || [], r.supervisori || [], [r.allievo]));
   const fm = _formFormatori(r.comp.key).filter((n) => !usati.has(n));
   if (fm.length) return fm;
   const t = _pianoTurniReparto().find((x) => String(x.gruppo || '').toUpperCase() === r.comp.gruppo);
@@ -1233,7 +1373,7 @@ function _formAltriFormatori(r) {
 // perche con le date e i formatori scelti non si puo: chi manca e quando
 function _formMotivi(r, righePerMese, vacanze) {
   const out = [];
-  [...new Set([r.allievo].concat(r.formatoriD, r.formatoriN))].forEach((n) => {
+  [...new Set([r.allievo].concat(r.formatoriD, r.formatoriN, r.supScelti || []))].forEach((n) => {
     const giorni = [];
     for (let d = r.dal; d <= r.al && giorni.length < 8; d = _formPiu(d, 1)) {
       const ym = d.substring(0, 7);
@@ -1388,7 +1528,9 @@ async function _formCercaProposte(r, seq) {
   // vacanze confermate di allievo e formatori (anche non ancora scritte come V nel piano)
   const vacanze = {};
   try {
-    const persone = new Set([r.allievo].concat(r.formatoriD || [], r.formatoriN || [], _formAltriFormatori(r)));
+    const persone = new Set(
+      [r.allievo].concat(r.formatoriD || [], r.formatoriN || [], r.supervisori || [], _formAltriFormatori(r)),
+    );
     const anni = [...new Set([r.dal.substring(0, 4), r.al.substring(0, 4)])].map((a) => parseInt(a));
     const vac =
       (await secGet(
@@ -1747,7 +1889,8 @@ function _formMostraProposte() {
         ? '<div style="font-size:var(--fs-sm,.8125rem);font-weight:600;margin-top:4px">' +
           (c.alt === 'date'
             ? 'Altre date, stessi formatori'
-            : 'Stesso periodo, altri formatori: ' + escP([...new Set(c.giorni.map((g) => g.formatore))].join(', '))) +
+            : 'Stesso periodo, altri formatori: ' +
+              escP([...new Set(c.giorni.filter((g) => !g.sup).map((g) => g.formatore))].join(', '))) +
           '</div>'
         : '') +
       '<div class="fzp-numeri"><span>Altre celle che cambiano: <b>' +
@@ -1781,6 +1924,7 @@ function _formMostraProposte() {
             escP(g.codice) +
             '</b></td><td>' +
             escP(g.formatore) +
+            (g.sup ? ' <b>(supervisor)</b>' : '') +
             '</td><td>' +
             cella(primaDi(r.allievo)) +
             '</td><td>' +
@@ -1882,7 +2026,7 @@ async function formazioneStampaProposta(i) {
         month: '2-digit',
       }),
       g.codice,
-      g.formatore,
+      g.formatore + (g.sup ? ' (supervisor)' : ''),
       'FORMAZIONE ' + P.reparto + ' con ' + g.formatore + ' / con ' + r.allievo,
     ]),
     headStyles: { fillColor: [26, 74, 122] },
@@ -2061,7 +2205,12 @@ async function formazioneApplicaProposta(i) {
       comp: { key: r.comp.key, label: r.comp.label },
       gruppo: r.comp.gruppo,
       reparto: P.reparto,
-      giorni: p.candidato.giorni.map((g) => ({ data: g.data, codice: g.codice, formatore: g.formatore, fase: g.fase })),
+      giorni: p.candidato.giorni.map((g) =>
+        Object.assign(
+          { data: g.data, codice: g.codice, formatore: g.formatore, fase: g.fase },
+          g.sup ? { sup: true } : {},
+        ),
+      ),
       stato: 'pianificata',
       altriCambi: p.altri.map((x) => {
         // la cella com era (anche un riposo C della bozza): prima Annulla la lasciava vuota
@@ -2083,6 +2232,9 @@ async function formazioneApplicaProposta(i) {
         weekend: r.weekend,
         formatoriD: r.formatoriD,
         formatoriN: r.formatoriN,
+        supN: r.supN || 0,
+        supCome: r.supCome || '',
+        supervisori: r.supScelti || [],
       },
       ripristino: ripristino,
       applicata: ora,
@@ -2152,7 +2304,7 @@ async function formazioneStampa(id) {
         year: 'numeric',
       }),
       g.codice,
-      g.formatore,
+      (g.formatore || '') + (g.sup ? ' (supervisor)' : ''),
     ]),
     headStyles: { fillColor: [26, 74, 122] },
   });
@@ -2416,13 +2568,19 @@ async function formazioneModifica(id) {
   const oggi = oggiLocale();
   const primo = (giorni[0] || {}).data || oggi;
   const dal = primo < oggi ? oggi : primo;
+  const ric = d.richiesta || {};
+  // i giorni in piu con il supervisor non sono fra i presti e le notti scritti nella finestra
+  const contati = /^piu/.test(ric.supCome || '') ? giorni.filter((g) => !g.sup) : giorni;
   await formazioneNuova({
     allievo: d.allievo,
     compKey: (d.comp || {}).key,
-    formatoriD: (d.richiesta || {}).formatoriD || [...new Set(giorni.map((g) => g.formatore))],
+    formatoriD: (d.richiesta || {}).formatoriD || [...new Set(giorni.filter((g) => !g.sup).map((g) => g.formatore))],
     formatoriN: (d.richiesta || {}).formatoriN,
-    nd: giorni.filter((g) => g.fase !== 'N').length,
-    nn: giorni.filter((g) => g.fase === 'N').length,
+    nd: contati.filter((g) => g.fase !== 'N').length,
+    nn: contati.filter((g) => g.fase === 'N').length,
+    supN: ric.supN || 0,
+    supCome: ric.supCome,
+    supervisori: ric.supervisori,
     modo: (d.richiesta || {}).modo,
     weekend: (d.richiesta || {}).weekend,
     dal: dal,

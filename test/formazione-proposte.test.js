@@ -2,7 +2,7 @@
 const fs = require('fs');
 const vm = require('vm');
 const path = require('path');
-const T = { S3: 'SALA', C0: 'CASSA', C4: 'CASSA', C5: 'CASSA', C15: 'CASSA', C8: 'CASSA' };
+const T = { S3: 'SALA', C0: 'CASSA', C23: 'CASSA', C4: 'CASSA', C5: 'CASSA', C15: 'CASSA', C8: 'CASSA' };
 const NOTTE = ['C5', 'C15', 'C8'];
 const ctx = {
   console,
@@ -77,4 +77,28 @@ eq(
 );
 const v = ctx._formViolNuove(['A 3: ore 170'], ['A 3: ore 172', 'B 4: riposo 9 ore']);
 eq('violazioni nuove', v.length === 1 && /^B/.test(v[0]), v);
+// ultimi giorni con il supervisor (v488)
+const firma = (q) => q.map((x) => x.fase + (x.sup ? 's' : '')).join(' ');
+eq('ultimo giorno SUP dentro il totale', firma(ctx._formSequenzaSup(comp, 2, 2, 1, 'dentro')) === 'D D N Ns');
+eq('due giorni SUP in piu di presto', firma(ctx._formSequenzaSup(comp, 3, 0, 2, 'piuD')) === 'D D D Ds Ds');
+eq('un giorno SUP in piu di notte', firma(ctx._formSequenzaSup(comp, 1, 1, 1, 'piuN')) === 'D N Ns');
+eq('senza SUP come prima', firma(ctx._formSequenzaSup(comp, 2, 3, 0)) === 'D D N N N');
+l = ctx._formCandidati(
+  Object.assign({}, r, { supervisori: ['S', 'T'], supScelti: [] }),
+  ctx._formSequenzaSup(comp, 3, 0, 1, 'dentro'),
+  '2027-01',
+  [c('T', 12, 'S3')],
+  {},
+  {},
+);
+eq(
+  'il supervisor solo nell ultimo giorno, con un turno del reparto',
+  l.length > 0 &&
+    l.every((x) =>
+      x.giorni.every(
+        (g, i) => (i === 2) === !!g.sup && (i === 2) === ['S', 'T'].includes(g.formatore) && T[g.codice] === 'CASSA',
+      ),
+    ),
+  l[0],
+);
 if (ko) process.exit(1);
