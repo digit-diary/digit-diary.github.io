@@ -2843,7 +2843,8 @@ function _peGeneraSlotsUna(righeTutte, dstr, forzaBG1) {
   const form = _pcFormazione(righeTutte);
   const righe = form.righe;
   const dow = new Date(dstr + 'T12:00:00').getDay();
-  const tipoGiorno = dow === 0 ? 'DOM' : dow >= 5 ? 'VEN-SAB' : 'LUN-GIO';
+  // vigilie e feste: in settimana si puo usare lo schema del fine settimana (chiesto alla generazione)
+  const tipoGiorno = window._peSchemaGiorno || (dow === 0 ? 'DOM' : dow >= 5 ? 'VEN-SAB' : 'LUN-GIO');
   const dT = {};
   const dN = {};
   const c8Nomi = [];
@@ -3013,6 +3014,17 @@ function _peOrariSpecialiApplica(c, ctx, righe, dstr) {
     colonne.forEach((col) => {
       if (col.base + '|' + col.r !== k) col.persone = col.persone.filter((x) => x !== n);
     });
+  });
+  // chi ruota in cassa (C8) nello schema non ha il nome sulle righe: con gli orari cambiati quelle
+  // righe spariscono, quindi va nella colonna di un altro C8, quella con meno persone
+  nuove.forEach((p) => {
+    const n = nn(p.nome);
+    if (!toccate[n] || conta[n] || !(PC.ROTAZIONE || ['C8']).includes(nn(p.turno))) return;
+    if (colonne.some((x) => x.suo && nn(x.nome) === n)) return;
+    const col = colonne
+      .filter((x) => x.suo && nn(x.suo.turno) === nn(p.turno))
+      .sort((a, b) => a.persone.length - b.persone.length)[0];
+    if (col) col.persone.push(n);
   });
   // 2. si rimettono a giri
   colonne.forEach((col) => {
@@ -4291,11 +4303,49 @@ async function briefGeneraPause() {
     if (!sc) return;
     sceltaAcc = sc.acc === '-' ? '' : sc.acc;
   }
+  // VIGILIE E FESTE in settimana (31 dicembre 2026, giovedi): con i C8 in turno lo schema dal lunedi
+  // al giovedi non ha la loro colonna e restavano senza pause. Si propone quello del fine settimana
+  let sceltaSchema = null;
+  const dowS = new Date(_briefData + 'T12:00:00').getDay();
+  if (
+    _pianoReparto() === 'slots' &&
+    dowS >= 1 &&
+    dowS <= 4 &&
+    righe.some(
+      (x) =>
+        String(x.turno || '')
+          .trim()
+          .toUpperCase() === 'C8',
+    )
+  ) {
+    const sc = await chiediModulo(
+      'Oggi ci sono turni C8, come nel fine settimana. Lo schema dal lunedì al giovedì non prevede le loro pause: quale uso?',
+      [
+        {
+          titolo: 'Schema delle pause',
+          campi: [
+            {
+              id: 'schema',
+              tipo: 'scelta',
+              valore: 'VEN-SAB',
+              opzioni: [
+                { valore: 'VEN-SAB', etichetta: 'Venerdì e sabato: anche le pause dei C8 (consigliato)' },
+                { valore: 'LUN-GIO', etichetta: 'Lunedì - giovedì: i C8 si organizzano da soli' },
+              ],
+            },
+          ],
+        },
+      ],
+      { titolo: 'Schema di oggi', ok: 'Avanti' },
+    );
+    if (!sc) return;
+    sceltaSchema = sc.schema === 'LUN-GIO' ? 'LUN-GIO' : 'VEN-SAB';
+  }
   // VENERDI e SABATO con due casse (almeno 3 cassieri): pause della seconda cassa
   // normali o alternative. Si scrive solo quella scelta (prima uscivano tutte e due)
   let sceltaCassa = null;
   const dowG = new Date(_briefData + 'T12:00:00').getDay();
-  if (_pianoReparto() === 'slots' && (dowG === 5 || dowG === 6)) {
+  if (_pianoReparto() === 'slots' && (dowG === 5 || dowG === 6 || sceltaSchema === 'VEN-SAB')) {
     const t = (x) =>
       String(x.turno || '')
         .trim()
@@ -4308,7 +4358,7 @@ async function briefGeneraPause() {
         pred = localStorage.getItem('pause_cassa_vensab') || 'normale';
       } catch (e) {}
       const sc = await chiediModulo(
-        'Venerdì e sabato con tre cassieri o più: chi dà le pause delle casse?',
+        'Tre cassieri di notte o più: chi dà le pause delle casse?',
         [
           {
             titolo: 'Pause delle casse',
@@ -4347,6 +4397,7 @@ async function briefGeneraPause() {
   // motore algoritmico (durate per fascia, gap, una-alla-volta)
   window._peJg = jg.jg;
   window._peCassaVenSab = sceltaCassa;
+  window._peSchemaGiorno = sceltaSchema;
   window._peAcc = sceltaAcc ? [sceltaAcc] : [];
   let contenuto;
   try {
@@ -4354,6 +4405,7 @@ async function briefGeneraPause() {
   } finally {
     window._peJg = null;
     window._peCassaVenSab = null;
+    window._peSchemaGiorno = null;
     window._peAcc = null;
   }
   // MANCA S1: piu fogli possibili (un sostituto ciascuno); il responsabile sceglie e si
