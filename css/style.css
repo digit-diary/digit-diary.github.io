@@ -318,6 +318,16 @@ body {
   overflow: auto;
   padding: 24px 28px;
 }
+/* Sostituisci chi e in malattia: giorno, turno e sostituto si leggono interi */
+.pwd-modal-box:has(#mal-risultati) {
+  width: calc(100% - 32px);
+  max-width: 720px;
+  max-height: 92vh;
+  overflow: auto;
+}
+#mal-risultati {
+  overflow-x: auto;
+}
 /* Chiusura dell anno: tabella con sei colonne di numeri */
 .pwd-modal-box:has(.chiusura-tabella) {
   max-width: 860px;
@@ -12209,4 +12219,43 @@ tbody.chiuso .vis-gruppo-riga .icx {
   .pref-griglia {
     grid-template-columns: 1fr;
   }
+}
+
+/* nota della cella del piano nel briefing, tra parentesi sotto il nome */
+.brief-nota {
+  display: block;
+  max-width: 220px;
+  padding: 0 6px 3px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--fs-xs, 0.75rem);
+  line-height: 1.25;
+  text-align: left;
+  white-space: normal;
+}
+button.brief-nota,
+.brief-nota-piu {
+  cursor: pointer;
+}
+.brief-nota-piu {
+  padding: 0 3px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-xs, 0.75rem);
+  text-decoration: underline;
+}
+
+/* copertura malattia: scelta del sostituto fra quelli possibili */
+.mal-altri {
+  max-width: 240px;
+  padding: 4px 6px;
+  border: 1px solid var(--line-forte, var(--line));
+  border-radius: var(--r-1);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
 }

@@ -5666,7 +5666,8 @@ async function pdfBriefingGiorno() {
     if (gPrec !== null && g !== gPrec)
       body.push([{ content: '', colSpan: cols.length, styles: { minCellHeight: 3.5 } }]);
     gPrec = g;
-    const nomePdf = (r.nome || '') + (r.fm ? ' (formazione)' : '');
+    const par = _briefParentesi(r);
+    const nomePdf = (r.nome || '') + (par ? ' ' + par : '');
     if (r.col || r.fm) righeFm[body.length] = _coloreExcel(r.col) || '#FFFF00';
     if (r.bold || r.ital || r.colT) righeFmt[body.length] = { b: !!r.bold, i: !!r.ital, t: r.colT || '' };
     if (r.cs) righeCs[body.length] = r.cs;
@@ -5681,16 +5682,22 @@ async function pdfBriefingGiorno() {
   // DISEGNANDO davvero la tabella su un foglio di prova (altezze vere di jsPDF, non stime).
   // Se non ci sta neanche a 7 punti si stampa su piu pagine (intestazione ripetuta) e si
   // avvisa: nessuna riga viene tolta in silenzio.
-  const FONT_MIN = 7;
+  // MOLTE PERSONE (Capodanno, richiesta del titolare 29/12/2026): prima di passare a due pagine
+  // si stringe tutto (righe alte quanto il testo, stacchi sottili, margini piccoli) e solo dopo
+  // il carattere, fino a 5 punti: sta sempre in un foglio
+  const FONT_MIN = 5;
+  const FONT_COMODO = 9;
   const nRighe = body.length || 1;
+  const nPersone = body.filter((b) => b.length === cols.length).length || 1; // senza gli stacchi
   const largMax = valet ? PW - 20 : 142; // Slots/altri: ORARI a destra (o sotto); Valet: ORARI sempre sotto
-  const fondoMax = PH - 9; // sopra la riga a pie di pagina
+  const fondoMax = PH - 7; // sopra la riga a pie di pagina
   const misura = (f, compatto) => {
     doc.setFontSize(f);
     // margine interno: ai lati sempre lo stesso (decide la larghezza), sopra e sotto comodo
     // (righe alte per spuntare e firmare a penna) oppure compatto (l altezza del testo)
     const pad = Math.max(0.8, f * 0.12);
-    const padV = compatto ? Math.max(0.6, f * 0.085) : Math.max(1, f * 0.17);
+    const stretto = compatto === 2;
+    const padV = stretto ? 0.25 : compatto ? Math.max(0.6, f * 0.085) : Math.max(1, f * 0.17);
     const larg = cols.map((h, c) => {
       doc.setFont('helvetica', 'bold');
       let w = doc.getTextWidth(String(h));
@@ -5701,7 +5708,21 @@ async function pdfBriefingGiorno() {
       });
       return w + 2 * pad + 1.5;
     });
-    const minimi = ids.map((id) => (id === 'e' || id === 'u' ? 9 : id === 'firma' ? 30 : id === 'uscita' ? 18 : 12));
+    const minimi = ids.map((id) =>
+      id === 'e' || id === 'u'
+        ? stretto
+          ? 7
+          : 9
+        : id === 'firma'
+          ? stretto
+            ? 24
+            : 30
+          : id === 'uscita'
+            ? stretto
+              ? 15
+              : 18
+            : 12,
+    );
     const w = larg.map((x, c) => Math.max(x, minimi[c]));
     // riga normale: un po d aria per spuntare e firmare a penna; compatta: l altezza del testo
     const rowH = compatto ? f * 0.3528 * 1.15 + 2 * padV : f * 0.3528 * 1.25 + 2 * padV;
@@ -5797,8 +5818,8 @@ async function pdfBriefingGiorno() {
         // righe di stacco fra i gruppi: sottili, non alte quanto una riga di testo
         if (c.section === 'body' && c.cell.colSpan === cols.length && !c.cell.raw.content) {
           c.cell.styles.cellPadding = 0;
-          c.cell.styles.fontSize = 5;
-          c.cell.styles.minCellHeight = x.compatto ? 2.2 : 3.5;
+          c.cell.styles.fontSize = x.compatto === 2 ? 1 : 5;
+          c.cell.styles.minCellHeight = x.compatto === 2 ? 0.9 : x.compatto ? 2.2 : 3.5;
           return;
         }
         stileCella(c);
@@ -5820,7 +5841,7 @@ async function pdfBriefingGiorno() {
         theme: 'grid',
         styles: {
           fontSize: fO,
-          cellPadding: x.compatto ? 0.9 : 1.3,
+          cellPadding: x.compatto === 2 ? 0.5 : x.compatto ? 0.9 : 1.3,
           lineColor: [120, 120, 120],
           lineWidth: 0.2,
           textColor: [0, 0, 0],
@@ -5875,7 +5896,7 @@ async function pdfBriefingGiorno() {
   const larghDi = (layout) => (layout === 'lato' ? largMax : PW - 20);
   const sta = (x, layout) => {
     // scarto veloce dei casi lontani, poi la prova vera su un foglio a parte
-    const stima = 26 + (x.f * 0.3528 * 1.15 + 2 * x.padV) + (nRighe + x.doppie) * x.rowH * 0.8;
+    const stima = 26 + (x.f * 0.3528 * 1.15 + 2 * x.padV) + (nPersone + x.doppie) * x.rowH * 0.8;
     if (stima > fondoMax) return false;
     const prova = disegna(new jsPDF('portrait', 'mm', 'a4'), x, layout);
     return prova.pagine === 1 && prova.fine <= fondoMax + 0.01;
@@ -5883,9 +5904,10 @@ async function pdfBriefingGiorno() {
   let scelta = null;
   // prima senza nomi a capo e con il carattere ancora grande (almeno 9), poi con i nomi
   // lunghi a capo fino al minimo; a parita di carattere prima le celle comode, poi compatte
-  for (const aCapo of [false, true]) {
-    for (let f = 12; f >= (aCapo ? FONT_MIN : 9) && !scelta; f -= 0.5) {
-      for (const compatto of [false, true]) {
+  for (const aCapo of [false, true, 'stretto']) {
+    const stringi = aCapo === 'stretto';
+    for (let f = stringi ? 10 : 12; f >= (stringi ? FONT_MIN : aCapo ? FONT_COMODO : 9) && !scelta; f -= 0.5) {
+      for (const compatto of stringi ? [2] : [false, true]) {
         for (const layout of layouts) {
           const x = adatta(misura(f, compatto), larghDi(layout));
           if (!x || (!aCapo && x.doppie) || x.somma > larghDi(layout) + 0.01) continue;
@@ -5903,8 +5925,8 @@ async function pdfBriefingGiorno() {
   if (!scelta) {
     // non ci sta neanche a 7 punti: si stampa tutto su piu pagine e si avvisa
     piuPagine = true;
-    const lay = valet ? 'sotto' : adatta(misura(FONT_MIN, true), largMax) ? 'lato' : 'sotto';
-    scelta = { x: adatta(misura(FONT_MIN, true), larghDi(lay)) || misura(FONT_MIN, true), layout: lay };
+    const lay = valet ? 'sotto' : adatta(misura(7, true), largMax) ? 'lato' : 'sotto';
+    scelta = { x: adatta(misura(7, true), larghDi(lay)) || misura(7, true), layout: lay };
   }
   const esito = disegna(doc, scelta.x, scelta.layout);
   window._briefPdfMisure = {

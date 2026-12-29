@@ -318,6 +318,91 @@ function _briefColoreDaPiano(colorePiano) {
   // (il colore del piano arriva tale e quale); gli altri settori no
   return _pianoReparto() === 'valet' ? colorePiano : '';
 }
+// NOTE DELLA CELLA NEL BRIEFING (richiesta del titolare 29/12/2026): tra parentesi dopo il nome, solo
+// quello che serve a chi lavora quel giorno: orari («dalle 8 alle 18»), posti e compiti («copertura
+// rec dalle 2 alle 5», «apre cassa liv 1»). Restano fuori le note scritte dal programma («Ex S7»,
+// «copre Rossi (malattia)», chi ha scritto) e quelle private o d ufficio
+const _BRIEF_NOTA_NO =
+  /^(ex\b|era\b|copert[oa] da\b|cambio (per|turno|vacanza)|presenza operativa|vacanza|piano vacanze|in saturn|ok\b|autorizzat|congedo|richiesta|compleanno|matrimonio|trasloco|visita|non toccare|chiedi|nd\b|no cgf|fine vac|poi vac|malattia|assenza|protezione civile|eccezione|attenzione)|\bcopre .+ \((malattia|assenza|non disponibile)\)/i;
+const _BRIEF_NOTA_ORA =
+  /\b(dalle|dalla|dall|alle|fino|termina|finisce|inizia|inizio|fine turno|ore)\b.*\d|\d{1,2}[.:h]\d{2}|\b\d{1,2}\s*[-/]\s*\d{1,2}\b/i;
+const _BRIEF_NOTA_COSA =
+  /\b(rec|reception|cass[ae]|guardaroba|sala|conta ?soldi|ruota|pul+man|lrd|cors[oi]|cs|valet|pause|apr[ei]|chiud[ei]|copertura|liv|w?shop|concierge|conferenza|event[oi]|fumatori|formaz\w*|affianc\w*|accoglienza|chiusura|finisce|termina|maison|ingresso|caveau|buffet|aperitivo|festa)\b/i;
+function _briefNotaTesto(commento, orario) {
+  const pezzi = String(commento || '')
+    .replace(/^\[Commento in thread\][\s\S]*?Commento:/i, '') // commenti di Excel: solo il testo
+    .replace(/^\[Commento in thread\][\s\S]*$/i, '')
+    .replace(/\bok di \p{L}+/giu, '')
+    .split(/\s+-\s+|\n|;/)
+    .map((x) => x.replace(/\s+/g, ' ').trim())
+    .filter((x) => x && !_BRIEF_NOTA_NO.test(x) && (_BRIEF_NOTA_ORA.test(x) || _BRIEF_NOTA_COSA.test(x)))
+    .map(_briefNotaMinuscola);
+  // l orario del JG solo se la nota non lo dice gia
+  if (orario && !pezzi.some((x) => _BRIEF_NOTA_ORA.test(x))) pezzi.unshift(orario);
+  const t = pezzi.join(', ');
+  return t.length > 70 ? t.substring(0, 68).trimEnd() + '…' : t;
+}
+// tutto maiuscolo occupa molto spazio: minuscolo, tranne sigle dei turni e nomi
+function _briefNotaMinuscola(x) {
+  const lett = x.replace(/[^\p{L}]/gu, '');
+  if (lett.replace(/[^\p{Lu}]/gu, '').length < lett.length * 0.6) return x;
+  const sigle = new Set((pianoTurniCache || []).map((t) => String(t.codice).toUpperCase()));
+  ['REC', 'CS', 'LRD', 'JG', 'BO', 'SUP', 'MG', 'CGF'].forEach((s) => sigle.add(s));
+  const nomi = new Set();
+  (collaboratoriCache || []).forEach((c) =>
+    c.nome.split(/\s+/).forEach((n) => n.length > 3 && nomi.add(n.toUpperCase())),
+  );
+  return x
+    .toUpperCase()
+    .replace(/[\p{L}\d]+/gu, (w) =>
+      sigle.has(w) && !/^\d+$/.test(w) ? w : nomi.has(w) ? w[0] + w.slice(1).toLowerCase() : w.toLowerCase(),
+    );
+}
+function _briefNotaDiCella(r) {
+  if (!r) return '';
+  const jg = String(r.codice || '').toUpperCase() === 'JG';
+  const orario =
+    jg && r.ora_inizio && r.ora_fine
+      ? typeof _pianoFasceTesto === 'function'
+        ? _pianoFasceTesto(r)
+        : _briefOrarioHM(r.ora_inizio) + '-' + _briefOrarioHM(r.ora_fine)
+      : '';
+  return _briefNotaTesto(r.commento, orario);
+}
+// nota di una riga del foglio: quella scritta a mano, altrimenti quella della cella del piano (anche
+// nei fogli salvati prima)
+function _briefNota(r) {
+  if (!r) return '';
+  if (r.nota !== undefined) return r.nota;
+  const nome = String(r.nomeFull || '').toLowerCase();
+  if (!nome) return '';
+  return _briefNotaDiCella(
+    ((_briefState && _briefState.pianoRighe) || []).find(
+      (x) => String(x.collaboratore).toLowerCase() === nome && String(x.codice) === String(r.turno),
+    ),
+  );
+}
+// testo fra parentesi dopo il nome: formazione e nota insieme
+function _briefParentesi(r) {
+  const n = _briefNota(r);
+  const p = [r.fm && !/formaz|affianc/i.test(n) ? 'formazione' : '', n].filter(Boolean).join(', ');
+  return p ? '(' + p + ')' : '';
+}
+async function briefNotaModifica(i) {
+  if (!puoGestireBriefing() || !_briefState || !_briefState.righe[i]) return;
+  const r = _briefState.righe[i];
+  const v = await chiediTesto(
+    'Nota di ' + (r.nomeFull || r.nome || 'questa riga') + ' per il briefing (vuoto = nessuna nota):',
+    _briefNota(r),
+    { titolo: 'Nota nel briefing' },
+  );
+  if (v === null) return;
+  _briefRicorda();
+  r.nota = String(v).trim().substring(0, 120);
+  clearTimeout(_briefSaveTimer);
+  await briefSalvaBriefing();
+  renderPiano();
+}
 function _briefComponi(pianoRighe) {
   const righe = [];
   // coordinatori del giorno (regola di gruppo "coordinatori"): rossi anche sul foglio
@@ -1002,23 +1087,18 @@ async function _renderPianoBriefingTab() {
         'value="' +
         escP(r.nome || '') +
         '" data-base="' +
-        (r.fm ? 86 : 138) +
+        138 +
         '" oninput="briefCella(' +
         i +
         ",'nome',this.value);_briefAllarga(this)\" " +
         'style="width:' +
-        largCol('nome', r.fm ? 86 : 138) +
+        largCol('nome', 138) +
         ';border:none;background:transparent;padding:4px 2px 4px 6px;font:inherit;color:' +
         _briefTestoSu(bgNome) +
         (stNome.b || r.bold || r.fm ? ';font-weight:700' : '') +
         (stNome.i || r.ital ? ';font-style:italic' : '') +
         (stNome.t || r.colT ? ';color:' + (stNome.t || r.colT) : '') +
         '">' +
-        (r.fm
-          ? '<span style="font-size:var(--fs-sm,.8125rem);font-weight:700;color:' +
-            _briefTestoSu(bgNome) +
-            ';padding-right:3px">(formazione)</span>'
-          : '') +
         '</td>'
       );
     };
@@ -1027,8 +1107,28 @@ async function _renderPianoBriefingTab() {
         // E e U si spuntano A PENNA sul foglio stampato: celle vuote. A video sono la
         // maniglia della riga: si trascinano per spostare la riga intera
         h += '<td' + maniglia + ' style="border:1px solid #999;width:34px;padding:3px 4px">&nbsp;</td>';
-      else if (c.id === 'nome') h += cellaNome();
-      else if (c.id === 'turno') h += inp('turno', r.turno, 52, '', _pianoColore(r.turno) || '', true);
+      else if (c.id === 'nome') {
+        // nota tra parentesi sotto il nome (dal piano o scritta a mano): un clic la cambia
+        const par = _briefParentesi(r);
+        const colN = _briefTestoSu(
+          _stileCella((r.cs || {}).nome || '').c || _coloreExcel(r.col) || (r.fm ? '#FFFF00' : ''),
+        );
+        h += cellaNome().replace(
+          /<\/td>$/,
+          () =>
+            (par
+              ? puo
+                ? '<button type="button" class="brief-nota" style="color:' +
+                  colN +
+                  '" title="Nota: clic per cambiarla" onclick="briefNotaModifica(' +
+                  i +
+                  ')">' +
+                  escP(par) +
+                  '</button>'
+                : '<span class="brief-nota" style="color:' + colN + '">' + escP(par) + '</span>'
+              : '') + '</td>',
+        );
+      } else if (c.id === 'turno') h += inp('turno', r.turno, 52, '', _pianoColore(r.turno) || '', true);
       else if (c.id === 'cd') h += inp('cd', r.cd, 40, '', r.cd ? '#FFFF00' : '', true);
       else if (c.id === 'uscita') h += inp('uscita', r.uscita, 70);
       else if (c.id === 'firma') h += inp('firma', r.firma, 90);
@@ -1041,6 +1141,11 @@ async function _renderPianoBriefingTab() {
         '<span style="cursor:pointer;color:var(--c-verde,#2c6e49);font-weight:bold" title="Inserisci riga sotto" onclick="briefInserisciRiga(' +
         i +
         ')">+</span> ' +
+        (r.nome && !_briefNota(r)
+          ? '<button type="button" class="brief-nota-piu" title="Aggiungi una nota tra parentesi" onclick="briefNotaModifica(' +
+            i +
+            ')">nota</button> '
+          : '') +
         '<span style="cursor:pointer;color:var(--c-rosso,#c0392b);font-weight:bold" title="Elimina riga" onclick="briefEliminaRiga(' +
         i +
         ')">×</span></td>';
