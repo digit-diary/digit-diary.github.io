@@ -39,6 +39,18 @@ function _peImpostaInizio(righe) {
     const a = _peOraMin(spec[k].da);
     if (a != null && a >= 420 && a < m) m = a;
   });
+  // e chi comincia prima per la sua nota
+  const std = _peOrariTurni();
+  (righe || []).forEach((r) => {
+    const o =
+      std[
+        String((r && r.turno) || '')
+          .trim()
+          .toUpperCase()
+      ];
+    const x = o ? _peOrarioNota(r, o) : null;
+    if (x && x.ini >= 420 && x.ini < m) m = x.ini;
+  });
   if (typeof window !== 'undefined' && window.PauseControlli) window.PauseControlli.impostaInizioGiornata(m);
 }
 function _peOraMin(s) {
@@ -2838,13 +2850,86 @@ function _peGeneraSlots(righeTutte, dstr) {
     }));
   return out;
 }
+// giorno in settimana che chiude tardi come il venerdi e il sabato: vigilia di una festa o 31 dicembre
+function _peVigilia(dstr) {
+  const ch = typeof _pianoChiusuraGiorno === 'function' ? _pianoChiusuraGiorno(dstr) : null;
+  return !!(ch && ch.marcatore);
+}
+// ORARIO DI UNA PERSONA SCRITTO NELLA NOTA, in tutti i settori (titolare 30/12/2026): turni speciali di
+// quel giorno. All inizio della nota: l orario intero («11:40-21:40», «22-07», «dalle 20:00 alle 05:00»),
+// solo la fine («TERMINA ALLE 21:45», «fine 20.30») o solo l inizio («INIZIO 9:45», «dalle 8»).
+// L orario intero vale se e un turno (almeno 5 ore) e comincia vicino a quello della sigla: «copertura
+// rec dalle 2 alle 5» o «corso 14:30-17:30» restano quello che sono. o = orario della sigla { ini, fin }
+// (null per un JG). Ritorna { ini, fin } in minuti, o null
+function _peOrarioNota(r, o) {
+  if (typeof _briefNota !== 'function' || !r) return null;
+  const nota = String(_briefNota(r) || '').trim();
+  const H = '(\\d{1,2})(?:[:.](\\d{2}))?';
+  const minuti = (h, m) =>
+    parseInt(h) > 24 || parseInt(m || 0) > 59 ? null : (parseInt(h) % 24) * 60 + parseInt(m || 0);
+  const lontano = (a, b) => {
+    const d = Math.abs((a % 1440) - (b % 1440));
+    return Math.min(d, 1440 - d);
+  };
+  let ini = null;
+  let fin = null;
+  let m = new RegExp(
+    '^(?:dalle\\s+(?:ore\\s+)?)?' + H + '\\s*(?:-|–|alle(?:\\s+ore)?|fino alle(?:\\s+ore)?)\\s*' + H + '(?![\\d:.])',
+    'i',
+  ).exec(nota);
+  if (m) {
+    ini = minuti(m[1], m[2]);
+    fin = minuti(m[3], m[4]);
+    if (o && ini != null && lontano(ini, o.ini) > 240) return null;
+  } else if (o) {
+    m = new RegExp(
+      '^(?:termina|finisce|fine(?: turno)?|esce)\\s+(?:alle\\s+)?(?:ore\\s+)?' + H + '(?![\\d:.])',
+      'i',
+    ).exec(nota);
+    if (m) {
+      ini = o.ini;
+      fin = minuti(m[1], m[2]);
+      if (fin != null && lontano(fin, o.fin) > 300) return null;
+    } else {
+      m = new RegExp(
+        '^(?:dalle|inizi[oa](?: turno)?)\\s+(?:alle\\s+)?(?:ore\\s+)?' + H + '(?!\\s*[-/–\\d:.]|\\s*(?:fino\\s+)?alle)',
+        'i',
+      ).exec(nota);
+      if (!m) return null;
+      ini = minuti(m[1], m[2]);
+      fin = o.fin;
+      if (ini != null && lontano(ini, o.ini) > 240) return null;
+    }
+  }
+  if (ini == null || fin == null) return null;
+  ini = ini % 1440;
+  fin = fin % 1440;
+  if (fin <= ini) fin += 1440;
+  if (fin - ini < (m[3] ? 300 : 180) || fin - ini > 780) return null;
+  return { ini: ini, fin: fin };
+}
+// { NOME: '22.00 - 07.00' } di oggi: con quali orari delle note nasce il foglio
+function _peOrariNote() {
+  const out = {};
+  const std = _peOrariTurni(true);
+  ((typeof _briefState !== 'undefined' && _briefState && _briefState.righe) || []).forEach((r) => {
+    const t = String(r.turno || '')
+      .trim()
+      .toUpperCase();
+    if (!r.nome || !t || (t !== 'JG' && !std[t])) return;
+    const x = _peOrarioNota(r, std[t]);
+    if (x) out[String(r.nome).trim().toUpperCase()] = _pbOra(x.ini) + ' - ' + _pbOra(x.fin);
+  });
+  return out;
+}
 function _peGeneraSlotsUna(righeTutte, dstr, forzaBG1) {
   _peImpostaInizio(righeTutte);
   const form = _pcFormazione(righeTutte);
   const righe = form.righe;
   const dow = new Date(dstr + 'T12:00:00').getDay();
-  // vigilie e feste: in settimana si puo usare lo schema del fine settimana (chiesto alla generazione)
-  const tipoGiorno = window._peSchemaGiorno || (dow === 0 ? 'DOM' : dow >= 5 ? 'VEN-SAB' : 'LUN-GIO');
+  // vigilie di festa e 31 dicembre (chiusura tardi, scheda Festivi): schema del fine settimana
+  const tipoGiorno =
+    window._peSchemaGiorno || (dow === 0 ? 'DOM' : dow >= 5 ? 'VEN-SAB' : _peVigilia(dstr) ? 'VEN-SAB' : 'LUN-GIO');
   const dT = {};
   const dN = {};
   const c8Nomi = [];
@@ -2924,7 +3009,7 @@ const _PE_SPEC = { DOPO: 60, PRIMA_FINE: 30, FRAZIONI: { 1: [0.5], 2: [0.34, 0.6
 function _peOrariSpecialiApplica(c, ctx, righe, dstr) {
   const spec = (typeof _briefOrariSpeciali === 'function' && _briefOrariSpeciali()) || {};
   const PC = window.PauseControlli;
-  if (!PC || !Object.keys(spec).length) return;
+  if (!PC) return;
   const nn = (x) =>
     String(x || '')
       .trim()
@@ -2933,11 +3018,14 @@ function _peOrariSpecialiApplica(c, ctx, righe, dstr) {
   const vecchie = _pcPersone(righe, dstr, true);
   const toccate = {};
   nuove.forEach((p) => {
-    if (p.ini == null || !spec[nn(p.turno)] || p.turno === 'JG') return;
+    if (p.ini == null || (!spec[nn(p.turno)] && !p.daNota) || p.turno === 'JG') return;
     const v = vecchie.find((x) => x.nome === p.nome);
     if (!v || v.ini !== p.ini || v.fin !== p.fin) toccate[nn(p.nome)] = p;
   });
   if (!Object.keys(toccate).length) return;
+  // sigle con un orario diverso dal solito oggi (riquadro ORARI o nota)
+  const sigle = {};
+  Object.keys(toccate).forEach((n) => (sigle[nn(toccate[n].turno)] = true));
   const su15 = (m) => Math.ceil(m / 15) * 15;
   // a chi andava ogni riga dello schema (con gli orari di sempre)
   PC.fissaAttribuzioni(c, vecchie, c.biglietti);
@@ -2992,7 +3080,7 @@ function _peOrariSpecialiApplica(c, ctx, righe, dstr) {
         return;
       }
       // riga di un turno cambiato che non era di nessuno: torna libera
-      if (x.pos !== 'PAUSA' && !n && spec[x.pos] && nuove.some((p) => nn(p.turno) === x.pos)) {
+      if (x.pos !== 'PAUSA' && !n && (spec[x.pos] || sigle[x.pos]) && nuove.some((p) => nn(p.turno) === x.pos)) {
         col.tocca = true;
         return;
       }
@@ -3103,7 +3191,8 @@ function _peOrariSpecialiApplica(c, ctx, righe, dstr) {
     }
   });
   c.nR = Math.max(c.nR, _peMaxR(c));
-  c.orariSpeciali = Object.assign({}, spec);
+  if (Object.keys(spec).length) c.orariSpeciali = Object.assign({}, spec);
+  c.orariCambiati = true; // le pause sono state rimesse: il foglio si sistema anche per le attese
 }
 // ---------- OTTIMIZZATORE: il foglio migliore con le mosse delle frecce ----------
 // Dopo lo schema, il completamento e il risolutore della sala vuota, il programma
@@ -3219,11 +3308,14 @@ function _peOttimizza(c, righe, dstr) {
   };
   const fisse = _peFisse(c);
   try {
-    let attuale = _pcPunteggio(c, persone, true).vRegole;
+    // giorno con turni speciali: le pause sono state rimesse una per una, quindi contano anche le
+    // attese lunghe e le pause troppo vicine; negli altri giorni solo i problemi veri
+    const voto = (d) => (c.orariCambiati ? d.v : d.vRegole);
+    let attuale = voto(_pcPunteggio(c, persone, true));
     // regole che non si scambiano con niente: la sala vuota e gli avvisi non
     // possono aumentare, qualunque cosa la mossa guadagni altrove
     let base = _pcPunteggio(c, persone, true);
-    for (let giro = 0; giro < _PE_OTT.MAX_GIRI; giro++) {
+    for (let giro = 0; giro < _PE_OTT.MAX_GIRI * (c.orariCambiati ? 3 : 1); giro++) {
       let meglio = null;
       PC.blocchi(c)
         .filter((b) => !/ALT/.test(b.post) && !(b.opz && !b.personale))
@@ -3242,7 +3334,7 @@ function _peOttimizza(c, righe, dstr) {
                 const det = _pcPunteggio(c, persone, true);
                 // solo problemi veri (sala vuota, avvisi, pause ai bordi del turno): nelle
                 // giornate normali lo schema resta com e; le attese lunghe sono un avviso
-                const v = det.vuota > base.vuota || det.avvisi > base.avvisi ? Infinity : det.vRegole;
+                const v = det.vuota > base.vuota || det.avvisi > base.avvisi ? Infinity : voto(det);
                 if (v + _PE_OTT.COSTO_MOSSA < attuale && (!meglio || v < meglio.v))
                   meglio = { v: v, base: b.base, r: x.r, dir: dir, tipo: tipo, nome: b.nome, post: b.post, x: x };
               }
@@ -3259,7 +3351,9 @@ function _peOttimizza(c, righe, dstr) {
           ? 'così la sala non resta vuota'
           : d1.avvisi < d0.avvisi
             ? 'così le pause rispettano le regole'
-            : 'così nessuno va in pausa nella prima o nell’ultima mezz’ora del turno';
+            : d1.vRegole < d0.vRegole
+              ? 'così nessuno va in pausa nella prima o nell’ultima mezz’ora del turno'
+              : 'così le attese fra una pausa e l’altra sono più corte';
       // dove e finita la riga spostata (stessa postazione, orario vicino)
       const blk = PC.blocchi(c).find((b) => b.base === meglio.base && b.nome === meglio.nome);
       const dopo =
@@ -3959,7 +4053,13 @@ function _pcPersone(righeTutte, dstr, standard) {
     }
     if (String(nome).toUpperCase() === 'XXX' || !_peSettoreTurno(turno)) return;
     visti.add(nome.toUpperCase());
-    const o = orari[turno];
+    let o = orari[turno];
+    let orariP = orari;
+    const oN = standard || !o ? null : _peOrarioNota(r, o);
+    if (oN) {
+      o = Object.assign({}, o, { ini: oN.ini, fin: oN.fin, dur: oN.fin - oN.ini });
+      orariP = Object.assign({}, orari, { [turno]: o });
+    }
     // stessa convenzione del foglio: prima delle 11.00 e dopo mezzanotte
     const ini = o ? (o.ini < _peInizio() ? o.ini + 1440 : o.ini) : null;
     const fin = o ? ini + o.dur : null;
@@ -3976,8 +4076,9 @@ function _pcPersone(righeTutte, dstr, standard) {
       turno: turno,
       ini: ini,
       fin: fin,
-      attese: o ? _pePauseSplit(orari, turno, 'slots', dow) : [],
+      attese: o ? _pePauseSplit(orariP, turno, 'slots', dow) : [],
       acc: acc,
+      daNota: !!oN,
     });
   });
   return out;
@@ -4021,6 +4122,8 @@ function _peGeneraValet(righe, dstr) {
       }
     }
     if (!o) return;
+    const oN = _peOrarioNota(r, o);
+    if (oN) o = Object.assign({}, o, { ini: oN.ini, fin: oN.fin, dur: oN.fin - oN.ini });
     valet.push({ nome: nome.toUpperCase(), sigla: sigla, ini: o.ini, fin: o.fin, o: o });
   });
   if (!valet.length) return null;
@@ -4028,7 +4131,7 @@ function _peGeneraValet(righe, dstr) {
   const pause = []; // {vi, dur, ideal, start, end}
   valet.forEach((v, vi) => {
     const dur = v.fin - v.ini;
-    const orariLoc = orari[v.sigla] ? orari : Object.assign({}, orari, { [v.sigla]: v.o });
+    const orariLoc = Object.assign({}, orari, { [v.sigla]: v.o });
     const split = _pePauseSplit(orariLoc, v.sigla, null, dow);
     if (!split.length) return;
     const fr =
@@ -4131,7 +4234,10 @@ function _peJgOpzioni() {
   const ordine = ['S', 'R', 'C', 'A', 'Z'].filter((k) => presenti.has(k));
   return (ordine.length ? ordine : ['S', 'R', 'C'])
     .map((k) => ({ valore: k, etichetta: _PE_JG_NOMI[k] }))
-    .concat([{ valore: 'corso', etichetta: 'corso (non conta)' }]);
+    .concat([
+      { valore: 'X', etichetta: 'si organizza da solo (fuori dal foglio)' },
+      { valore: 'corso', etichetta: 'corso (non conta)' },
+    ]);
 }
 // JG (Jolly Giornata) nel briefing: una finestra per tutti quelli senza orario o
 // senza scelta per il giorno. Per ciascuno: sala, rec, cassa o corso, con l orario
@@ -4156,13 +4262,14 @@ async function _peChiediOrariJG(righe) {
     return o.ini != null && o.fin != null;
   };
   const daChiedere = tutti.filter(
-    (r) => !scelte[nomeU(r)] || (!['corso', 'Z'].includes(scelte[nomeU(r)]) && !conOrario(r)),
+    (r) => !scelte[nomeU(r)] || (!['corso', 'Z', 'X'].includes(scelte[nomeU(r)]) && !conOrario(r)),
   );
   if (!daChiedere.length) return { jg: scelte };
   const cella = _peJgCella;
   const hh = (m) => String(Math.floor(m / 60) % 24).padStart(2, '0') + '.' + String(m % 60).padStart(2, '0');
   const gruppi = daChiedere.map((r, i) => {
     const cm = String((cella(r) || {}).commento || '');
+    const dn = _peOrarioNota(r, null); // «23-07 cassa extra»
     const o = /(\d{1,2})[:._](\d{2})\s*(?:-|–|alle)\s*(\d{1,2})[:._](\d{2})/i.exec(cm);
     return {
       titolo: String(r.nome).trim() + ' · JG',
@@ -4171,7 +4278,7 @@ async function _peChiediOrariJG(righe) {
         {
           id: 'scelta' + i,
           tipo: 'scelta',
-          valore: scelte[nomeU(r)] || (/corso/i.test(cm) ? 'corso' : 'S'),
+          valore: scelte[nomeU(r)] || (/corso/i.test(cm) ? 'corso' : /extra/i.test(cm) ? 'X' : 'S'),
           opzioni: _peJgOpzioni(),
         },
         {
@@ -4180,7 +4287,9 @@ async function _peChiediOrariJG(righe) {
           etichetta: 'dalle',
           segnaposto: '14.00',
           larghezza: 70,
-          valore: (_peJgOrario(r).ini != null ? hh(_peJgOrario(r).ini) : '') || (o ? o[1] + '.' + o[2] : ''),
+          valore:
+            (_peJgOrario(r).ini != null ? hh(_peJgOrario(r).ini) : '') ||
+            (dn ? hh(dn.ini) : o ? o[1] + '.' + o[2] : ''),
         },
         {
           id: 'a' + i,
@@ -4188,13 +4297,15 @@ async function _peChiediOrariJG(righe) {
           etichetta: 'alle',
           segnaposto: '22.00',
           larghezza: 70,
-          valore: (_peJgOrario(r).fin != null ? hh(_peJgOrario(r).fin) : '') || (o ? o[3] + '.' + o[4] : ''),
+          valore:
+            (_peJgOrario(r).fin != null ? hh(_peJgOrario(r).fin) : '') ||
+            (dn ? hh(dn.fin) : o ? o[3] + '.' + o[4] : ''),
         },
       ],
     };
   });
   const v = await chiediModulo(
-    'Nel briefing ci sono Jolly Giornata (JG). Indica dove lavorano oggi e l’orario di inizio e fine. In sala, al rec o in cassa contano per quel reparto e ricevono le pause della regola delle ore; in accoglienza si organizzano da soli (come S31); sup e corso non contano. L’orario si salva nel Piano.',
+    'Nel briefing ci sono Jolly Giornata (JG). Indica dove lavorano oggi e l’orario di inizio e fine. In sala, al rec o in cassa contano per quel reparto e ricevono le pause della regola delle ore; in accoglienza o con «si organizza da solo» fanno da sé; sup e corso non contano. L’orario si salva nel Piano.',
     gruppi,
     {
       titolo: 'Jolly Giornata di oggi',
@@ -4205,7 +4316,11 @@ async function _peChiediOrariJG(righe) {
           if (!x['scelta' + i]) return n + ': scegli dove lavora oggi';
           const a = _pcOraMin(x['da' + i]);
           const b = _pcOraMin(x['a' + i]);
-          if (['corso', 'Z'].includes(x['scelta' + i]) && !String(x['da' + i]).trim() && !String(x['a' + i]).trim())
+          if (
+            ['corso', 'Z', 'X'].includes(x['scelta' + i]) &&
+            !String(x['da' + i]).trim() &&
+            !String(x['a' + i]).trim()
+          )
             continue;
           if (a == null || b == null) return n + ': scrivi l’orario come 14.00 e 22.00';
           if (a === b) return n + ': inizio e fine uguali';
@@ -4303,14 +4418,21 @@ async function briefGeneraPause() {
     if (!sc) return;
     sceltaAcc = sc.acc === '-' ? '' : sc.acc;
   }
-  // VIGILIE E FESTE in settimana (31 dicembre 2026, giovedi): con i C8 in turno lo schema dal lunedi
-  // al giovedi non ha la loro colonna e restavano senza pause. Si propone quello del fine settimana
+  // VIGILIE in settimana (31 dicembre 2026, giovedi): lo schema e quello del venerdi e sabato, da solo
+  // (scheda Festivi). Un altro giorno con i C8 in turno: lo schema dal lunedi al giovedi non ha la loro
+  // colonna e restavano senza pause, quindi si chiede
   let sceltaSchema = null;
+  if (typeof _pianoCaricaFestivita === 'function')
+    for (const a of [_briefData, _pianoGiornoPrima(_briefData, -1)])
+      // il 31 dicembre guarda l anno dopo
+      await _pianoCaricaFestivita(a.substring(0, 4)).catch(() => {});
+  const vigilia = _peVigilia(_briefData);
   const dowS = new Date(_briefData + 'T12:00:00').getDay();
   if (
     _pianoReparto() === 'slots' &&
     dowS >= 1 &&
     dowS <= 4 &&
+    !vigilia &&
     righe.some(
       (x) =>
         String(x.turno || '')
@@ -4345,7 +4467,10 @@ async function briefGeneraPause() {
   // normali o alternative. Si scrive solo quella scelta (prima uscivano tutte e due)
   let sceltaCassa = null;
   const dowG = new Date(_briefData + 'T12:00:00').getDay();
-  if (_pianoReparto() === 'slots' && (dowG === 5 || dowG === 6 || sceltaSchema === 'VEN-SAB')) {
+  if (
+    _pianoReparto() === 'slots' &&
+    (dowG === 5 || dowG === 6 || sceltaSchema === 'VEN-SAB' || (vigilia && dowG !== 0))
+  ) {
     const t = (x) =>
       String(x.turno || '')
         .trim()
@@ -4454,6 +4579,7 @@ async function briefGeneraPause() {
   // con quali orari speciali e nato il foglio: se poi cambiano, il programma lo dice
   if (contenuto && Object.keys(_briefOrariSpeciali()).length)
     contenuto.orariSpeciali = Object.assign({}, _briefOrariSpeciali());
+  if (contenuto && Object.keys(_peOrariNote()).length) contenuto.orariNote = _peOrariNote();
   if (!contenuto) {
     toast('Nessun turno riconosciuto per generare le pause');
     return;

@@ -2429,8 +2429,10 @@ function _briefPauseBodyHtml() {
     // foglio nato con altri orari: non si ricalcola da solo (perderebbe le correzioni a mano)
     if (
       typeof _briefOrariSpeciali === 'function' &&
-      JSON.stringify(_briefOrariOrdinati(p.contenuto.orariSpeciali)) !==
-        JSON.stringify(_briefOrariOrdinati(_briefOrariSpeciali()))
+      (JSON.stringify(_briefOrariOrdinati(p.contenuto.orariSpeciali)) !==
+        JSON.stringify(_briefOrariOrdinati(_briefOrariSpeciali())) ||
+        // orari delle note: solo per i fogli nati leggendole
+        (p.contenuto.orariNote && JSON.stringify(p.contenuto.orariNote) !== JSON.stringify(_peOrariNote())))
     )
       h +=
         '<div style="margin:0 0 8px;padding:6px 10px;font-size:var(--fs-sm,.8125rem);background:var(--avviso-bg-forte);border-left:3px solid var(--avviso-bordo)">Gli orari di questo giorno sono cambiati dopo queste pause: premi <b>Genera pause</b> per ricalcolarle.</div>';
