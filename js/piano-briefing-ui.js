@@ -323,40 +323,38 @@ function _briefColoreDaPiano(colorePiano) {
 // rec dalle 2 alle 5», «apre cassa liv 1»). Restano fuori le note scritte dal programma («Ex S7»,
 // «copre Rossi (malattia)», chi ha scritto) e quelle private o d ufficio
 const _BRIEF_NOTA_NO =
-  /^(ex\b|era\b|copert[oa] da\b|cambio (per|turno|vacanza)|presenza operativa|vacanza|piano vacanze|in saturn|ok\b|autorizzat|congedo|richiesta|compleanno|matrimonio|trasloco|visita|non toccare|chiedi|nd\b|no cgf|fine vac|poi vac|malattia|assenza|protezione civile|eccezione|attenzione)|\bcopre .+ \((malattia|assenza|non disponibile)\)/i;
+  /^(ex\b|era\b|copert[oa] da\b|cambio (per|turno|vacanza)|presenza operativa|vacanza|piano vacanze|in saturn|autorizzat|congedo|richiesta|compleanno|matrimonio|trasloco|visita|non toccare|chiedi|nd\b|no cgf|fine vac|poi vac|malattia|assenza|protezione civile|eccezione|attenzione)|\bcopre .+ \((malattia|assenza|non disponibile)\)/i;
 const _BRIEF_NOTA_ORA =
   /\b(dalle|dalla|dall|alle|fino|termina|finisce|inizia|inizio|fine turno|ore)\b.*\d|\d{1,2}[.:h]\d{2}|\b\d{1,2}\s*[-/]\s*\d{1,2}\b/i;
 const _BRIEF_NOTA_COSA =
-  /\b(rec|reception|cass[ae]|guardaroba|sala|conta ?soldi|ruota|pul+man|lrd|cors[oi]|cs|valet|pause|apr[ei]|chiud[ei]|copertura|liv|w?shop|concierge|conferenza|event[oi]|fumatori|formaz\w*|affianc\w*|accoglienza|chiusura|finisce|termina|maison|ingresso|caveau|buffet|aperitivo|festa)\b/i;
+  /\b(rec|reception|cass[ae]|guardaroba|sala|conta ?soldi|ruota|pul+man|lrd|cors[oi]|cs|valet|pause|apr[ei]|chiud[ei]|copertura|liv|w?shop|arena|concierge|conferenza|event[oi]|fumatori|formaz\w*|affianc\w*|accoglienza|chiusura|finisce|termina|maison|ingresso|caveau|buffet|aperitivo|festa)\b/i;
+// parole private: ovunque stiano nella nota, quella parte non va sul foglio (che si stampa e si vede)
+const _BRIEF_NOTA_PRIVATA =
+  /medic|visit[ae]\b|dentist|dottor|ospedal|clinica|infortun|malat|terapi|gravidan|incinta|allatt|matern|patern|lutto|funeral|certificat|operazione|intervento|dolor|\bmal di\b|\bfebbre|\bfigli|famigli|mogli|marito|\bmamma|\bpap[aà]\b|\bmadre|\bpadre|permess|richiam|ammoni|disciplin|motivi personali|privat|compleann|matrimoni|avvocat|tribunal|polizia|\btel\b|telefon|cellulare|\b0\d{2}[ .]?\d{3}/i;
 function _briefNotaTesto(commento, orario) {
-  const pezzi = String(commento || '')
+  let testo = String(commento || '');
+  // nota scritta dal programma («Ex C5 - ... - chi ha scritto»): l ultima parte e il nome
+  if (/^(ex |era )/i.test(testo)) {
+    const p = testo.split(/\s+-\s+/);
+    if (p.length > 2 && !/\d/.test(p[p.length - 1])) testo = p.slice(0, -1).join(' - ');
+  }
+  const pezzi = testo
     .replace(/^\[Commento in thread\][\s\S]*?Commento:/i, '') // commenti di Excel: solo il testo
     .replace(/^\[Commento in thread\][\s\S]*$/i, '')
-    .replace(/\bok di \p{L}+/giu, '')
     .split(/\s+-\s+|\n|;/)
-    .map((x) => x.replace(/\s+/g, ' ').trim())
-    .filter((x) => x && !_BRIEF_NOTA_NO.test(x) && (_BRIEF_NOTA_ORA.test(x) || _BRIEF_NOTA_COSA.test(x)))
-    .map(_briefNotaMinuscola);
-  // l orario del JG solo se la nota non lo dice gia
-  if (orario && !pezzi.some((x) => _BRIEF_NOTA_ORA.test(x))) pezzi.unshift(orario);
-  const t = pezzi.join(', ');
-  return t.length > 70 ? t.substring(0, 68).trimEnd() + '…' : t;
-}
-// tutto maiuscolo occupa molto spazio: minuscolo, tranne sigle dei turni e nomi
-function _briefNotaMinuscola(x) {
-  const lett = x.replace(/[^\p{L}]/gu, '');
-  if (lett.replace(/[^\p{Lu}]/gu, '').length < lett.length * 0.6) return x;
-  const sigle = new Set((pianoTurniCache || []).map((t) => String(t.codice).toUpperCase()));
-  ['REC', 'CS', 'LRD', 'JG', 'BO', 'SUP', 'MG', 'CGF'].forEach((s) => sigle.add(s));
-  const nomi = new Set();
-  (collaboratoriCache || []).forEach((c) =>
-    c.nome.split(/\s+/).forEach((n) => n.length > 3 && nomi.add(n.toUpperCase())),
-  );
-  return x
-    .toUpperCase()
-    .replace(/[\p{L}\d]+/gu, (w) =>
-      sigle.has(w) && !/^\d+$/.test(w) ? w : nomi.has(w) ? w[0] + w.slice(1).toLowerCase() : w.toLowerCase(),
-    );
+    .flatMap((x) => (_BRIEF_NOTA_PRIVATA.test(x) ? x.split(',') : [x]))
+    .filter((x) => !_BRIEF_NOTA_PRIVATA.test(x))
+    .map((x) =>
+      x
+        .replace(/\bok di \p{L}+/giu, '') // chi ha dato l ok non serve in sala
+        .replace(/^\s*ok\b/i, '')
+        .replace(/\s+/g, ' ')
+        .trim(),
+    )
+    .filter((x) => x && !_BRIEF_NOTA_NO.test(x) && (_BRIEF_NOTA_ORA.test(x) || _BRIEF_NOTA_COSA.test(x)));
+  // la nota resta com e scritta (titolare 30/12/2026); l orario del JG solo se non c e una nota
+  if (orario && !pezzi.length) return orario;
+  return pezzi.join(' - ').substring(0, 120);
 }
 function _briefNotaDiCella(r) {
   if (!r) return '';

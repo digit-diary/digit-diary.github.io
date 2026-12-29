@@ -5656,6 +5656,7 @@ async function pdfBriefingGiorno() {
   const body = [];
   const righeFm = {}; // indice riga body -> in formazione (nome giallo sul PDF)
   const righeFmt = {}; // indice riga body -> formato dell'intera riga {b,i}
+  const conNota = {}; // indice riga body -> [nome, nota]: con molte persone le note lunghe si accorciano
   const righeCs = {}; // indice riga body -> stili per singola cella (r.cs)
   // colonna PDF -> campo della riga briefing (per gli stili per cella; E e U senza)
   const campiCol = ids.map((id) => (id === 'e' || id === 'u' ? null : id));
@@ -5668,6 +5669,7 @@ async function pdfBriefingGiorno() {
     gPrec = g;
     const par = _briefParentesi(r);
     const nomePdf = (r.nome || '') + (par ? ' ' + par : '');
+    if (par) conNota[body.length] = [r.nome || '', par];
     if (r.col || r.fm) righeFm[body.length] = _coloreExcel(r.col) || '#FFFF00';
     if (r.bold || r.ital || r.colT) righeFmt[body.length] = { b: !!r.bold, i: !!r.ital, t: r.colT || '' };
     if (r.cs) righeCs[body.length] = r.cs;
@@ -5904,9 +5906,17 @@ async function pdfBriefingGiorno() {
   let scelta = null;
   // prima senza nomi a capo e con il carattere ancora grande (almeno 9), poi con i nomi
   // lunghi a capo fino al minimo; a parita di carattere prima le celle comode, poi compatte
-  for (const aCapo of [false, true, 'stretto']) {
+  // con il foglio stretto: note intere fino a 7 punti, poi accorciate a 40 e a 22 lettere (con …)
+  for (const passo of [[false], [true], ['stretto', 7], ['stretto', 7, 40], ['stretto', FONT_MIN, 22]]) {
+    const aCapo = passo[0];
     const stringi = aCapo === 'stretto';
-    for (let f = stringi ? 10 : 12; f >= (stringi ? FONT_MIN : aCapo ? FONT_COMODO : 9) && !scelta; f -= 0.5) {
+    if (passo[2])
+      Object.keys(conNota).forEach((k) => {
+        const [n, nota] = conNota[k];
+        const corta = nota.length > passo[2] ? nota.substring(0, passo[2] - 1).trimEnd() + '…)' : nota;
+        body[k][iN] = n + ' ' + corta;
+      });
+    for (let f = stringi ? 10 : 12; f >= (stringi ? passo[1] : aCapo ? FONT_COMODO : 9) && !scelta; f -= 0.5) {
       for (const compatto of stringi ? [2] : [false, true]) {
         for (const layout of layouts) {
           const x = adatta(misura(f, compatto), larghDi(layout));

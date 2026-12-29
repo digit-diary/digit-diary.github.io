@@ -2012,7 +2012,40 @@ function coperturaCambiata() {
   const b = document.getElementById('mal-btn-conferma');
   if (b) b.style.display = 'none';
 }
+// una ricerca alla volta: un secondo clic (o persona e date cambiate mentre cerca) la rifa alla fine
 async function cercaSostitutiMalattia() {
+  if (window._copInCorso) {
+    window._copRifai = true;
+    return window._copInCorso;
+  }
+  window._copInCorso = (async () => {
+    do {
+      window._copRifai = false;
+      const meseDi = _pianoMeseSel;
+      try {
+        await _copCercaTutto();
+      } catch (e) {
+        console.error(e);
+        _malattiaPiano = null;
+        const o = document.getElementById('mal-risultati');
+        if (o)
+          o.innerHTML =
+            '<p style="color:var(--rosso-testo)">Ricerca non riuscita (rete o dati non leggibili): nel piano non è cambiato niente. Riprova.</p>';
+        if (_pianoMeseSel !== meseDi) {
+          _pianoMeseSel = meseDi;
+          await Promise.resolve(renderPiano()).catch(() => {});
+        }
+      }
+    } while (window._copRifai && document.getElementById('mal-collab'));
+  })();
+  try {
+    await window._copInCorso;
+  } finally {
+    window._copInCorso = null;
+  }
+}
+async function _copCercaTutto() {
+  window._copAltrove = {}; // gli altri settori si rileggono a ogni ricerca
   const nome = (document.getElementById('mal-collab') || {}).value;
   const dalD = String((document.getElementById('mal-da') || {}).value || '');
   const alD = String((document.getElementById('mal-al') || {}).value || '');
@@ -2043,7 +2076,7 @@ async function cercaSostitutiMalattia() {
       await renderPiano();
     }
     const parte = await _copCercaMese(nome, t, simulate);
-    if (!parte) return; // errore gia detto
+    if (!parte) throw new Error('giorni di bordo non leggibili');
     parti.push(parte);
   }
   // il calendario resta sul primo mese
@@ -2051,7 +2084,31 @@ async function cercaSostitutiMalattia() {
     _pianoMeseSel = parti[0].ym;
     await renderPiano();
   }
+  // persona o date cambiate mentre si cercava: questa proposta non vale piu
+  const ora = (id) => String((document.getElementById(id) || {}).value || '');
+  if (ora('mal-collab') !== nome || ora('mal-da') !== dalD || ora('mal-al') !== alD) return;
   _copMostra(nome, parti);
+}
+// chi va accompagnato e quel giorno nel suo gruppo non ha nessun esperto (due da accompagnare
+// insieme non bastano) -> ['nome|GRUPPO']
+function _copSoliAccompagnati(nomi, codiceDi, altrove) {
+  const conta = {};
+  const accs = [];
+  for (const nm of nomi) {
+    const tt = _pianoTurnoInfo(codiceDi(nm) || '');
+    if (!tt || altrove(nm)) continue;
+    const gr = (tt.gruppo || '').toUpperCase();
+    if (!gr) continue;
+    conta[gr] = (conta[gr] || 0) + 1;
+    const info = _pianoCollabInfo(nm);
+    if (!info) continue;
+    const cop = _pianoCoperturaCfg(info);
+    if ((info.accompagnamento_settori && _pianoAccompagnamentoDi(info).includes(gr)) || (cop && cop.accompagnato)) {
+      accs.push(nm + '|' + gr);
+      conta[gr]--; // restano contati solo gli esperti
+    }
+  }
+  return accs.filter((x) => !conta[x.split('|')[1]]);
 }
 // SOSTITUTI DI UN MESE (quello aperto nel Piano). simulate: 'nome|AAAA-MM-GG' -> sigla proposta nei
 // mesi gia cercati. Per ogni giorno, in ordine: 1) un collega libero; 2) un collega che quel giorno
@@ -2061,7 +2118,7 @@ async function _copCercaMese(nome, tratto, simulate) {
   const da = parseInt(tratto.dal.substring(8, 10));
   const al = parseInt(tratto.al.substring(8, 10));
   await _pianoCaricaStoriaGruppi(_pianoReparto()).catch(() => {}); // idoneita come la bozza
-  const ym = _pianoMeseSel;
+  const ym = tratto.dal.substring(0, 7);
   const nomi = collaboratoriCache.filter((c) => c.attivo !== false && _pianoAppartieneAlReparto(c)).map((c) => c.nome);
   const cella = {}; // nome|g -> codice (con overrides progressivi)
   const rigaDi = {};
@@ -2117,6 +2174,15 @@ async function _copCercaMese(nome, tratto, simulate) {
     toastErrore('Ricerca fermata: non riesco a leggere i giorni prima e dopo il mese (riposi). Riprova.', 8000);
     return null;
   }
+  // com erano le celle quando si e cercato: alla conferma devono essere ancora cosi
+  const viste = {};
+  const vista = (n, gg) => (viste[n + '|' + gg] = JSON.stringify(_pianoAttesoDi(rigaDi[n + '|' + gg] || null)));
+  const simulata = (n, gg) => simulate[n + '|' + _pianoGiornoDiIndice(gg)] !== undefined;
+  // chi sta gia coprendo un altro (o ha preso un turno in una catena) non si sposta: quella
+  // copertura si romperebbe
+  const copreAltri = (r) =>
+    / - copre .+ \((malattia|assenza|non disponibile)\)|\(copertura di /.test(String((r && r.commento) || ''));
+  const inAltro = {}; // nome|g -> turno proposto in un altro settore
   // dopo la fine del rapporto il giorno non e libero: nessuna proposta
   for (const nf of nomi)
     for (let g = 1; g <= _pianoUltimoGiorno(ym); g++)
@@ -2184,27 +2250,16 @@ async function _copCercaMese(nome, tratto, simulate) {
   // "accompagnato" deve restare da solo nel suo gruppo
   // (29/12/2026) solo i turni di QUESTO settore: un collega affiancato che quel giorno lavora nel suo
   // (un REC delle Slots guardato dal Valet) sembrava da solo e nessun sostituto andava piu bene
-  const soliAccompagnati = (g0) => {
-    const conta = {};
-    const accs = [];
-    for (const nm of nomi) {
-      const cod = cella[nm + '|' + g0] || '';
-      const tt = _pianoTurnoInfo(cod);
-      if (!tt) continue;
-      const rr = rigaDi[nm + '|' + g0];
-      if (rr && rr.codice === cod && _pianoSettoreTurno(rr) !== _pianoReparto()) continue;
-      const gr = (tt.gruppo || '').toUpperCase();
-      if (!gr) continue;
-      conta[gr] = (conta[gr] || 0) + 1;
-      const info = _pianoCollabInfo(nm);
-      if (!info) continue;
-      let acc = !!(info.accompagnamento_settori && _pianoAccompagnamentoDi(info).includes(gr));
-      const cop = _pianoCoperturaCfg(info);
-      if (cop && cop.accompagnato) acc = true;
-      if (acc) accs.push(nm + '|' + gr);
-    }
-    return accs.filter((x) => (conta[x.split('|')[1]] || 0) <= 1);
-  };
+  const soliAccompagnati = (g0) =>
+    _copSoliAccompagnati(
+      nomi,
+      (nm) => cella[nm + '|' + g0] || '',
+      (nm) => {
+        const rr = rigaDi[nm + '|' + g0];
+        if (inAltro[nm + '|' + g0]) return true;
+        return !!rr && rr.codice === cella[nm + '|' + g0] && _pianoSettoreTurno(rr) !== _pianoReparto();
+      },
+    );
   // chi era gia da solo prima della copertura non e colpa del sostituto
   const soliPrima = {};
   for (let g0 = Math.max(1, da - 1); g0 <= al; g0++) soliPrima[g0] = new Set(soliAccompagnati(g0));
@@ -2295,7 +2350,7 @@ async function _copCercaMese(nome, tratto, simulate) {
     // collega libero. Tutte le regole valgono per tutti e due
     const posti = [];
     if (!migliore) {
-      const eRiservata = (r) => !!r && (_pianoCellaRiservata(r) || _formCellaDiFormazione(r));
+      const eRiservata = (r) => !!r && (_pianoCellaRiservata(r) || _formCellaDiFormazione(r) || copreAltri(r));
       const chiLavora = nomi.filter((x) => {
         if (x === nome || assente(x, dstr)) return false;
         const cx = cella[x + '|' + g] || '';
@@ -2318,9 +2373,10 @@ async function _copCercaMese(nome, tratto, simulate) {
         if (settX !== _pianoReparto()) {
           // chi copre qui ma quel giorno lavora nel suo settore: il suo turno lo prende un collega
           // libero di quel settore
-          const y = await _copLiberoAltrove(settX, dstr, cx, [x, nome]);
+          if (!_pianoRepartiAmmessi().includes(settX)) continue; // un piano che non puo modificare
+          const y = await _copLiberoAltrove(settX, dstr, cx, x, nome, simulate);
           if (y && prova({ [x + '|' + g]: cod, [nome + '|' + g]: 'M' }))
-            posti.push({ x: x, y: y.nome, cod: cx, era: y.era, settore: settX, p: 5000 + (y.ore || 0) });
+            posti.push({ x: x, y: y.nome, cod: cx, era: y.era, settore: settX, riga: y.riga, p: 5000 + (y.ore || 0) });
           continue;
         }
         const tx = _pianoTurnoInfo(cx);
@@ -2345,7 +2401,7 @@ async function _copCercaMese(nome, tratto, simulate) {
       const s = posti.find((x) => x.x === scelto) || posti[0];
       if (s) {
         migliore = s.x;
-        catena = { tipo: 'posto', g1: g, turnoX: s.cod, con: s.y, eraCon: s.era, settore: s.settore };
+        catena = { tipo: 'posto', g1: g, turnoX: s.cod, con: s.y, eraCon: s.era, settore: s.settore, riga: s.riga };
       }
     }
     // SOLUZIONE A CATENA: nessun candidato diretto. Provo a liberare chi
@@ -2361,7 +2417,9 @@ async function _copCercaMese(nome, tratto, simulate) {
         {
           // il suo giorno prima (il turno da scambiare o passare) non deve essere riservato
           const rP0 = rigaDi[x + '|' + (g - 1)];
-          if (rP0 && (_pianoCellaRiservata(rP0) || (rP0.protetto && rP0.generato))) continue;
+          if (rP0 && (_pianoCellaRiservata(rP0) || (rP0.protetto && rP0.generato) || copreAltri(rP0))) continue;
+          if (simulata(x, g - 1)) continue; // quel giorno e gia cambiato in questa stessa proposta
+          if (rP0 && _pianoSettoreTurno(rP0) !== _pianoReparto()) continue; // turno di un altro settore
         }
         if (!_pianoIdoneoPerTurno(x, t, _pianoGiornoDiIndice(g))) continue;
         if (consecFinoA(x, g) >= maxCons) continue;
@@ -2383,7 +2441,8 @@ async function _copCercaMese(nome, tratto, simulate) {
           const tS = _pianoTurnoInfo(codS);
           if (!tS || codS === codP) continue;
           const rS = rigaDi[z + '|' + (g - 1)];
-          if (rS && _pianoCellaRiservata(rS)) continue; // turno bloccato con motivo: non si scambia
+          if (rS && (_pianoCellaRiservata(rS) || copreAltri(rS))) continue; // turno bloccato con motivo: non si scambia
+          if (simulata(z, g - 1) || (rS && _pianoSettoreTurno(rS) !== _pianoReparto())) continue;
           if (assente(z, _pianoGiornoDiIndice(g - 1))) continue;
           if (
             !_pianoIdoneoPerTurno(x, tS, _pianoGiornoDiIndice(g - 1)) ||
@@ -2414,7 +2473,7 @@ async function _copCercaMese(nome, tratto, simulate) {
         if (!catena) {
           for (const y of nomi) {
             if (y === x || y === nome) continue;
-            if (!liberaPer(y, g - 1)) continue;
+            if (!liberaPer(y, g - 1) || simulata(y, g - 1)) continue;
             if (!_pianoIdoneoPerTurno(y, tP, _pianoGiornoDiIndice(g - 1))) continue;
             const sy = cella[y + '|' + (g - 1)];
             const sx1 = cella[x + '|' + (g - 1)];
@@ -2438,6 +2497,11 @@ async function _copCercaMese(nome, tratto, simulate) {
         if (catena) {
           migliore = x;
           // aggiorno la simulazione progressiva anche per la mossa a catena
+          vista(x, g - 1);
+          vista(catena.con, g - 1);
+          const dPrima = _pianoGiornoDiIndice(g - 1);
+          simulate[x + '|' + dPrima] = catena.tipo === 'scambio' ? catena.turnoCon : 'C';
+          simulate[catena.con + '|' + dPrima] = catena.turnoX;
           if (catena.tipo === 'scambio') {
             cella[x + '|' + (g - 1)] = catena.turnoCon;
             cella[catena.con + '|' + (g - 1)] = catena.turnoX;
@@ -2450,6 +2514,7 @@ async function _copCercaMese(nome, tratto, simulate) {
         }
       }
     }
+    vista(nome, g);
     if (migliore) {
       giorni.push({
         g: g,
@@ -2468,7 +2533,12 @@ async function _copCercaMese(nome, tratto, simulate) {
       simulate[migliore + '|' + dstr] = cod;
       oreMese[migliore] =
         (oreMese[migliore] || 0) + (parseFloat(t.durata_ore) || 0) - (eraT ? parseFloat(eraT.durata_ore) || 0 : 0);
-      if (catena && catena.tipo === 'posto' && !catena.settore) {
+      vista(migliore, g);
+      if (catena && catena.tipo === 'posto') {
+        // anche se il posto e in un altro settore: quel collega quel giorno lavora (riposi e giorni di
+        // fila dei giorni dopo, qui e nell altro piano)
+        if (catena.settore) inAltro[catena.con + '|' + g] = true;
+        else vista(catena.con, g);
         cella[catena.con + '|' + g] = catena.turnoX;
         simulate[catena.con + '|' + dstr] = catena.turnoX;
         oreMese[catena.con] = (oreMese[catena.con] || 0) + (eraT ? parseFloat(eraT.durata_ore) || 0 : 0);
@@ -2477,7 +2547,7 @@ async function _copCercaMese(nome, tratto, simulate) {
       giorni.push({ g: g, giaM: giaM.has(g), giaAss: giaAss.has(g), codice: cod, scoperto: true });
     }
   }
-  return { nome: nome, da: da, al: al, giorni: giorni, ym: ym, resto: tratto.resto, nonPuo: nonPuo };
+  return { nome: nome, da: da, al: al, giorni: giorni, ym: ym, nonPuo: nonPuo, viste: viste };
 }
 function _copDescCatena(d) {
   return !d.catena
@@ -2640,24 +2710,31 @@ function malScegli(dstr, n) {
 }
 // COLLEGA LIBERO IN UN ALTRO SETTORE per un turno di quel settore, con le regole di quel settore:
 // si apre per un momento il suo piano in memoria (niente a schermo), poi si torna a questo
-async function _copLiberoAltrove(rep, dstr, codice, esclusi) {
+async function _copLiberoAltrove(rep, dstr, codice, chiLascia, malato, simulate) {
   const ym = dstr.substring(0, 7);
   const cache = (window._copAltrove = window._copAltrove || {});
   const k = rep + '|' + ym;
-  const salva = { sel: _pianoRepartoSel, righe: _pianoRighe, bordo: window._pianoRigheBordo };
-  try {
-    // le letture prima (il settore aperto non cambia mentre si aspetta la rete), poi il conto in un
-    // colpo solo con il settore dell altro piano
-    if (!cache[k] || Date.now() - cache[k].t > 60000) {
+  // la lettura di un altro settore cambia i giorni di bordo e le ore di malattia in memoria: si
+  // rimettono quelli del settore aperto. Il conto dopo e tutto d un fiato (niente attese)
+  if (!cache[k]) {
+    const bordoQui = window._pianoRigheBordo;
+    const malQui = [_pianoMalCelle, _pianoMalCelleChiave];
+    try {
       const righe = await _pianoCaricaMeseSettore(
         ym + '-01',
         ym + '-' + String(_pianoUltimoGiorno(ym)).padStart(2, '0'),
         rep,
       );
-      cache[k] = { t: Date.now(), righe: righe, bordo: window._pianoRigheBordo };
-      window._pianoRigheBordo = salva.bordo;
-      await _pianoCaricaStoriaGruppi(rep).catch(() => {});
+      cache[k] = { righe: righe, bordo: window._pianoRigheBordo };
+    } finally {
+      window._pianoRigheBordo = bordoQui;
+      _pianoMalCelle = malQui[0];
+      _pianoMalCelleChiave = malQui[1];
     }
+    await _pianoCaricaStoriaGruppi(rep).catch(() => {});
+  }
+  const salva = { sel: _pianoRepartoSel, righe: _pianoRighe, bordo: window._pianoRigheBordo };
+  try {
     _pianoRepartoSel = rep === currentReparto ? null : rep;
     _pianoRighe = cache[k].righe;
     window._pianoRigheBordo = cache[k].bordo;
@@ -2671,18 +2748,36 @@ async function _copLiberoAltrove(rep, dstr, codice, esclusi) {
       const kk = r.collaboratore + '|' + i;
       if (!di[kk] || _pianoTurnoInfo(r.codice)) di[kk] = r;
     });
+    // le proposte gia fatte in questa ricerca (giorni e mesi prima) valgono come scritte
+    const proposti = {};
+    Object.keys(simulate || {}).forEach((kk) => {
+      const [n, d] = kk.split('|');
+      const i = Math.round((new Date(d + 'T12:00:00') - primo) / 86400000) + 1;
+      di[n + '|' + i] = { collaboratore: n, data: d, codice: simulate[kk] };
+      proposti[n + '|' + i] = true;
+    });
     const assente = _pianoAssenzeLettore();
     const ctxV = _pianoCtxViolazioni(ym);
     const ore = {};
-    _pianoRighe.forEach((r) => {
-      const tt = _pianoTurnoInfo(r.codice);
+    Object.keys(di).forEach((kk) => {
+      const r = di[kk];
+      const tt = String(r.data).startsWith(ym) && _pianoTurnoInfo(r.codice);
       if (tt) ore[r.collaboratore] = (ore[r.collaboratore] || 0) + (parseFloat(tt.durata_ore) || 0);
     });
+    // accompagnamento anche li: chi va accompagnato non resta da solo per colpa del cambio
+    const presenti = [...new Set(Object.keys(di).map((kk) => kk.split('|')[0]))];
+    const soli = (y) =>
+      _copSoliAccompagnati(
+        y && !presenti.includes(y) ? presenti.concat(y) : presenti,
+        (n) => (y && n === y ? codice : y && n === chiLascia ? '' : (di[n + '|' + g] || {}).codice),
+        (n) => n !== y && !!di[n + '|' + g] && _pianoSettoreTurno(di[n + '|' + g]) !== rep,
+      );
+    const soliPrima = new Set(soli(''));
     const ok = collaboratoriCache
-      .filter((c) => c.attivo !== false && _repartoDi(c) === rep && !esclusi.includes(c.nome))
+      .filter((c) => c.attivo !== false && _repartoDi(c) === rep && c.nome !== chiLascia && c.nome !== malato)
       .filter((c) => {
         const r = di[c.nome + '|' + g];
-        if (assente(c.nome, dstr)) return false;
+        if (assente(c.nome, dstr) || proposti[c.nome + '|' + g] || !_pianoOperativoIl(c.nome, dstr)) return false;
         if (r) {
           const cs = _pianoCodiceInfo(r.codice);
           if (/^V/.test(r.codice) || !(cs && cs.is_riposo)) return false;
@@ -2697,7 +2792,8 @@ async function _copLiberoAltrove(rep, dstr, codice, esclusi) {
             (i) => (nuovo && i === g ? null : di[c.nome + '|' + i]),
             ctxV,
           );
-        return !_pianoViolazioniNuove(chiavi(false), chiavi(true)).length;
+        if (_pianoViolazioniNuove(chiavi(false), chiavi(true)).length) return false;
+        return soli(c.nome).every((x) => soliPrima.has(x));
       })
       .sort((a, b) => (ore[a.nome] || 0) - (ore[b.nome] || 0))[0];
     if (!ok) return null;
@@ -2724,6 +2820,11 @@ async function malNdChiamata(dstr) {
     ))
   )
     return;
+  // la cella si scrive nel suo mese (la ricerca lascia aperto il primo)
+  if (_pianoMeseSel !== parte.ym) {
+    _pianoMeseSel = parte.ym;
+    await renderPiano();
+  }
   if ((await _pianoNdChiamata(d.sostituto, dstr)) === false) return;
   await renderPiano(); // il calendario si rilegge: la ND appena scritta conta nella nuova ricerca
   await cercaSostitutiMalattia();
@@ -3117,22 +3218,121 @@ async function confermaCoperturaMalattia() {
   await unaVoltaSola('piano-copertura-malattia', async () => {
     let popupDal = window._malPopupDal || null;
     const daFare = parti.filter((x) => x.giorni.some((d) => !d.salta));
+    if (!daFare.length) return;
+    const apriMese = async (ym) => {
+      if (_pianoMeseSel === ym) return;
+      _pianoMeseSel = ym;
+      await renderPiano();
+    };
+    // 1) PRIMA DI SCRIVERE, per tutti i mesi: le celle sono ancora quelle della proposta, i giorni
+    // chiusi e le domeniche libere. Cosi un Annulla o un piano cambiato non lascia la copertura a meta
+    const cambiate = [];
+    const mosse = [];
+    const giorniTocc = new Set();
+    try {
+      for (const parte of daFare) {
+        parte.sel = new Set(parte.giorni.filter((d) => spunte.has(parte.ym + '|' + d.g)).map((d) => d.g));
+        parte.ass = ass;
+        const data = (g) => parte.ym + '-' + String(g).padStart(2, '0');
+        const dal = data(1);
+        const al = data(_pianoUltimoGiorno(parte.ym));
+        const nomi = new Set([parte.nome]);
+        const tocca = []; // [nome, giorno, com era]
+        parte.giorni.forEach((d) => {
+          if (d.salta) return;
+          giorniTocc.add(data(d.g));
+          tocca.push([parte.nome, d.g, parte.viste[parte.nome + '|' + d.g]]);
+          if (!d.sostituto || !parte.sel.has(d.g)) return;
+          nomi.add(d.sostituto);
+          tocca.push([d.sostituto, d.g, parte.viste[d.sostituto + '|' + d.g]]);
+          mosse.push({ nome: d.sostituto, data: data(d.g), codice: d.codice });
+          if (!d.catena) return;
+          const c = d.catena;
+          nomi.add(c.con);
+          giorniTocc.add(data(c.g1));
+          tocca.push([
+            c.con,
+            c.g1,
+            c.settore ? JSON.stringify(_pianoAttesoDi(c.riga || null)) : parte.viste[c.con + '|' + c.g1],
+          ]);
+          mosse.push({ nome: c.con, data: data(c.g1), codice: c.turnoX });
+          if (c.g1 !== d.g) tocca.push([d.sostituto, c.g1, parte.viste[d.sostituto + '|' + c.g1]]);
+          if (c.tipo === 'scambio') mosse.push({ nome: d.sostituto, data: data(c.g1), codice: c.turnoCon });
+        });
+        const vere =
+          (await secGet(
+            'piano?data=gte.' +
+              dal +
+              '&data=lte.' +
+              al +
+              '&collaboratore=in.(' +
+              [...nomi].map((n) => encodeURIComponent(n)).join(',') +
+              ')&limit=5000',
+          )) || [];
+        tocca.forEach(([n, g, prima]) => {
+          const r = vere.find((x) => x.collaboratore === n && String(x.data).substring(0, 10) === data(g));
+          if (JSON.stringify(_pianoAttesoDi(r || null)) !== prima)
+            cambiate.push(n + ' ' + String(g).padStart(2, '0') + '.' + parte.ym.substring(5, 7));
+        });
+      }
+    } catch (e) {
+      console.error(e);
+      toastErrore(
+        'Copertura non registrata: non riesco a rileggere il piano. Non è stato scritto niente, riprova.',
+        9000,
+      );
+      return;
+    }
+    if (cambiate.length) {
+      await mostraAvviso(
+        'Intanto il piano è cambiato: ' +
+          [...new Set(cambiate)].join(', ') +
+          '.\n\nNon è stato scritto niente. Cerco di nuovo i sostituti con il piano di adesso.',
+      );
+      await cercaSostitutiMalattia();
+      return;
+    }
+    for (const d of [...giorniTocc].sort()) if (!(await _pianoConsentiScrittura(d))) return;
+    const domPerse = await _pianoAvvisiDomenichePerse(mosse);
+    if (domPerse.length) {
+      if (
+        !(await chiediConferma(
+          'DOMENICA LIBERA · copertura malattia di ' +
+            m0.nome +
+            ':\n\n• ' +
+            domPerse.join('\n• ') +
+            '\n\nConfermi comunque la copertura?',
+        ))
+      )
+        return;
+      logAzione('Piano: domenica libera persa confermata', domPerse.join(' | '));
+    }
+    // 2) si scrive, mese per mese
+    const periodo = (x) => x.da + (x.al > x.da ? '-' + x.al : '') + ' ' + _coperturaMeseNome(x.ym);
     for (let i = 0; i < daFare.length; i++) {
       const parte = daFare[i];
-      if (_pianoMeseSel !== parte.ym) {
-        _pianoMeseSel = parte.ym;
-        await renderPiano();
-      }
-      parte.sel = new Set(parte.giorni.filter((d) => spunte.has(parte.ym + '|' + d.g)).map((d) => d.g));
-      parte.ass = ass;
+      await apriMese(parte.ym);
       parte.resto = i < daFare.length - 1;
       window._malPopupDal = popupDal;
       _malattiaPiano = parte;
       const fatto = await _pianoConScrittura(() => _confermaCoperturaMalattiaEsegui());
-      if (!parte.resto) break;
-      if (!fatto || !fatto.resto) return; // annullato o non riuscito: le parti dopo non si scrivono
-      popupDal = fatto.popupDal;
+      if (!fatto || !fatto.scritto) {
+        // un mese scritto e l altro no: si dice chiaramente che cosa manca
+        if (i)
+          await mostraAvviso(
+            'Copertura di ' +
+              parte.nome +
+              ' registrata solo in parte.\n\nScritto: ' +
+              daFare.slice(0, i).map(periodo).join(', ') +
+              '.\nNON scritto: ' +
+              daFare.slice(i).map(periodo).join(', ') +
+              '.\n\nRiapri Sostituisci chi è in malattia per i giorni che mancano.',
+          );
+        break;
+      }
+      popupDal = fatto.popupDal || popupDal;
     }
+    window._copAltrove = {};
   });
 }
 async function _confermaCoperturaMalattiaEsegui() {
@@ -3146,32 +3346,7 @@ async function _confermaCoperturaMalattiaEsegui() {
   // soluzioni selezionate: senza spunta la M resta ma il sostituto non si tocca
   const selGiorni = m.sel || new Set();
   const ym = _pianoMeseSel;
-  // DOMENICHE LIBERE VALIDE: il sostituto (o chi entra nella catena) puo perdere
-  // una delle 12. Si chiede prima di scrivere qualsiasi cella.
-  const dstrG = (g) => ym + '-' + String(g).padStart(2, '0');
-  const mosseDom = [];
-  (m.giorni || []).forEach((d) => {
-    if (d.salta || !d.sostituto || !selGiorni.has(d.g)) return;
-    mosseDom.push({ nome: d.sostituto, data: dstrG(d.g), codice: d.codice });
-    if (d.catena && d.catena.tipo === 'scambio') {
-      mosseDom.push({ nome: d.sostituto, data: dstrG(d.catena.g1), codice: d.catena.turnoCon });
-      mosseDom.push({ nome: d.catena.con, data: dstrG(d.catena.g1), codice: d.catena.turnoX });
-    } else if (d.catena) mosseDom.push({ nome: d.catena.con, data: dstrG(d.catena.g1), codice: d.catena.turnoX });
-  });
-  const domPerse = await _pianoAvvisiDomenichePerse(mosseDom);
-  if (domPerse.length) {
-    if (
-      !(await chiediConferma(
-        'DOMENICA LIBERA · copertura malattia di ' +
-          m.nome +
-          ':\n\n• ' +
-          domPerse.join('\n• ') +
-          '\n\nConfermi comunque la copertura?',
-      ))
-    )
-      return;
-    logAzione('Piano: domenica libera persa confermata', domPerse.join(' | '));
-  }
+  // domeniche libere, giorni chiusi e celle cambiate: gia controllati da chi chiama, per tutti i mesi
   // codice dell assenza: ASS (attesa certificato, la scelta di base), M (malattia con
   // certificato) o ND (non disponibilita dal Diario)
   const ass = m.ass || window._coperturaAssenza || { codice: 'ASS', nota: '' };
@@ -3270,13 +3445,7 @@ async function _confermaCoperturaMalattiaEsegui() {
           // cambio di posto lo stesso giorno: il turno che il sostituto lascia passa al terzo
           // (anche nel piano di un altro settore)
           const altrove = d.catena.settore;
-          const rY =
-            rigaDi[d.catena.con + '|' + g1] ||
-            (altrove
-              ? ((window._copAltrove || {})[altrove + '|' + ym] || { righe: [] }).righe.find(
-                  (r) => r.collaboratore === d.catena.con && String(r.data).substring(0, 10) === dstrDi(g1),
-                )
-              : null);
+          const rY = altrove ? d.catena.riga || null : rigaDi[d.catena.con + '|' + g1] || null;
           metti(
             d.catena.con,
             g1,
@@ -3479,22 +3648,18 @@ async function _confermaCoperturaMalattiaEsegui() {
     _pianoViolLista = null;
     if (m.resto) {
       if (window._copAvvisi && window._copAvvisi[m.nome]) _pianoAvvisoCoperturaAggiorna(m.nome);
-      return {
-        nome: m.nome,
-        resto: m.resto,
-        ass: ass.codice === 'ND' ? ass : null,
-        codice: ass.codice,
-        popupDal: popupDal,
-      };
+      return { scritto: true, popupDal: popupDal };
     }
     // coperto: l avviso dei turni da coprire si aggiorna (o sparisce)
     if (window._copAvvisi && window._copAvvisi[m.nome]) _pianoAvvisoCoperturaAggiorna(m.nome);
     renderPiano();
+    return { scritto: true };
   } catch (e) {
     // le celle sono scritte: qui si ferma solo il seguito (punti, Diario, CGF)
     console.error(e);
     toastErrore('Copertura scritta nel piano, ma il seguito non è riuscito: ' + ((e && e.message) || e));
     renderPiano();
+    return { scritto: true };
   }
 }
 
