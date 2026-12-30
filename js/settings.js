@@ -623,8 +623,10 @@ function renderProfiliUI(opList) {
   return html;
 }
 // ---- profili personalizzati: elenco, creazione, tabella voce per voce ----
-const _PROF_VAL_LBL = { M: 'Modifica', V: 'Vede', '-': 'No' };
+const _PROF_VAL_LBL = { '': 'Non cambia', M: 'Modifica', V: 'Vede', '-': 'No' };
 function _profCustomOpzioni(gruppo, key) {
+  // voci che i profili fissi non decidono: finche non si sceglie, ognuno tiene quello che ha
+  if (PROFILI_VOCI_FUORI.includes(key)) return gruppo === 'piano_schede' ? ['', 'M', 'V', '-'] : ['', 'M', '-'];
   // dove la V ha un senso: pagine, funzioni, schede del Piano e le viste riservate
   if (gruppo === 'pagine' || gruppo === 'funzioni' || gruppo === 'piano_schede') return ['M', 'V', '-'];
   if (gruppo === 'permessi' && PROFILI_VOCI_DI_SOLA_VISTA.indexOf(key) >= 0) return ['M', 'V', '-'];
@@ -711,7 +713,7 @@ function _profCustomEditorHtml() {
       titolo +
       '</div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:4px 16px">';
     Object.entries(voci).forEach(([k, label]) => {
-      const cur = ed.voci[k] || '-';
+      const cur = ed.voci[k] || (PROFILI_VOCI_FUORI.includes(k) ? '' : '-');
       h +=
         '<label style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 8px;background:var(--paper);border:1px solid var(--line);border-radius:3px;font-size:var(--fs-md,.875rem)"><span>' +
         label +
@@ -749,7 +751,7 @@ function profCustomPrecompila() {
     val.indexOf('op:') === 0 ? _profCustomVociDaOperatore(val.substring(3)) : _profCustomVociDa(val.substring(5));
   let n = 0;
   document.querySelectorAll('.prof-edit-voce').forEach((sel) => {
-    const v = voci[sel.dataset.k] || '-';
+    const v = voci[sel.dataset.k] || (PROFILI_VOCI_FUORI.includes(sel.dataset.k) ? '' : '-');
     const ok = [...sel.options].some((o) => o.value === v);
     sel.value = ok ? v : v === 'V' ? 'M' : '-';
     n++;
@@ -759,7 +761,7 @@ function profCustomPrecompila() {
 function _profCustomVociDa(base) {
   const voci = {};
   _profiliChiavi().forEach((k) => {
-    voci[k] = base ? _profiloVoce(k, base) || '-' : '-';
+    voci[k] = (base ? _profiloVoce(k, base) : null) || (PROFILI_VOCI_FUORI.includes(k) ? '' : '-');
   });
   return voci;
 }
@@ -815,7 +817,7 @@ async function profCustomSalva() {
   const voci = {};
   document.querySelectorAll('.prof-edit-voce').forEach((sel) => (voci[sel.dataset.k] = sel.value));
   if (
-    !Object.values(voci).some((v) => v !== '-') &&
+    !Object.values(voci).some((v) => v && v !== '-') &&
     !(await chiediConferma('Il profilo non concede nessuna voce: chi lo riceve non vede nulla. Salvare lo stesso?'))
   )
     return;
@@ -978,6 +980,7 @@ async function renderVisibilitaUI() {
 function _visRegistra(key, prima) {
   let nome = key;
   Object.values(VIS_ITEMS).forEach((g) => g[key] && (nome = g[key].split(/[:(]/)[0].trim()));
+  if (VIS_ITEMS.piano_modifica && VIS_ITEMS.piano_modifica[key]) nome += ' (modifica)';
   const dopo = visibilitaConfig[key];
   const ops = (v) => (v && typeof v === 'object' ? v.operatori || [] : null);
   const testo = (v) =>
@@ -2589,11 +2592,15 @@ async function salvaSettore(key) {
     // settore base: solo colore
     const base = REPARTI_BASE.find((x) => x.key === key);
     if (base && colore && colore !== base.colore) {
+      const primaCol = base.colore;
       base.colore = colore;
       // prima il colore di Slots e Tavoli valeva solo fino al ricaricamento
       const colori = {};
       REPARTI_BASE.forEach((x) => (colori[x.key] = x.colore));
-      if (!(await salvaImp('reparti_colori_base', JSON.stringify(colori)))) return;
+      if (!(await salvaImp('reparti_colori_base', JSON.stringify(colori)))) {
+        base.colore = primaCol; // non salvato: un secondo Salva deve riprovare
+        return;
+      }
     }
   }
   if (!(await _salvaRepartiConfig())) return;

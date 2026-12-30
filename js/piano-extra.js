@@ -4376,7 +4376,7 @@ async function _renderPianoCreditiTab() {
     '<button class="btn-export" style="font-size:var(--fs-sm,.8125rem);padding:4px 12px" title="Vacanze, CGF e ore rimaste passano all anno dopo" onclick="pianoChiusuraAnno()">Chiusura dell\'anno ' +
     _chiusuraAnnoDi(_pianoMeseSel) +
     '</button>' +
-    '<button class="btn-export" style="font-size:var(--fs-sm,.8125rem);padding:4px 12px;margin-left:auto" onclick="esportaTabellaExcel(\'piano-crediti-table\',\'crediti_' +
+    '<button class="btn-export" style="font-size:var(--fs-sm,.8125rem);padding:4px 12px;margin-left:auto" onclick="esportaTabellaExcel(\'piano-crediti-table\',\'riepilogo_saldi_' +
     anno +
     '_' +
     _pianoReparto() +
@@ -5298,10 +5298,21 @@ async function _renderPianoAvvisiTab() {
   const cerca = (t) => ' data-cerca="' + escP(String(t).toLowerCase()) + '"';
   const vuoto = (t) => '<p class="avv-vuoto">' + t + '</p>';
   const tabella = (intest, righe) =>
-    '<div class="avv-tab-wrap"><table class="avv-tabella"><thead><tr>' +
+    '<div class="avv-tab-wrap"><table class="avv-tabella' +
+    (intest.length > 3 ? ' avv-molte' : '') +
+    '"><thead><tr>' +
     intest.map((x) => '<th>' + x + '</th>').join('') +
     '</tr></thead><tbody>' +
-    righe.join('') +
+    // al telefono la testata sparisce: ogni valore porta il nome della sua colonna
+    righe
+      .map((r) => {
+        let i = 0;
+        return r.replace(
+          /<td(?=[\s>])/g,
+          () => '<td data-et="' + escP(String(intest[i++] || '').replace(/<[^>]*>/g, '')) + '"',
+        );
+      })
+      .join('') +
     '</tbody></table></div>';
   const nome = (n) => '<td class="avv-nome">' + escP(n) + '</td>';
   const sez = {};

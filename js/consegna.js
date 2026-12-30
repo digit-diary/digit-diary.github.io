@@ -19,7 +19,14 @@ async function initConsegnaUI() {
   const hidden = document.getElementById('cons-destinatario');
   if (!hidden) return;
   // un messaggio cominciato tiene i destinatari scelti, anche tornando da un altra pagina
-  if (((document.getElementById('cons-messaggio') || {}).value || '').trim()) return;
+  const bozza = () => ((document.getElementById('cons-messaggio') || {}).value || '').trim();
+  const settore = currentReparto;
+  if (bozza() && window._consBozzaSettore === settore) return;
+  // bozza cominciata in un altro settore: quei destinatari qui non la vedrebbero
+  if (bozza() && window._consBozzaSettore)
+    toast('Consegna: hai cambiato settore, i destinatari tornano a «Tutti». Controllali prima di inviare', 7000);
+  window._consBozzaSettore = settore;
+  const scelto = hidden.value;
   const ops = operatoriAuthCache
     .map((o) => o.nome)
     .filter((n) => {
@@ -39,6 +46,8 @@ async function initConsegnaUI() {
       }
     } catch (e) {}
   }
+  // mentre si leggeva il rapporto: settore cambiato, messaggio cominciato o destinatario scelto a mano
+  if (currentReparto !== settore || (hidden.value !== scelto && hidden.value)) return;
   // Cerca supervisore dell'altro turno dal rapporto giornaliero (suggerimento default)
   let suggerito = '';
   const rapp = _rapportoCacheGet(oggi);
@@ -686,7 +695,7 @@ function renderDashboard() {
   // DA FARE DOMANI: reminder di domani + scadenze domani + compleanni domani
   const domaniEl = document.getElementById('dash-domani-list');
   let domH = '';
-  const pmDomani = pmMiei.filter((p) => {
+  const pmDomani = (isVis('promemoria') ? pmMiei : []).filter((p) => {
     const dr = _getDataRemind(p);
     return (p.data_scadenza === domani || dr === domani) && !pmOggi.includes(p);
   });

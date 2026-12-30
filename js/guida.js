@@ -445,7 +445,7 @@ function GUIDA_CAPITOLI() {
     },
     {
       area: 'piano',
-      titolo: 'Piano: crediti',
+      titolo: 'Piano: riepilogo saldi',
       vis: () => _guidaVis('piano'),
       righe: [
         "La scheda <b>Riepilogo saldi</b> mostra per ogni collaboratore del settore quello che gli resta o che deve recuperare: vacanze spettanti, pianificate, restituite per malattia e quante restano; CGF riportati, maturati, goduti e quanti restano (fino alla fine del mese aperto, mai i mesi futuri); saldo ore dell'anno (con il pulsante Calcola, come nella scheda Saldo); recupero ore del mese aperto; giorni di congedo non pagato. Clic sulla riga per il dettaglio, Stampa per il foglio A4.",
@@ -665,7 +665,7 @@ function GUIDA_CAPITOLI() {
       titolo: 'Piano: festivi, CGF e supplementi',
       vis: () => _guidaVis('piano'),
       righe: [
-        'I <b>festivi</b> sono quelli ufficiali del Canton Ticino e si generano da soli per qualsiasi anno futuro aprendo la scheda Festivi.',
+        'I <b>festivi</b> sono quelli ufficiali del Canton Ticino e si aggiungono anno per anno: nella scheda Festivi si sceglie l’anno e, se è vuoto, si preme <b>Aggiungi i 15 festivi del Canton Ticino</b>. Senza festivi i recuperi (CGF) di quell’anno non si contano.',
         'Il <b>CGF</b> è il recupero per il lavoro nei giorni festivi. Per il regolamento aziendale spetta al <b>personale fisso</b> e solo per i festivi diversi dalla domenica. Con la regola <b>cgf_solo_parificati</b> (predefinita: Sì) il recupero matura solo sui <b>nove festivi parificati alla domenica</b>, esattamente come nel foglio Excel del piano: gli altri festivi cantonali (San Giuseppe, 1 Maggio, Pentecoste, Corpus Domini, SS. Pietro e Paolo, Immacolata) non danno recupero. Nella scheda Festivi ogni giorno dice se dà CGF, se è escluso perché non parificato o perché cade di domenica.',
         '<b>CGF caduto in malattia</b>: se una persona è in malattia proprio nel giorno del suo CGF, il recupero non è goduto e il credito resta. Subito dopo aver registrato la malattia il programma propone un giorno sostitutivo nello stesso mese ("Il CGF del 09.12 di Peralta è caduto in malattia. Lo rimetto il 15.12 (oggi C)?"): un giorno vuoto o un C messo dalla bozza, mai un C scritto a mano, bloccato o di compleanno, con le regole dei recuperi. Con Sì il giorno diventa CGF con la nota "Ex C - operatore"; con No, o se nel mese non c\'è posto, il recupero resta da dare. Anche <b>Assegna CGF</b> usa i C messi dalla bozza, così funziona anche a mese già pianificato.',
         "<b>CGF anticipato</b>: il recupero di un festivo si può dare anche prima del festivo nello stesso mese (es. dicembre: CGF il 18 per chi lavora il 25). Se poi il festivo non si lavora (turno tolto a mano o malattia): un CGF che deve ancora arrivare non spetta più e diventa C (prima quello anticipato prima del festivo perso; se l'hai scritto a mano o cambi tu la cella, il programma chiede conferma); un CGF già goduto (il giorno è passato) resta CGF e il conto va a -1, da pareggiare. Esempi: il 16 togli il 25, il 18 diventa C; il 19 togli il 25, il 18 resta CGF (-1); CGF il 18 e il 29 per 25 e 26, il 20 togli il 25: il 18 resta e diventa C il 29.",
@@ -745,7 +745,7 @@ function GUIDA_CAPITOLI() {
     },
     {
       area: 'piano',
-      titolo: 'Piano: organico (quante persone servono)',
+      titolo: 'Piano: personale necessario',
       vis: () => _guidaVis('piano') && typeof organicoAttivo === 'function' && organicoAttivo(),
       righe: [
         "La scheda <b>Personale necessario</b> del Piano dice, per i mesi dell'anno, se le persone del settore bastano a coprire il fabbisogno rispettando le regole, e cosa conviene fare se non bastano. Si aggiorna da sola quando cambiano piano, fabbisogno, vacanze, malattie o collaboratori.",
@@ -985,7 +985,7 @@ const _GUIDA_GRUPPO_DI = {
   'Piano: malattia (cosa fare e come conta)': 'piano-giorno',
   'Piano: cambi turno, coperture e restituzioni': 'piano-giorno',
   'Piano: vacanze': 'piano-giorno',
-  'Piano: crediti': 'piano-giorno',
+  'Piano: riepilogo saldi': 'piano-giorno',
   'Piano: timbrature e saldo ore': 'piano-giorno',
   'Piano: recupero ore (griglia giornaliera)': 'piano-giorno',
   'Piano: giorni chiusi (il passato si corregge solo con motivo)': 'piano-giorno',
@@ -1003,7 +1003,7 @@ const _GUIDA_GRUPPO_DI = {
   'Piano: turni che finiscono più tardi (es. Z0)': 'piano-regole',
   'Piano: correggere il saldo del mese (ore reali)': 'piano-regole',
   'Piano: giorni di vacanza spettanti': 'piano-regole',
-  'Piano: organico (quante persone servono)': 'piano-regole',
+  'Piano: personale necessario': 'piano-regole',
   'Cosa si imposta per settore': 'piano-settore',
   'Piano: chi fa cosa (funzioni, turni per funzione, preferenze)': 'piano-settore',
   'Piano: turni e codici': 'piano-settore',

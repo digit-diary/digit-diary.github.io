@@ -12855,6 +12855,14 @@ button.brief-nota,
   .avv-tabella tbody td:last-child {
     display: block;
   }
+  .avv-molte tbody td:not(:first-child, [data-et=''])::before {
+    content: attr(data-et) ': ';
+    color: var(--muted);
+    font-weight: 400;
+  }
+  .avv-molte tbody td:first-child {
+    display: block;
+  }
   /* moduli delle impostazioni in colonna: niente vuoti fra un campo e l altro */
   :is(#page-impostazioni, #piano-config.imp-pagina) .sez-form .field {
     flex: 0 0 auto;
