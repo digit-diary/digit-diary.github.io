@@ -5,7 +5,9 @@
  */
 const _ASSIST_TIPI = {
   mail: { nome: 'una mail', oggetto: true },
-  nota_collaboratore: { nome: 'una nota indirizzata a un collaboratore' },
+  nota_collaboratore: {
+    nome: 'una nota indirizzata a un collaboratore (la prima riga è il suo nome con la virgola, poi gli parli con il Lei)',
+  },
   comunicazione_servizio: { nome: 'una comunicazione di servizio per il reparto', oggetto: true },
   segnalazione: { nome: 'una segnalazione o un rapporto interno' },
   risposta: { nome: 'una risposta formale a una richiesta o a un reclamo', oggetto: true, esterno: true },
@@ -84,25 +86,28 @@ function _assistPrompt(s, rg, appunti, attuale, modifica) {
   const esterno = s.destinatario === 'esterno';
   const mail = s.tipo === 'mail' || s.tipo === 'risposta';
   return (
-    'Sei un responsabile di settore del ' +
+    'Lavori per ' +
     _idAziendaPrompt() +
-    ', casa da gioco svizzera. Chi scrive ti dà pochi appunti: preparane ' +
+    ' e scrivi per conto di un responsabile. Dai suoi appunti prepara ' +
     t.nome +
-    ', pronta da usare.\n\nREGOLE:\n- ' +
+    ', pronta da spedire: professionale, breve, naturale.\n\nCOME SI SCRIVE:\n- ' +
     _ASSIST_TONI[s.tono] +
-    '\n- Italiano corretto e naturale, come lo scrive una persona esperta del settore; frasi complete e chiare, niente premesse o frasi che non dicono nulla.\n- Riscrivi, non ricopiare gli appunti. Tieni TUTTE le informazioni (nomi, date, orari, importi, motivi) e SOLO quelle: niente fatti, richieste, promesse, scuse, scadenze o motivi che non ci sono.\n- Se non è chiaro se una persona è uomo o donna usa forme neutre.\n- Per le soglie "pari o superiore a".' +
+    '\n- La prima frase dice già il punto: che cosa cambia, che cosa è successo o che cosa serve. Poi i dettagli, poi che cosa deve fare chi legge ed entro quando, se è negli appunti.\n- Rivolgiti DIRETTAMENTE a chi legge («avete», «le chiedo», «può»): se gli appunti parlano di chi riceve in terza persona («il fornitore non è venuto»), nel testo diventa «non siete venuti». A una persona sola (cliente, collaboratore) dai del Lei («ha aspettato», «La aspettiamo»); a un’azienda o a un gruppo del voi. Ogni frase comincia con la maiuscola.\n- Frasi corte, verbi attivi, parole di tutti i giorni: una persona che parla a un’altra, non un ufficio.\n- Il più breve possibile senza perdere informazioni: di solito da 3 a 6 frasi in uno o due paragrafi. Elenco puntato solo se ci sono almeno tre cose da fare o da sapere.\n- MAI burocratese o frasi vuote: niente «con la presente», «si comunica che», «si prega di», «in merito a», «al fine di», «provvedere a», «presso», «sopra citato», «necessitare», «effettuare», «usufruire», «la ringraziamo per la comprensione», «cogliamo l’occasione», «spero che questa mail la trovi bene».\n- Tieni TUTTE le informazioni degli appunti (nomi, date, orari, importi, motivi) e SOLO quelle; date, orari e importi scritti nella stessa forma degli appunti (13.30 resta 13.30). Non aggiungere cause, scuse, promesse, conseguenze, complimenti o scadenze che non ci sono.\n- Se non è chiaro se una persona è uomo o donna usa forme neutre.\n- Per le soglie scrivi «pari o superiore a».' +
     (mail
-      ? '\n- Comincia con un saluto adatto (con il nome del destinatario solo se è negli appunti, altrimenti "Buongiorno," o "Gentili Signore, egregi Signori," secondo il tono) e finisci con una formula di chiusura. NON scrivere firma, nome o funzione di chi scrive.'
+      ? '\n- Saluto breve su una riga sola («Buongiorno,» oppure con il nome se è negli appunti), riga vuota, testo, riga vuota, chiusura di poche parole su una riga sola («Cordiali saluti» oppure «Grazie e a presto», secondo il tono). NON scrivere firma, nome o funzione di chi scrive.'
       : '\n- Niente saluti, chiusure o firma se non sono negli appunti.') +
-    (t.oggetto ? '\n- PRIMA RIGA: "OGGETTO: " e un oggetto breve e preciso; poi una riga vuota e il testo.' : '') +
+    (t.oggetto
+      ? '\n- PRIMA RIGA: "OGGETTO: " e un oggetto di 4-8 parole che si capisce da solo, con il dato importante (data, luogo o richiesta); poi una riga vuota e il testo.'
+      : '') +
     (_ASSIST_LUNGHEZZE[s.lunghezza] || '') +
     lingua +
     (esterno
       ? '\n- Chi legge è ESTERNO all’azienda: niente sigle interne (scrivi le funzioni per esteso), niente procedure interne e loro numeri, niente nomi di programmi o dettagli su controlli e sorveglianza.' +
         (rg && rg.abbreviazioni ? '\n\nSIGLE (solo per capire gli appunti): ' + rg.abbreviazioni : '')
-      : '\n- Per funzioni e settori usa le sigle delle procedure senza spiegarle (SUP_FBS, SUP_LG, CAS, SURV, ISP, CR, SA, REC, HR...).' +
+      : '\n- Le sigle già usate negli appunti restano come sono, senza spiegarle.' +
         (rg ? _moduliRegoleTesto(rg, _moduliRegoleAdatte(rg.regole, appunti + '\n' + (attuale || '')), 'forma') : '')) +
     _AI_REGOLA_SEGNAPOSTO +
+    '\n\nESEMPIO DI STILE (solo lo stile, non i contenuti)\nAppunti: parcheggio dipendenti chiuso 4 e 5 maggio per lavori, usare quello di via Nord, riapre il 6\nTesto: Il parcheggio dei dipendenti è chiuso per lavori il 4 e il 5 maggio. In quei due giorni usate quello di via Nord. Dal 6 maggio torna tutto come prima.' +
     '\n\nRispondi SOLO con il testo, senza commenti.\n\nAPPUNTI:\n' +
     appunti +
     (modifica

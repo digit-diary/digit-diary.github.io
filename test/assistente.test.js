@@ -32,7 +32,7 @@ const s = (x) =>
   Object.assign({ tipo: 'mail', destinatario: 'interno', tono: 'formale', lunghezza: 'auto', lingua: 'it' }, x);
 const T = 'cambio valuta';
 const ha = (x, re, m) => re.test(A.p(s(x), rg, T, 'attuale', m));
-eq([ha({}, /99-003/), ha({}, /OGGETTO/), ha({}, /saluto adatto/)], [true, true, true], 'mail interna');
+eq([ha({}, /99-003/), ha({}, /OGGETTO/), ha({}, /Saluto breve/)], [true, true, true], 'mail interna');
 eq(
   [ha({ destinatario: 'esterno' }, /99-003|contare/), ha({ destinatario: 'esterno' }, /ESTERNO/)],
   [false, true],
@@ -56,5 +56,13 @@ eq(
   ['Nomi o contatti dei tuoi appunti che nel testo non trovo: Ferri'],
   'nome perso',
 );
+// lo stesso dato scritto in un altro modo non e un dato perso; un dato cambiato si
+const N = (a, b) => A.av(a, b, s({ destinatario: 'esterno' }), { rg: null, testo: '' }, []).length;
+eq(N('riunione dalle 14 alle 13.30', 'dalle 14:00 alle 13:30'), 0, '13.30 = 13:30');
+eq(N('casse alle 19 invece delle 20', 'casse alle ore 19:00 anziché alle 20:00'), 0, '20 = 20:00');
+eq(N('in dicembre 5, 12 e 19, colloquio il 20', 'a dicembre (5, 12 e 19) e il colloquio del 20 dicembre'), 0, 'giorni');
+eq(N('riunione alle 13.30', 'riunione alle 13:45'), 2, 'orario cambiato: si dice');
+eq(N('pagati 20 CHF', 'incontro alle 20:00'), 2, 'importo e orario restano diversi');
+eq(N('il 12 dicembre', 'il 12 gennaio'), 2, 'mese cambiato: si dice');
 console.log(ok + ' superati, ' + ko + ' falliti');
 process.exit(ko ? 1 : 0);

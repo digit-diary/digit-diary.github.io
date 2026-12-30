@@ -451,6 +451,35 @@ function _moduloNumeri(testo) {
   });
   return out;
 }
+// lo stesso dato scritto in un altro modo (avvisi sbagliati nelle prove vere del 30/12/2026):
+// «13.30» e «13:30», «alle 19 invece delle 20» e «20:00», «5, 12 e 19 dicembre» e «dicembre 5, 12 e 19»
+function _moduloStessoDato(x, dove, qui, altrove) {
+  const importo = (n, t) =>
+    new RegExp('(?:chf|eur|fr\\.?)\\s*' + n + '(?!\\d)|(?<!\\d)' + n + '\\s*(?:chf|eur|franchi|euro)', 'i').test(t);
+  const mesi = (t) => {
+    const m = new Set([..._moduloNumeri(t)].filter((y) => /^\d\d\.\d\d(\.\d{4})?$/.test(y)).map((y) => y.slice(3, 5)));
+    _MODULO_MESI.forEach((n, i) => {
+      if (new RegExp('(?<!\\p{L})(?:' + n + ')(?!\\p{L})', 'iu').test(t)) m.add(String(i + 1).padStart(2, '0'));
+    });
+    return m;
+  };
+  const daSolo = (n, t) => new RegExp('(?<![\\d.,:/])' + n + '(?![\\d:/]|[.,]\\d)').test(t);
+  if (/^\d\d:\d\d$/.test(x)) {
+    const [h, m] = x.split(':');
+    if (m === '00' && daSolo('0?' + +h, altrove)) return !importo(+h, altrove);
+    return (
+      new RegExp('(?<![\\d.,])0?' + +h + '[.,]' + m + '(?!\\d)').test(altrove) && !importo(+h + '[.,]' + m, altrove)
+    );
+  }
+  // giorno senza il mese accanto: il mese deve esserci in tutti e due i testi
+  if (/^\d\d\.\d\d$/.test(x)) return daSolo('0?' + +x.slice(0, 2), altrove) && mesi(altrove).has(x.slice(3));
+  if (/^\d+(\.\d+)?$/.test(x) && !importo(x.replace('.', '[.,]') + '0?', qui)) {
+    const ora = [...dove].some((y) => /^\d\d:\d\d$/.test(y) && parseFloat(y.replace(':', '.')) === +x);
+    const m = mesi(qui);
+    return ora || [...dove].some((y) => /^\d\d\.\d\d$/.test(y) && +y.slice(0, 2) === +x && m.has(y.slice(3)));
+  }
+  return false;
+}
 function _moduloNumeriDiversi(prima, dopo) {
   const a = _moduloNumeri(prima);
   const b = _moduloNumeri(dopo);
@@ -459,7 +488,10 @@ function _moduloNumeriDiversi(prima, dopo) {
     !dove.has(x) &&
     !(/^\d\d\.\d\d$/.test(x) && [...dove].some((y) => y.startsWith(x + '.'))) &&
     !(/^\d\d\.\d\d\.\d{4}$/.test(x) && dove.has(x.slice(0, 5)));
-  return { persi: [...a].filter((x) => manca(x, b)), nuovi: [...b].filter((x) => manca(x, a)) };
+  return {
+    persi: [...a].filter((x) => manca(x, b) && !_moduloStessoDato(x, b, prima, dopo)),
+    nuovi: [...b].filter((x) => manca(x, a) && !_moduloStessoDato(x, a, dopo, prima)),
+  };
 }
 
 // ---------------------------------------------------------------- procedure citate
