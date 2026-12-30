@@ -2128,7 +2128,12 @@ const BACKUP_STORICO_MAX = 100000;
 // Oltre questo numero il backup lo scrive, a video e nel file
 const BACKUP_TABELLA_MAX = 600000;
 // tabelle senza lettura generica: intere, solo amministratore (leggi_backup_extra, 20260937_d)
-const _TABELLE_BACKUP_EXTRA = ['collaboratori_cestino', 'punti_proposte', 'modelli_documenti_versioni'];
+const _TABELLE_BACKUP_EXTRA = [
+  'collaboratori_cestino',
+  'punti_proposte',
+  'modelli_documenti_versioni',
+  'procedure_testi',
+];
 // operatori_auth NON passa dall'app per sicurezza (contiene le password):
 // per la migrazione completa c'e' il backup server nel pacchetto IT
 async function esportaBackupCompleto() {

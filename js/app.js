@@ -36,7 +36,7 @@ function switchPage(name) {
   flushRapportoSave();
   if (typeof _pianoFlushSalva === 'function') _pianoFlushSalva();
   // Controllo visibilità: blocca accesso a pagine nascoste (dashboard/diario/impostazioni sempre accessibili)
-  const _pagesAlwaysVisible = ['dashboard', 'diario', 'impostazioni', 'guida'];
+  const _pagesAlwaysVisible = ['dashboard', 'diario', 'impostazioni', 'guida', 'procedure'];
   const _visKey = name.replace(/-/g, '_');
   if (!_pagesAlwaysVisible.includes(name) && typeof isVis === 'function' && !isVis(_visKey)) {
     name = 'dashboard';
@@ -231,6 +231,7 @@ function switchPage(name) {
         .catch(() => {});
   }
   if (name === 'piano' && typeof renderPiano === 'function') renderPiano();
+  if (name === 'procedure' && typeof renderProcedure === 'function') renderProcedure();
   if (name === 'guida' && typeof renderGuida === 'function') renderGuida();
   if (name === 'registro') renderRegistro();
   if (name === 'maison') {

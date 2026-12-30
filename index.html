@@ -86,6 +86,7 @@
             "statistiche",
             "moduli",
             "assistente",
+            "procedure",
             "consegna",
             "promemoria",
             "maison",
@@ -430,6 +431,9 @@
           Strumenti<i class="icx icx-giu nav-gruppo-freccia"></i>
         </button>
         <div class="nav-gruppo-menu" id="nav-menu-strumenti" role="menu" aria-labelledby="nav-btn-strumenti">
+          <button class="nav-tab" role="menuitem" data-page="procedure" onclick="switchPage('procedure')" title="Che cosa fare: cerca nelle procedure con parole tue">
+            <i class="icx icx-file"></i> Procedure
+          </button>
           <button class="nav-tab" role="menuitem" data-page="assistente" onclick="switchPage('assistente')" title="Aiuto a scrivere testi chiari e professionali">
             <i class="icx icx-assistente"></i> Assistente
           </button>
@@ -3236,6 +3240,13 @@
       <div id="piano-content"></div>
     </div>
 
+    <div class="page" id="page-procedure">
+      <div class="main-card">
+        <div class="card-header">Procedure</div>
+        <div class="form-area" id="procedure-content"></div>
+      </div>
+    </div>
+
     <div class="page" id="page-assistente">
       <div class="main-card">
         <div class="card-header">Assistente · scrittura veloce</div>
@@ -3488,6 +3499,8 @@
     <script src="js/moduli.js"></script>
     <script src="js/moduli-testi.js"></script>
     <script src="js/assistente.js"></script>
+    <script src="js/procedure-cerca.js"></script>
+    <script src="js/procedure.js"></script>
     <script src="js/modelli-documenti.js"></script>
     <script src="js/formazione.js"></script>
     <script src="js/punti-proposte.js"></script>

@@ -179,6 +179,16 @@ function GUIDA_CAPITOLI() {
     },
     {
       area: 'diario',
+      titolo: 'Procedure (che cosa fare)',
+      vis: () => true,
+      righe: [
+        'In <b>Strumenti › Procedure</b> si scrive una domanda con parole proprie («ho trovato una banconota nella slot, cosa faccio?»): esce il punto della procedura che risponde, con i passi successivi, e sotto le altre che ne parlano. <b>Apri la procedura completa</b> la mostra intera, già sul punto giusto.',
+        'La ricerca non usa l’intelligenza artificiale: è gratuita, funziona anche senza internet sul server interno e mostra solo parole della procedura. Se non trova una risposta precisa lo dice: in quel caso si prova con altre parole o si chiede al responsabile.',
+        '<b>Aggiornare le procedure</b> (amministratore): <b>Aggiorna le procedure</b>, poi si trascinano i file nuovi (PDF o Word), anche tutti insieme. Numero, versione e data si riconoscono da soli: le più recenti sostituiscono quelle in vigore, le più vecchie non si toccano. La versione di prima resta fra le precedenti e si può rimettere in vigore. Con <b>Parole di ricerca</b> si aggiungono i modi in cui la chiamate voi.',
+      ],
+    },
+    {
+      area: 'diario',
       titolo: 'Assistente (scrittura veloce)',
       vis: () => _guidaVis('assistente'),
       righe: [

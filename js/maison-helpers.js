@@ -4083,6 +4083,7 @@ const MENU_PAGINE = [
   { g: 'Strumenti', page: 'assistente', icon: 'assistente', label: 'Assistente', vis: 'assistente' },
   { g: 'Strumenti', page: 'statistiche', icon: 'stats', label: 'Statistiche del Diario', vis: 'statistiche' },
   { g: 'Strumenti', page: 'registro', icon: 'clipboard', label: 'Registro attività', vis: 'registro', adminOnly: true },
+  { g: 'Strumenti', page: 'procedure', icon: 'file', label: 'Procedure' },
   { g: 'Strumenti', page: 'guida', icon: 'aiuto', label: 'Guida del programma' },
   { g: 'Strumenti', page: 'impostazioni', icon: 'settings', label: 'Impostazioni generali' },
 ];

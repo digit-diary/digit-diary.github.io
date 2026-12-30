@@ -355,6 +355,7 @@ const RG_FUNZIONI = [
   ['Inventario', 'buoni sigarette giacenza scorta carico', { pag: 'inventario' }],
   ['Statistiche', 'grafici report direzione pdf', { pag: 'statistiche' }],
   ['Registro attività', 'storico chi ha fatto log modifiche', { pag: 'registro', se: () => isAdmin() }],
+  ['Procedure', 'cosa fare come si fa regola regolamento rap direttiva procedura cerca', { pag: 'procedure' }],
   ['Assistente', 'ai riscrivi testo intelligenza artificiale', { pag: 'assistente' }],
   ['Guida', 'aiuto istruzioni come si fa manuale', { pag: 'guida' }],
   // impostazioni generali
@@ -457,7 +458,7 @@ function _rgFunzioneVisibile(d) {
       (typeof pianoTabVisibile !== 'function' || pianoTabVisibile(d.tab)) &&
       (d.tab !== 'organico' || typeof organicoAttivo !== 'function' || organicoAttivo())
     );
-  return ['diario', 'guida'].includes(d.pag) || isVis(d.pag.replace(/-/g, '_'));
+  return ['diario', 'guida', 'procedure'].includes(d.pag) || isVis(d.pag.replace(/-/g, '_'));
 }
 // ogni parola cercata deve cominciare una parola del nome o dei sinonimi; prima chi ce l ha nel nome
 function _rgFunzioniTrovate(q) {

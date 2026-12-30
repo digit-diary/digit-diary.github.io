@@ -12259,3 +12259,333 @@ button.brief-nota,
   font: inherit;
   font-weight: 700;
 }
+
+/* ============ PROCEDURE (v495) ============ */
+#procedure-content {
+  max-width: 920px;
+  margin: 0 auto;
+}
+.proc-testa {
+  margin-bottom: 20px;
+}
+.proc-etichetta {
+  display: block;
+  font-family: 'Playfair Display', serif;
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--ink);
+  margin-bottom: 10px;
+}
+.proc-campo {
+  position: relative;
+}
+.proc-campo .icx {
+  position: absolute;
+  left: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+}
+#proc-q {
+  width: 100%;
+  height: 54px;
+  padding: 0 16px 0 46px;
+  font: inherit;
+  font-size: var(--fs-lg);
+  color: var(--ink);
+  background: var(--paper);
+  border: 1.5px solid var(--line-forte);
+  border-radius: 4px;
+}
+#proc-q:focus {
+  outline: none;
+  border-color: var(--c-oro);
+  box-shadow: var(--fuoco);
+}
+.proc-gestisci {
+  margin-top: 12px;
+}
+.proc-nota {
+  color: var(--muted);
+  font-size: var(--fs-md);
+  line-height: 1.5;
+  margin: 0 0 14px;
+}
+.proc-card {
+  border-top: 1px solid var(--line-forte);
+  padding: 18px 0;
+}
+.proc-card.proc-prima {
+  border: 1.5px solid var(--c-oro);
+  border-radius: 4px;
+  padding: 18px 20px;
+  margin-bottom: 22px;
+}
+.proc-apri {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.proc-apri:hover .proc-titolo,
+.proc-apri:focus-visible .proc-titolo {
+  text-decoration: underline;
+}
+.proc-codice {
+  display: inline-block;
+  min-width: 3.4em;
+  margin-right: 8px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--c-oro);
+}
+.proc-titolo {
+  font-weight: 700;
+}
+.proc-card .proc-titolo,
+.proc-card .proc-codice {
+  font-size: var(--fs-lg);
+}
+.proc-sotto {
+  display: block;
+  margin-top: 3px;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.proc-nuova {
+  margin-left: 6px;
+  font-weight: 700;
+  color: var(--c-verde);
+}
+.proc-passo h4,
+.proc-par h4 {
+  margin: 14px 0 4px;
+  font-size: var(--fs-base);
+  font-weight: 700;
+  color: var(--ink);
+}
+.proc-passo .proc-testo {
+  max-height: 21em;
+  overflow: auto;
+}
+#procedure-content p,
+#procedure-content li {
+  line-height: 1.6;
+}
+.proc-testo p,
+.proc-par p {
+  margin: 0 0 8px;
+  max-width: 72ch;
+}
+.proc-testo ul,
+.proc-par ul {
+  margin: 0 0 10px;
+  padding-left: 1.3em;
+  max-width: 72ch;
+}
+#procedure-content mark {
+  background: var(--avviso-bg-forte);
+  color: inherit;
+  padding: 0 2px;
+  border-radius: 2px;
+}
+.proc-card footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+  margin-top: 12px;
+}
+.proc-link {
+  background: none;
+  border: 0;
+  padding: 4px 0;
+  font: inherit;
+  font-size: var(--fs-sm);
+  color: var(--c-blu);
+  text-decoration: underline;
+  text-align: left;
+  cursor: pointer;
+}
+.proc-altre {
+  margin: 26px 0 8px;
+  font-size: var(--fs-lg);
+}
+.proc-fresche ul,
+.proc-aree ul {
+  list-style: none;
+  margin: 6px 0 14px;
+  padding: 0;
+}
+.proc-fresche li,
+.proc-aree li {
+  padding: 6px 0;
+}
+.proc-fresche {
+  border-bottom: 1px solid var(--line-forte);
+  margin-bottom: 16px;
+}
+.proc-fresche h3 {
+  margin: 0;
+  font-size: var(--fs-base);
+}
+.proc-aree details {
+  border-bottom: 1px solid var(--line-forte);
+}
+.proc-aree summary {
+  padding: 12px 2px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.proc-aree summary span {
+  font-weight: 400;
+  color: var(--muted);
+}
+.proc-lettura-testa {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 8px 0;
+  background: var(--paper);
+}
+.proc-lettura h2,
+.proc-h2 {
+  margin: 8px 0 4px;
+  font-size: var(--fs-xl);
+}
+.proc-lettura h3 {
+  margin: 28px 0 6px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line-forte);
+  font-size: var(--fs-lg);
+}
+.proc-par {
+  scroll-margin-top: 64px;
+}
+.proc-par.proc-qui {
+  margin: 12px -14px;
+  padding: 2px 14px 8px;
+  background: var(--avviso-bg);
+  border-radius: 4px;
+}
+.proc-fine {
+  margin-top: 28px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line-forte);
+}
+.proc-zona {
+  margin: 14px 0;
+  padding: 26px 20px;
+  text-align: center;
+  border: 2px dashed var(--line-forte);
+  border-radius: 4px;
+}
+.proc-zona.sopra {
+  border-color: var(--c-oro);
+  background: var(--avviso-bg);
+}
+.proc-zona p {
+  margin: 0 0 8px;
+}
+.proc-zona label {
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+.proc-scorri {
+  overflow-x: auto;
+}
+.proc-tab {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-md);
+}
+.proc-tab th,
+.proc-tab td {
+  padding: 8px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+.proc-azioni {
+  white-space: nowrap;
+  text-align: right;
+}
+.proc-azioni button + button {
+  margin-left: 6px;
+}
+.proc-st-uguale,
+.proc-st-vecchia {
+  color: var(--muted);
+}
+.proc-err {
+  color: var(--c-rosso);
+}
+@media (max-width: 640px) {
+  .proc-card.proc-prima {
+    padding: 14px;
+  }
+  .proc-azioni {
+    white-space: normal;
+  }
+}
+.proc-riga {
+  display: flex;
+  gap: 16px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line);
+  max-width: 72ch;
+}
+.proc-riga span {
+  flex: 1 1 0;
+  font-variant-numeric: tabular-nums;
+}
+.proc-riga span:first-child {
+  flex-grow: 2;
+}
+.proc-orig {
+  margin-top: 10px;
+}
+.proc-poi {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-top: 10px;
+  font-size: var(--fs-md);
+}
+.proc-breve {
+  display: block;
+  width: 100%;
+  padding: 12px 0;
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--line-forte);
+  font: inherit;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.proc-breve:hover .proc-titolo {
+  text-decoration: underline;
+}
+.proc-anteprima {
+  display: block;
+  margin-top: 4px;
+  max-width: 80ch;
+  font-size: var(--fs-md);
+  line-height: 1.5;
+  color: var(--muted);
+}
+.proc-card header,
+.proc-lettura header {
+  display: block;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  text-align: left;
+}
