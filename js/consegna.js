@@ -1022,6 +1022,9 @@ function renderDashboard() {
   if (dashTodo) dashTodo.style.display = '';
   const dashAlerts = document.getElementById('dash-alerts');
   if (dashAlerts) dashAlerts.style.display = '';
+  // i report stanno in Statistiche: chi non vede quella pagina li tiene qui
+  const dashRep = document.getElementById('dash-report');
+  if (dashRep) dashRep.hidden = isVis('statistiche');
   // PIANO: una riga di richiamo agli avvisi del piano (il dettaglio e nella scheda
   // Piano > Avvisi)
   _dashRigaAvvisiPiano();
@@ -1042,17 +1045,27 @@ async function _dashDomaniScoperti() {
     const rep = currentReparto;
     if (typeof pianoTurniCache !== 'undefined' && !pianoTurniCache.length) await _pianoCaricaCfg();
     const d = dataLocaleISO(new Date(new Date(getGiornataCasino() + 'T12:00:00').getTime() + 86400000));
-    const [righe, fabb] = await Promise.all([
-      secGet('piano?data=eq.' + d + '&reparto_dip=eq.' + rep + '&limit=500'),
+    const [tutte, fabb] = await Promise.all([
+      secGet('piano?data=eq.' + d + '&limit=1000'),
       secGet('piano_fabbisogni?data=eq.' + d + '&reparto_dip=eq.' + rep + '&limit=200'),
     ]);
     if (rep !== currentReparto || !fabb || !fabb.length || _pianoReparto() !== rep) return;
-    const assenti = {};
-    const tipi = [nomeCorrente('Malattia'), nomeCorrente('Non Disponibilità'), nomeCorrente('Assenza')];
-    datiCache.forEach((e) => {
-      if (tipi.includes(e.tipo) && giornoDi(e.data) === d) assenti[e.nome + '|' + d] = true;
-    });
-    const o = _pianoGiornoAlLavoro(righe || [], fabb, 31, assenti)[parseInt(d.substring(8))];
+    // stesse celle del calendario (_pianoCaricaMeseSettore): quelle del settore, quelle dei suoi
+    // scritte altrove e chi copre un posto di qui dal piano di un altro settore
+    const suoi = new Set(collaboratoriCache.filter((c) => _pianoAppartieneAlReparto(c, rep)).map((c) => c.nome));
+    const attivi = pianoTurniCache.filter((t) => t.attivo !== false);
+    const soloQui = (cod) =>
+      attivi.some((t) => t.codice === cod && _repartoDi(t) === rep) &&
+      !attivi.some((t) => t.codice === cod && _repartoDi(t) !== rep);
+    const righe = (tutte || []).filter(
+      (r) =>
+        _repartoDi(r) === rep ||
+        suoi.has(r.collaboratore) ||
+        (soloQui(r.codice) && !_pianoFuoriDaSettore(r.collaboratore, rep)),
+    );
+    const ym = d.substring(0, 7);
+    const assenti = Object.assign({}, _pianoNdMese(ym), _pianoMalattieMese(ym));
+    const o = _pianoGiornoAlLavoro(righe, fabb, 31, assenti)[parseInt(d.substring(8))];
     const vecchia = document.getElementById('dash-domani-scoperti');
     if (vecchia) vecchia.remove();
     const el = document.getElementById('dash-alert-list');

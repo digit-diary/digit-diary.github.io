@@ -2036,7 +2036,8 @@ function _pianoMalattieMese(ym) {
 }
 
 // Tab della sezione Piano (come la navbar di Turnivo: ogni voce una schermata)
-let _pianoTab = localStorage.getItem('piano_tab') || 'calendario';
+// la scheda Guida non e piu nella barra (31/12/2026): chi l aveva aperta riparte dal calendario
+let _pianoTab = (localStorage.getItem('piano_tab') || 'calendario').replace(/^guida$/, 'calendario');
 // Icone = Bootstrap Icons (le stesse della navbar di Turnivo), incorporate SVG
 const _PIANO_TABS = [
   [
@@ -2178,6 +2179,8 @@ function _pianoSchedaInArrivo(t) {
     b.tabIndex = att ? 0 : -1;
   });
   const riga2 = el.querySelector('.piano-sotto');
+  // il pulsante premuto sta per essere ridisegnato: il fuoco torna li alla fine
+  if (riga2 && riga2.contains(document.activeElement)) window._pianoFuocoSotto = true;
   if (riga2) riga2.outerHTML = _pianoSottoBarra(t);
   else barra.insertAdjacentHTML('afterend', _pianoSottoBarra(t));
   el.classList.add('piano-attesa');
@@ -4826,6 +4829,9 @@ async function _renderPianoCore() {
     // chi naviga con la tastiera resta sulla scheda appena aperta
     const ae = document.activeElement;
     const fuocoSuScheda = !!(ae && ae.classList && ae.classList.contains('piano-tab') && el.contains(ae));
+    // o sulla seconda riga (Riepilogo, Saldo ore...)
+    const fuocoSotto = window._pianoFuocoSotto || !!(ae && ae.closest && ae.closest('.piano-sotto'));
+    window._pianoFuocoSotto = false;
     // in Impostazioni il cursore resta sul campo dopo un salvataggio (prima si perdeva)
     const campoAperto = _pianoTab === 'impostazioni' && ae && ae.id && el.contains(ae) ? ae.id : '';
     el.innerHTML = h;
@@ -4836,6 +4842,10 @@ async function _renderPianoCore() {
       if (campo) campo.focus({ preventScroll: true });
     }
     _pianoTabBarDopo(fuocoSuScheda);
+    if (fuocoSotto) {
+      const s = el.querySelector('.piano-sotto .attiva');
+      if (s) s.focus({ preventScroll: true });
+    }
     _pianoSettoreDoppio();
     _pianoAvvisiMeseAvvia();
     // solo se intanto non si e passati a un altra scheda o pagina (quelle partono dall alto)

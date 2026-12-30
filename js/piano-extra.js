@@ -4485,7 +4485,9 @@ async function _renderPianoCreditiTab() {
         true,
       ) +
       _pianoCreditiNum(d.cgf ? d.cgf.resta : null, '', true) +
-      _crOre(d.saldoMese) +
+      (d.jolly || saldoPronto
+        ? _crOre(d.saldoMese)
+        : '<td style="color:var(--muted)" title="Premi Calcola saldo ore">da calcolare</td>') +
       (d.jolly || saldoPronto
         ? _crOre(d.saldoOre)
         : '<td style="color:var(--muted)" title="Premi Calcola saldo ore">da calcolare</td>') +

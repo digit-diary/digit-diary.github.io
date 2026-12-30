@@ -1237,14 +1237,17 @@ async function _renderPianoBriefingTab() {
   h += '</div></div>';
   h += _briefRenderPauseCard();
   // colori dal piano e colonne del foglio: si impostano una volta, non stanno sotto il foglio del
-  // giorno. Chi non vede le Impostazioni del Piano li trova qui, chiusi
+  // giorno. Chi non vede o non puo cambiare le Impostazioni del Piano (Supervisor) li trova qui, chiusi
   if (puoGestireBriefing())
-    h += pianoTabVisibile('impostazioni')
-      ? '<p class="brief-aspetto"><button type="button" class="btn-secondario fz-btn-piccolo" onclick="briefApriAspetto()">Imposta colori e colonne del foglio</button></p>'
-      : '<details class="sez-come brief-aspetto"><summary>Colori e colonne del foglio</summary>' +
-        _briefRenderEvidCard() +
-        _briefRenderColonneCard() +
-        '</details>';
+    h +=
+      pianoTabVisibile('impostazioni') && pianoTabModificabile('impostazioni')
+        ? '<p class="brief-aspetto"><button type="button" class="btn-secondario fz-btn-piccolo" onclick="briefApriAspetto()">Imposta colori e colonne del foglio</button></p>'
+        : '<details class="sez-come brief-aspetto"' +
+          (window._briefAspettoAperto ? ' open' : '') +
+          ' ontoggle="window._briefAspettoAperto=this.open"><summary>Colori e colonne del foglio</summary>' +
+          _briefRenderEvidCard() +
+          _briefRenderColonneCard() +
+          '</details>';
   return h;
 }
 // ANNULLA / RIPRISTINA del briefing: righe (nomi, turni, casse, colori, formato)

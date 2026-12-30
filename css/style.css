@@ -11315,7 +11315,7 @@ tr.org-passato td {
 #piano-content.piano-attesa {
   opacity: 1 !important;
 }
-#piano-content.piano-attesa > :not(.piano-tabs):not(.piano-attesa-msg) {
+#piano-content.piano-attesa > :not(.piano-tabs):not(.piano-sotto):not(.piano-attesa-msg) {
   display: none !important;
 }
 .piano-attesa-msg {
@@ -12945,6 +12945,13 @@ button.brief-nota,
   font-weight: 600;
   white-space: nowrap;
 }
+.vac-gett b {
+  margin-right: 3px;
+  color: var(--c-verde);
+}
+.vac-gett {
+  font-weight: 400;
+}
 button.vac-gett {
   cursor: pointer;
 }
@@ -13057,4 +13064,12 @@ button.dash-kpi:focus-visible {
     color: var(--muted);
     font-weight: 400;
   }
+}
+
+.dash-report:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 20px;
 }

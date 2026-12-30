@@ -39,6 +39,10 @@ function resetStatsFiltri() {
   renderStatistiche();
 }
 function renderStatistiche() {
+  // andamento della settimana (dalla Home): segue settore e archivio, anche senza dati nel periodo
+  const pagS = document.getElementById('page-statistiche');
+  if (pagS && pagS.classList.contains('active') && typeof renderDashSettimanaOnly === 'function')
+    renderDashSettimanaOnly();
   const _dsAll = getDatiReparto();
   const _sfDal = (document.getElementById('stats-filt-dal') || {}).value || '';
   const _sfAl = (document.getElementById('stats-filt-al') || {}).value || '';

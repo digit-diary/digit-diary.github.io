@@ -963,7 +963,7 @@ async function _pianoVacDirittoCard(anno) {
     return h;
   }
   h +=
-    '<div style="overflow-x:auto"><table class="piano-table" style="min-width:640px;font-size:var(--fs-md,.875rem)"><thead><tr><th style="text-align:left">Collaboratore</th><th>In servizio dal</th><th>Anni</th><th title="Giorni rimasti dall’anno prima (Chiusura dell’anno, scheda Riepilogo saldi)">Riporto</th><th>Spettanti</th><th title="Giorni delle settimane registrate qui sotto per l’anno">Pianificati</th><th title="Giorni V davvero scritti nel calendario dell’anno: se sono meno delle settimane registrate, manca Applica al piano per qualche mese">V nel calendario</th><th title="Giorni di vacanza coperti da una malattia registrata nel Diario: la V è diventata M e il giorno torna disponibile">Restituite per malattia</th><th>Restano</th></tr></thead><tbody>';
+    '<div style="overflow-x:auto"><table class="piano-table" style="min-width:640px;font-size:var(--fs-md,.875rem)"><thead><tr><th style="text-align:left">Collaboratore</th><th>In servizio dal</th><th>Anni</th><th title="Giorni rimasti dall’anno prima (Chiusura dell’anno, scheda Riepilogo saldi)">Riporto</th><th>Spettanti</th><th title="Giorni delle settimane registrate per l’anno, nell’elenco qui sopra">Pianificati</th><th title="Giorni V davvero scritti nel calendario dell’anno: se sono meno delle settimane registrate, manca Applica al piano per qualche mese">V nel calendario</th><th title="Giorni di vacanza coperti da una malattia registrata nel Diario: la V è diventata M e il giorno torna disponibile">Restituite per malattia</th><th>Restano</th></tr></thead><tbody>';
   righe.forEach((x) => {
     const dal = String(x.c.data_assunzione).substring(0, 10);
     const anni = Math.floor((new Date(anno, 11, 31) - new Date(dal + 'T12:00:00')) / (365.25 * 86400000));
@@ -1203,7 +1203,9 @@ function _vacPeriodoBreve(v, anno) {
 }
 function _vacGettone(v, anno, puoMod) {
   const altra = !_vacEVacanza(v);
-  const testo = _vacPeriodoBreve(v, anno) + (altra ? ' · ' + _vacCodice(v) : '');
+  // numero della settimana e date (titolare 31/12/2026: il numero serve quanto le date)
+  const testo =
+    '<b>Sett. ' + v.settimana + '</b> ' + escP(_vacPeriodoBreve(v, anno) + (altra ? ' · ' + _vacCodice(v) : ''));
   const titolo =
     'Settimana ' +
     v.settimana +
@@ -1221,10 +1223,10 @@ function _vacGettone(v, anno, puoMod) {
         '" onclick="vacanzaScegli(' +
         v.id +
         ')">' +
-        escP(testo) +
+        testo +
         (v.nota ? ' *' : '') +
         '</button>'
-    : '<span class="' + cls + '" title="' + escP(titolo) + '">' + escP(testo) + (v.nota ? ' *' : '') + '</span>';
+    : '<span class="' + cls + '" title="' + escP(titolo) + '">' + testo + (v.nota ? ' *' : '') + '</span>';
 }
 async function vacanzaScegli(id) {
   const v = (_pianoVacCache || []).find((x) => x.id === id);

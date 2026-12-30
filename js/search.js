@@ -414,7 +414,8 @@ const RG_FUNZIONI = [
   ['Codici speciali', 'v m c cgf nd sigle', { tab: 'turni', card: 'Codici speciali' }],
   ['Regole del piano', 'riposo undici ore giorni di fila legge', { tab: 'regole', card: 'Regole del piano' }],
   ['Regole di gruppo', 'coordinatori minimo massimo funzione', { tab: 'regole', card: 'Regole di gruppo' }],
-  ['Chi può fare cosa', 'idoneita abilitazioni turni persona', { tab: 'regole' }],
+  ['Chi può fare cosa', 'idoneita abilitazioni turni persona', { tab: 'regole', card: 'Chi può fare cosa' }],
+  ['Foglio del briefing', 'evidenziazioni colonne colori briefing', { tab: 'impostazioni', pimp: 'pimp-briefing' }],
   [
     'Preferenze collaboratori',
     'giorni di lavoro turni preferiti bloccati',
