@@ -430,13 +430,15 @@ async function _ricercaPrepara(opz) {
     const c = String(r.codice || '').toUpperCase();
     return c === 'C' && !r.protetto ? '' : c;
   };
+  const vacOltre = await _pianoCaricaVacOltre(ym).catch(() => new Set());
   const primaDelleVacanze = (n, d) => {
     const x = new Date(d + 'T12:00:00');
     for (let k = 0; k < 8; k++) {
       x.setDate(x.getDate() + 1);
-      const c = codFisso(n, dataLocaleISO(x));
-      if (c === 'V') return true;
-      if (c !== 'C') return false;
+      const dx = dataLocaleISO(x);
+      const c = codFisso(n, dx);
+      if (c === 'V' || vacOltre.has(n + '|' + dx)) return true;
+      if (!_pianoRiposoPrimaV(c)) return false;
     }
     return false;
   };

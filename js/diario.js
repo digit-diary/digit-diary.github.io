@@ -1510,7 +1510,7 @@ async function _diarioCopTurniRiempiOra() {
     const gM = [...new Set(righe.map((r) => String(r.data).substring(0, 10)))];
     giorno = gM.length
       ? (await secGet(
-          'piano?data=in.(' + gM.join(',') + ')&commento=like.*copre*&select=collaboratore,data,commento',
+          'piano?data=in.(' + gM.join(',') + ')&select=collaboratore,data,codice,commento,prima_malattia&limit=20000',
         )) || []
       : [];
   } catch (er) {

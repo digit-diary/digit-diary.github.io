@@ -2018,6 +2018,19 @@ async function ndTurniNeiGiorni(nome, giorni) {
     .map((r) => ({ data: String(r.data).substring(0, 10), codice: r.codice, reparto: _repartoDi(r) }))
     .sort((x, y) => x.data.localeCompare(y.data));
 }
+// ASSENZE IN ATTESA DI CERTIFICATO (Diario): nome|giorno -> true, anche nei riposi, dove il piano
+// non scrive niente (31/12/2026: chi era assente veniva proposto per coprire nei suoi riposi)
+function _pianoAssenzeMese(ym) {
+  const out = {};
+  const tipo = _pianoTipoAssenza();
+  (typeof datiCache !== 'undefined' ? datiCache : []).forEach((e) => {
+    if (e.tipo !== tipo || e.eliminato) return;
+    _pianoGiorniRegistrazione(e.testo || '', e.data).forEach((d) => {
+      if (d.startsWith(ym)) out[e.nome + '|' + d] = true;
+    });
+  });
+  return out;
+}
 function _pianoMalattieMese(ym) {
   const out = {}; // 'nome|YYYY-MM-DD' -> true
   const tipoMal = typeof nomeCorrente === 'function' ? nomeCorrente('Malattia') : 'Malattia';
@@ -2028,7 +2041,9 @@ function _pianoMalattieMese(ym) {
   // non veniva capito e la M restava sul giorno della registrazione.
   (typeof datiCache !== 'undefined' ? datiCache : []).forEach((e) => {
     if (e.tipo !== tipoMal || e.eliminato) return;
-    _pianoDateMalattia(e.testo || '', e.data).forEach((d) => {
+    // una riga con l etichetta (dal .. al ..) vale solo il suo giorno: tolto un giorno, l etichetta
+    // delle altre lo comprendeva ancora
+    _pianoGiorniRegistrazione(e.testo || '', e.data).forEach((d) => {
       if (d >= inizio && d <= fine) out[e.nome + '|' + d] = true;
     });
   });

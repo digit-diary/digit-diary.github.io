@@ -78,12 +78,45 @@ function _pianoMaxGiorniSett(nome, dstr) {
   );
   return v > 0 && v < 7 ? v : 0;
 }
+// DUE RIPOSI A SETTIMANA (direttiva 16-007, punti 8 e 9: «almeno 2 giorni di riposo settimanali»;
+// 31/12/2026): senza una preferenza della persona al massimo 5 giorni di lavoro fra lunedi e
+// domenica. Regola max_giorni_settimana, 5 se non c e
+const _PIANO_TESTO_DUE_RIPOSI = 'direttiva 16-007: almeno 2 riposi a settimana';
+function _pianoMaxGiorniSettTutti(nome, dstr) {
+  const suo = _pianoMaxGiorniSett(nome, dstr);
+  if (suo) return { max: suo, preferenza: true };
+  const r = parseInt(_pianoRegolaVal('max_giorni_settimana'));
+  return { max: r > 0 && r <= 7 ? r : 5, preferenza: false };
+}
+// VACANZE DEI PRIMI GIORNI DEL MESE DOPO, dal file delle vacanze (31/12/2026): preparando febbraio
+// la vacanza dal 1 marzo non si vedeva finche marzo non era scritto, e l ultimo turno di febbraio
+// poteva essere una notte. Set di 'nome|AAAA-MM-GG'
+async function _pianoCaricaVacOltre(ym) {
+  const anno = parseInt(ym.substring(0, 4));
+  const fine = ym + '-' + String(_pianoUltimoGiorno(ym)).padStart(2, '0');
+  const set = new Set();
+  const righe = (await secGet('piano_vacanze?anno=in.(' + anno + ',' + (anno + 1) + ')&limit=6000')) || [];
+  righe.forEach((v) => {
+    if (!v.confermata || _vacCodice(v) !== 'V') return;
+    _vacGiorni(v, anno).forEach((d) => {
+      if (d > fine && _pianoOperativoIl(v.collaboratore, d)) set.add(v.collaboratore + '|' + d);
+    });
+  });
+  window._pianoVacOltre = set;
+  return set;
+}
+// riposo fra l ultimo turno e la vacanza: C, CGF e gli altri codici di riposo (non la V)
+function _pianoRiposoPrimaV(c) {
+  c = String(c || '').toUpperCase();
+  if (!c || c === 'V' || c === 'WD') return false;
+  const cs = _pianoCodiceInfo(c);
+  return c === 'C' || c === 'CGF' || !!(cs && cs.is_riposo);
+}
 // mettendo un turno a "nome" il giorno dstr resta entro i giorni a settimana?
 // codRel(off) = codice della persona off giorni prima/dopo dstr (gli altri giorni
 // della stessa settimana lunedi-domenica, anche nel mese prima o dopo)
 function _pianoGiorniSettOk(nome, dstr, codRel) {
-  const max = _pianoMaxGiorniSett(nome, dstr);
-  if (!max) return true;
+  const max = _pianoMaxGiorniSettTutti(nome, dstr).max;
   const i = (new Date(String(dstr).substring(0, 10) + 'T12:00:00').getDay() + 6) % 7; // lunedi = 0
   let n = 1;
   for (let off = -i; off <= 6 - i; off++) if (off !== 0 && _pianoIsLavoro(codRel(off) || '')) n++;
@@ -1182,16 +1215,31 @@ async function _pianoCaricaDomAnno(ym, rep) {
   }
   const perNome = {};
   if (ym.substring(5, 7) !== '01') {
-    const righe =
-      (await secGet(
-        'piano?data=gte.' +
-          anno +
-          '-01-01&data=lt.' +
-          ym +
-          '-01&reparto_dip=eq.' +
-          encodeURIComponent(rep) +
-          '&limit=40000&select=collaboratore,data,codice,ora_inizio,ora_fine,fasce,reparto_dip',
-      )) || [];
+    // anche i giorni lavorati in un ALTRO settore (31/12/2026): sembravano domeniche libere
+    const base =
+      'piano?data=gte.' +
+      anno +
+      '-01-01&data=lt.' +
+      ym +
+      '-01&limit=40000&select=collaboratore,data,codice,ora_inizio,ora_fine,fasce,reparto_dip&reparto_dip=';
+    const suoi = collaboratoriCache.filter((x) => _pianoAppartieneAlReparto(x, rep)).map((x) => x.nome);
+    const [qui, altrove] = await Promise.all([
+      secGet(base + 'eq.' + encodeURIComponent(rep)),
+      suoi.length
+        ? secGet(
+            base +
+              'neq.' +
+              encodeURIComponent(rep) +
+              '&collaboratore=in.(' +
+              suoi.map((n) => encodeURIComponent(n)).join(',') +
+              ')',
+          )
+        : [],
+    ]);
+    // due celle lo stesso giorno: vale quella con il turno (per ultima)
+    const righe = (qui || [])
+      .concat(altrove || [])
+      .sort((x, y) => (_pianoTurnoInfo(x.codice) ? 1 : 0) - (_pianoTurnoInfo(y.codice) ? 1 : 0));
     const cod = {};
     const riga = {};
     righe.forEach((r) => {
@@ -1410,7 +1458,8 @@ function _pianoViolazioniPersona(nome, righeMese, righeSett, ctx) {
   {
     const dow1 = (new Date(dstrDi(1) + 'T12:00:00').getDay() + 6) % 7; // lunedi = 0
     for (let lun = 1 - dow1; lun <= nGiorni; lun += 7) {
-      const maxGS = _pianoMaxGiorniSett(nome, dstrDi(Math.min(nGiorni, Math.max(1, lun))));
+      const limGS = _pianoMaxGiorniSettTutti(nome, dstrDi(Math.min(nGiorni, Math.max(1, lun))));
+      const maxGS = limGS.max;
       const lav = [];
       for (let k = lun; k < lun + 7; k++) if (_pianoIsLavoro(giorni[k] || '')) lav.push(k);
       if (!maxGS || lav.length <= maxGS) continue;
@@ -1423,9 +1472,9 @@ function _pianoViolazioniPersona(nome, righeMese, righeSett, ctx) {
           lav.length +
           ' giorni di lavoro nella settimana ' +
           _pianoGgMm(_pianoLunediDi(dstrDi(nelMese[0]))) +
-          ' (preferenza: massimo ' +
-          maxGS +
-          ' a settimana)',
+          (limGS.preferenza
+            ? ' (preferenza: massimo ' + maxGS + ' a settimana)'
+            : ' (massimo ' + maxGS + ', ' + _PIANO_TESTO_DUE_RIPOSI + ')'),
         celle: nelMese.map(dstrDi),
       });
     }
@@ -1435,6 +1484,17 @@ function _pianoViolazioniPersona(nome, righeMese, righeSett, ctx) {
     const minRiposo = ctx.minRiposo;
     let consec = 0;
     let segnalata = false;
+    const nottePrimaVacanza = (g) => {
+      if (!ctx.diurnoPreV || String(giorni[g - 1] || '') === 'V') return;
+      let k = g - 1;
+      while (k >= g - 8 && _pianoRiposoPrimaV(giorni[k])) k--;
+      if (k < 1 || k > nGiorni || !_pianoIsLavoro(giorni[k] || '')) return;
+      const tp = _pianoTurnoInfo(giorni[k]);
+      if (tp && tp.tipo === 'NOTTURNO')
+        aggiungi(k, 'turno notturno il giorno prima delle vacanze (deve essere diurno)');
+    };
+    // vacanza che comincia nei primi giorni del mese dopo: l ultimo turno e in questo mese
+    for (let g = nGiorni + 1; g <= nGiorni + 8; g++) if (String(giorni[g] || '') === 'V') nottePrimaVacanza(g);
     // giorni di fila gia lavorati alla fine del mese prima
     for (let k = 0; k >= -13 && _pianoIsLavoro(giorni[k] || ''); k--) consec++;
     // da g = 0: il riposo fra l ultimo giorno del mese prima e il primo di questo
@@ -1490,15 +1550,7 @@ function _pianoViolazioniPersona(nome, righeMese, righeSett, ctx) {
       // solo il giorno subito prima della V: con le C prima delle vacanze (c_prima_dopo_vacanza)
       // quel giorno e una C e la regola non scattava mai. Ora si salta il blocco di C e si guarda
       // il giorno prima (16/10/2026). Il giorno nel mese prima resta del mese prima.
-      if (ctx.diurnoPreV && cod === 'V' && String(giorni[g - 1] || '') !== 'V') {
-        let k = g - 1;
-        while (k >= g - 7 && String(giorni[k] || '').toUpperCase() === 'C') k--;
-        if (k >= 1 && _pianoIsLavoro(giorni[k] || '')) {
-          const tp = _pianoTurnoInfo(giorni[k]);
-          if (tp && tp.tipo === 'NOTTURNO')
-            aggiungi(k, 'turno notturno il giorno prima delle vacanze (deve essere diurno)');
-        }
-      }
+      if (cod === 'V') nottePrimaVacanza(g);
       // 5) regole "chi fa cosa" del settore (regole di gruppo turni_solo_funzioni
       //    e funzione_turni_giorni: create e modificate dalla scheda Regole di gruppo)
       if (lavoro && g >= 1) {
@@ -2548,18 +2600,26 @@ function _pianoChiaviViolazioni(nome, ym, codIdx, rigaIdx, ctxV, testi) {
     sett.push(riga);
     if (k >= 1 && k <= nG) mese.push(riga);
   }
-  return new Set(
+  // quanto sopra il massimo di ore: chi e gia oltre non deve peggiorare (31/12/2026)
+  const oltre = {};
+  const out = new Set(
     _pianoViolazioniPersona(nome, mese, sett, ctxV || _pianoCtxViolazioni(ym))
       .filter((v) => !/SOTTO il minimo/.test(v.msg))
       .map((v) => {
         const k = v.giorno + '|' + v.msg.replace(/[0-9]+([.,][0-9]+)?/g, '#');
         if (testi) testi[k] = { msg: v.msg, data: (v.celle && v.celle[0]) || null };
+        const ore = v.msg.match(/^ore mese ([\d.]+)h SOPRA/);
+        if (ore) oltre[k] = parseFloat(ore[1]);
         return k;
       }),
   );
+  out.oltre = oltre;
+  return out;
 }
 function _pianoViolazioniNuove(prima, dopo) {
-  return [...dopo].filter((k) => !prima.has(k));
+  const a = prima.oltre || {};
+  const b = dopo.oltre || {};
+  return [...dopo].filter((k) => !prima.has(k) || (b[k] != null && a[k] != null && b[k] > a[k] + 0.05));
 }
 // ASSENZE che rendono una persona non disponibile in un giorno anche se la cella del
 // piano e libera: ND e malattie registrate nel Diario, congedi non pagati, fuori dal
@@ -2572,6 +2632,7 @@ function _pianoAssenzeLettore() {
       {},
       _pianoNdMese(ym),
       _pianoMalattieMese(ym),
+      _pianoAssenzeMese(ym),
       typeof _pianoCnpMese === 'function' ? _pianoCnpMese(ym) : {},
     ));
   return (nome, dstr) => !!di(String(dstr).substring(0, 7))[nome + '|' + dstr] || !_pianoOperativoIl(nome, dstr);
@@ -3517,7 +3578,7 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
   });
   // malattie, congedi non pagati e giorni dopo la fine del rapporto: non assegnabili
   await pausaB();
-  const malattie = Object.assign(_pianoMalattieMese(ym), _pianoCnpMese(ym), _pianoFineMese(ym));
+  const malattie = Object.assign(_pianoMalattieMese(ym), _pianoAssenzeMese(ym), _pianoCnpMese(ym), _pianoFineMese(ym));
   // solo le malattie del Diario (nome minuscolo|data): nei giorni vuoti diventano M
   const malDiario = {};
   Object.keys(_pianoMalattieMese(ym)).forEach((k) => {
@@ -3847,8 +3908,20 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
     fabbTot: fabbTot,
     chiusi: giorniChiusi,
   };
+  // ORE DEI CGF (31/12/2026): contano subito nelle ore del mese, altrimenti a fine bozza chi ha un
+  // CGF supera il massimo. Un festivo lavorato in questo mese tiene da parte le ore del suo CGF
+  // (riservaCgf), che si scrive alla fine
+  const oreCgf = (n) =>
+    _pianoOreSpecialeDelGiorno(
+      { codice: 'CGF', collaboratore: n, data: ym + '-01' },
+      _pianoCodiceInfo('CGF'),
+      _pianoCollabInfo(n) || {},
+    ) || 0;
+  const riservaCgf = {};
   const scriviCgf = (n, giorni) => {
     giorni.forEach((g) => {
+      if (riservaCgf[n] > 0) riservaCgf[n]--;
+      else oreMese[n] = (oreMese[n] || 0) + oreCgf(n);
       nuove.push({
         collaboratore: n,
         data: ym + '-' + String(g).padStart(2, '0'),
@@ -4039,10 +4112,13 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
   // ULTIMO GIORNO DI LAVORO PRIMA DELLE VACANZE (regola diurno_prima_vacanza, 16/10/2026): dopo
   // g vengono solo C e poi la V. Li un turno notturno non si mette mai (si finisce col presto)
   const diurnoPreV = _pianoRegolaVal('diurno_prima_vacanza') === 'TRUE';
+  const vacOltre = await _pianoCaricaVacOltre(ym).catch(() => new Set());
+  const inVacanza = (n, k) =>
+    String(codDi(n, k) || '').toUpperCase() === 'V' || (k > nGiorni && vacOltre.has(n + '|' + dataDiG(k)));
   const primaDelleVacanze = (n, g) => {
     let k = g + 1;
-    while (k <= g + 7 && String(codDi(n, k) || '').toUpperCase() === 'C') k++;
-    return String(codDi(n, k) || '').toUpperCase() === 'V';
+    while (k <= g + 8 && !inVacanza(n, k) && _pianoRiposoPrimaV(codDi(n, k))) k++;
+    return inVacanza(n, k);
   };
   // SCHEMA A BLOCCHI (js/piano-blocchi.js, facoltativo): nei giorni di riposo dello schema la
   // persona non riceve turni, nei giorni di lavoro solo turni del tipo dello schema (presto,
@@ -4545,8 +4621,11 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
               .map((x) => x.n);
             if (!candidati.length) {
               if (giroRiservati) break; // lo ritenta il secondo giro (e lo segnala li)
-              scoperti.push(f.turno_codice + ' giorno ' + g);
-              scopertiObj.push({ codice: f.turno_codice, t: t, g: g, dstr: dstr, dowG: dowG });
+              // uno per ogni persona che manca (31/12/2026: con 2 o 3 posti vuoti se ne contava uno)
+              for (let m = have; m < f.quantita; m++) {
+                scoperti.push(f.turno_codice + ' giorno ' + g);
+                scopertiObj.push({ codice: f.turno_codice, t: t, g: g, dstr: dstr, dowG: dowG });
+              }
               break;
             }
             const scelto = candidati[0];
@@ -4555,6 +4634,10 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
             assegnatiRun.add(scelto + '|' + g);
             registraAssegnazione(scelto, f.turno_codice, g);
             oreMese[scelto] = (oreMese[scelto] || 0) + (parseFloat(t.durata_ore) || 0);
+            if (festiviCgf.has(dstr) && contoCgf[scelto]) {
+              riservaCgf[scelto] = (riservaCgf[scelto] || 0) + 1;
+              oreMese[scelto] += oreCgf(scelto);
+            }
             if (eraWd && rigaDi[scelto + '|' + g]) {
               sostituzioniWd.push({ id: rigaDi[scelto + '|' + g].id, codice: f.turno_codice });
             } else {

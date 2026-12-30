@@ -839,6 +839,8 @@ async function _renderPianoBriefingTab() {
     righe: righe,
     pause: rigaPause || null,
     pianoRighe: pianoRighe || [],
+    // persone e turni del piano quando il foglio e stato salvato: per dire cosa e cambiato dopo
+    piano: (rigaBrief && rigaBrief.contenuto && rigaBrief.contenuto.piano) || null,
     chiave: dstr + '|' + rep,
     // numeri cassa scritti a mano: si ricorda anche dopo un nuovo render, cosi'
     // la rotazione non li sovrascrive (prima il flag spariva a ogni render)
@@ -973,6 +975,7 @@ async function _renderPianoBriefingTab() {
         ? 'Compilato dal piano · modifica una cella per salvare'
         : 'Nessun turno nel piano per questa data') +
     '</span></div>';
+  if (salvato) h += _briefCambiHtml();
   // tabella briefing + tabella orari affiancate (stessa vista dell'Excel)
   // Valet: il riquadro ORARI sta SOTTO la tabella (richiesta del titolare 21/10/2026), come nel PDF
   h +=
@@ -1604,6 +1607,8 @@ async function briefSalvaBriefing(stato) {
   const [dataSt, repSt] = String(st.chiave || '').split('|');
   try {
     const contenuto = { righe: st.righe, cdManuale: !!st.cdManuale };
+    if (!st.piano && st === _briefState && !_briefCambiPiano(st).length) st.piano = _briefFotoPiano(st);
+    if (st.piano) contenuto.piano = st.piano;
     if (st.orari && Object.keys(st.orari).length) contenuto.orari = st.orari;
     const adesso = new Date().toISOString();
     if (st.id) {
@@ -2149,6 +2154,129 @@ async function briefAggiornaCd() {
   toast('Numeri cassa aggiornati');
   renderPiano();
 }
+// PIANO CAMBIATO DOPO IL SALVATAGGIO DEL FOGLIO (31/12/2026): malattia, sostituto, cambio turno.
+// Il foglio salvato non si tocca da solo (ha le correzioni a mano): lo si dice e si aggiornano
+// solo i nomi cambiati. foto = { nome: turno } dal piano
+function _briefFotoPiano(st) {
+  const f = {};
+  _briefComponi(st.pianoRighe).forEach((r) => (f[r.nomeFull] = r.turno));
+  return f;
+}
+// [{ nome, da, a }]: da = turno di prima ('' = non c era), a = turno di adesso ('' = non c e piu)
+function _briefCambiPiano(st) {
+  if (!st || !st.righe || !st.righe.length) return [];
+  const ora = _briefFotoPiano(st);
+  let prima = st.piano;
+  if (!prima) {
+    // foglio salvato prima di questa versione: chi e scritto sul foglio e adesso e assente, e chi
+    // lo copre
+    prima = Object.assign({}, ora);
+    const righe = st.pianoRighe || [];
+    st.righe.forEach((r) => {
+      const x = r.nomeFull && !ora[r.nomeFull] && righe.find((y) => y.collaboratore === r.nomeFull);
+      if (!x || !['M', 'M1', 'ASS', 'ND'].includes(x.codice)) return;
+      prima[r.nomeFull] = r.turno;
+      const c = _pianoChiCopre(righe, r.nomeFull, _briefData, r.turno);
+      if (c && !st.righe.some((y) => y.nomeFull === c.collaboratore)) delete prima[c.collaboratore];
+    });
+  }
+  return (
+    [...new Set(Object.keys(prima).concat(Object.keys(ora)))]
+      .filter((n) => (prima[n] || '') !== (ora[n] || ''))
+      // gia sistemato a mano sul foglio
+      .filter((n) => {
+        const suFoglio = st.righe.filter((r) => r.nomeFull === n);
+        return ora[n] ? !suFoglio.some((r) => r.turno === ora[n]) : suFoglio.length > 0;
+      })
+      .map((n) => ({ nome: n, da: prima[n] || '', a: ora[n] || '' }))
+  );
+}
+function _briefCambiHtml() {
+  const c = _briefCambiPiano(_briefState);
+  if (!c.length || !_briefState.id) return '';
+  return (
+    '<div class="nota-warn brief-cambi" role="status"><div><b>Il piano è cambiato dopo che il foglio è stato salvato</b><ul>' +
+    c
+      .map(
+        (x) =>
+          '<li>' +
+          escP(x.nome) +
+          ': ' +
+          (!x.a
+            ? 'non c’è più (era ' + escP(x.da) + ')'
+            : !x.da
+              ? 'aggiunto, ' + escP(x.a)
+              : escP(x.da) + ' → ' + escP(x.a)) +
+          '</li>',
+      )
+      .join('') +
+    '</ul></div>' +
+    (puoGestireBriefing()
+      ? '<div class="brief-cambi-btn"><button class="btn-modal-ok" onclick="briefAggiornaNomi()">Aggiorna questi nomi</button><button class="btn-secondario" onclick="briefLasciaNomi()">Lascia il foglio così</button></div>'
+      : '') +
+    '</div>'
+  );
+}
+async function briefLasciaNomi() {
+  if (!_briefState || !puoGestireBriefing()) return;
+  _briefState.piano = _briefFotoPiano(_briefState);
+  await briefSalvaBriefing();
+  renderPiano();
+}
+async function briefAggiornaNomi() {
+  if (!_briefState || !puoGestireBriefing()) return;
+  const st = _briefState;
+  const cambi = _briefCambiPiano(st);
+  if (!cambi.length) return;
+  _briefRicorda();
+  const attese = {};
+  _briefComponi(st.pianoRighe).forEach((r) => (attese[r.nomeFull] = r));
+  // dal piano arrivano nome, turno, orario e colore; il resto della riga (cassa, note) resta
+  const DAL_PIANO = ['nome', 'nomeFull', 'turno', 'oi', 'of', 'col', 'fm'];
+  const metti = (riga, nome) => DAL_PIANO.forEach((k) => (riga[k] = attese[nome][k]));
+  const nuovi = cambi.filter((x) => x.a && !st.righe.some((r) => r.nomeFull === x.nome));
+  const prendi = (turno) => {
+    const i = nuovi.findIndex((x) => x.a === turno);
+    return i < 0 ? null : nuovi.splice(i, 1)[0].nome;
+  };
+  const via = [];
+  cambi.forEach((x) => {
+    st.righe
+      .filter((r) => r.nomeFull === x.nome)
+      .forEach((r) => {
+        const turno = r.turno;
+        const altro = x.a && turno === x.a ? null : prendi(turno);
+        if (altro) {
+          metti(r, altro);
+          if (x.a) nuovi.push(x); // ha cambiato turno: la sua riga e del collega, lui si aggiunge
+        } else if (x.a) metti(r, x.nome);
+        else via.push(r);
+      });
+  });
+  st.righe = st.righe.filter((r) => !via.includes(r));
+  // i posti XXX dello stesso turno si riempiono, gli altri nuovi si aggiungono
+  let aggiunte = false;
+  nuovi.forEach((x) => {
+    const posto = st.righe.find((r) => !r.nomeFull && String(r.nome).trim().toUpperCase() === 'XXX' && r.turno === x.a);
+    if (posto) return metti(posto, x.nome);
+    st.righe.push(Object.assign({}, attese[x.nome]));
+    aggiunte = true;
+  });
+  await _briefAggiungiScoperti(st.righe, _briefData);
+  if (aggiunte) _briefOrdina(st.righe);
+  st.piano = _briefFotoPiano(st);
+  await briefSalvaBriefing();
+  logAzione(
+    'Briefing: nomi aggiornati dal piano',
+    _briefData + ' · ' + cambi.map((x) => x.nome + ' ' + (x.da || '-') + ' → ' + (x.a || '-')).join('; '),
+  );
+  await renderPiano();
+  if (st.pause && st.pause.contenuto && st.pause.contenuto.tipo)
+    await mostraAvviso(
+      'Nomi aggiornati sul foglio.\n\nLe pause sono ancora quelle di prima: premi «Genera pause» per rifarle con i nomi nuovi.',
+    );
+  else toast('Nomi aggiornati dal piano');
+}
 async function briefCompila() {
   if (!_briefState || !puoGestireBriefing()) return;
   if (
@@ -2157,6 +2285,7 @@ async function briefCompila() {
   )
     return;
   _briefRicorda();
+  _briefState.piano = null; // il foglio riparte dal piano di adesso
   _briefState.righe = _briefComponi(_briefState.pianoRighe);
   await _briefAggiungiScoperti(_briefState.righe, _briefData);
   if (!_briefIsValet() && _pianoReparto() === 'slots') await _briefAssegnaCd(_briefState.righe, _briefData);

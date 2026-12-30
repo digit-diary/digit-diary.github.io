@@ -847,7 +847,13 @@ async function _pianoAvvisaViolazioniCella(nome, dstr, codiceNuovo, orari) {
         return mappa[dataLocaleISO(d)];
       };
       if (!_pianoGiorniSettOk(nome, dstr, dRel))
-        avvisiExtra.push('oltre ' + _pianoMaxGiorniSett(nome) + ' giorni di lavoro nella settimana (preferenza)');
+        avvisiExtra.push(
+          'oltre ' +
+            _pianoMaxGiorniSettTutti(nome, dstr).max +
+            ' giorni di lavoro nella settimana (' +
+            (_pianoMaxGiorniSettTutti(nome, dstr).preferenza ? 'preferenza' : _PIANO_TESTO_DUE_RIPOSI) +
+            ')',
+        );
     }
     if (codiceNuovo && _pianoTurnoInfo(codiceNuovo) && !_pianoOperativoIl(nome, dstr))
       avvisiExtra.push(_pianoMotivoFuoriRapporto(nome, dstr) + ': quel giorno non e operativo');

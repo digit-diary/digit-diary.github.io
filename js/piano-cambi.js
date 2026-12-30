@@ -1537,6 +1537,51 @@ function _pianoCopreMalattiaDi(r, malato) {
   if (r && r.codice !== undefined && !_pianoSiglaCopre(r.codice)) return false;
   return c.includes(' - copre ' + malato + ' (');
 }
+// CHI COPRE UN TURNO LASCIATO DA UN MALATO (31/12/2026). righe = celle del giorno. Vale solo chi
+// fa davvero quel turno (un sostituto passato a S7 non copre piu la C4) e si segue la catena: se il
+// sostituto si ammala e lo copre un altro, il posto e coperto da quest ultimo. null = nessuno
+function _pianoChiCopre(righe, malato, dstr, codice, giri) {
+  const qui = (righe || []).filter(
+    (y) => (y.data === undefined || String(y.data).substring(0, 10) === dstr) && y.collaboratore !== malato,
+  );
+  const cod = String(codice || '').toUpperCase();
+  const diretto = qui.find(
+    (y) =>
+      _pianoCopreMalattiaDi(y, malato) && (!cod || y.codice === undefined || String(y.codice).toUpperCase() === cod),
+  );
+  if (diretto) return diretto;
+  if ((giri || 0) > 4) return null;
+  for (const y of qui) {
+    if (!_pianoSostitutoAssente(y, malato)) continue;
+    const c = _pianoChiCopre(qui, y.collaboratore, dstr, cod, (giri || 0) + 1);
+    if (c) return c;
+  }
+  return null;
+}
+// y copriva malato e adesso e assente anche lui (sotto la sua malattia c e la nota «copre ...»)
+function _pianoSostitutoAssente(y, malato) {
+  const sotto = y && y.prima_malattia;
+  return !!(
+    sotto &&
+    _pianoCodiceAssenteTurno(y.codice) &&
+    String(sotto.commento || '').includes(' - copre ' + malato + ' (')
+  );
+}
+// POSTO AL COMPLETO: le persone su quel turno bastano gia per il fabbisogno del giorno (sostituto
+// messo prima di registrare la malattia). Senza fabbisogno non si sa: false
+function _pianoPostoPieno(dstr, codice) {
+  const f = (typeof _pianoFabbCache !== 'undefined' ? _pianoFabbCache : []).find(
+    (x) => String(x.data).substring(0, 10) === dstr && x.turno_codice === codice && _repartoDi(x) === _pianoReparto(),
+  );
+  const serve = f ? parseInt(f.quantita) || 0 : 0;
+  if (!serve) return false;
+  return (
+    _pianoRighe.filter(
+      (r) =>
+        String(r.data).substring(0, 10) === dstr && r.codice === codice && _pianoSettoreTurno(r) === _pianoReparto(),
+    ).length >= serve
+  );
+}
 // chi copriva (nota «... - copre Rossi (malattia) - operatore») riceve una sigla che non e un
 // turno: la nota nuova, { commento }, o {} se non c e niente da cambiare
 function _pianoNotaCopreFinita(r, codice, op) {
@@ -1582,7 +1627,7 @@ async function _pianoStatoTurniMalattia(nome, dal, al) {
   const giorni = [...new Set(conM.map((r) => String(r.data).substring(0, 10)))];
   const giorno = giorni.length
     ? (await secGet(
-        'piano?data=in.(' + giorni.join(',') + ')&commento=like.*copre*&select=collaboratore,data,codice,commento',
+        'piano?data=in.(' + giorni.join(',') + ')&select=collaboratore,data,codice,commento,prima_malattia&limit=20000',
       )) || []
     : [];
   return _pianoStatoTurniDaRighe(nome, conM, giorno);
@@ -1596,9 +1641,7 @@ function _pianoStatoTurniDaRighe(nome, righe, giorno) {
       const d = String(r.data).substring(0, 10);
       const codice = _pianoSiglaSottoMalattia(r);
       const libero = !codice || ['C', 'V', 'CGF', 'WD', 'ND', 'M', 'M1'].includes(codice);
-      const chi = libero
-        ? null
-        : (giorno || []).find((y) => String(y.data).substring(0, 10) === d && _pianoCopreMalattiaDi(y, nome));
+      const chi = libero ? null : _pianoChiCopre(giorno, nome, d, codice);
       return {
         data: d,
         codice: codice,
@@ -1628,16 +1671,61 @@ async function _pianoOpsTogliCopertura(nome, giorni) {
   };
   const date = [...new Set(giorni.concat(giorni.map((d) => sposta(d, -1))))].sort();
   const righe = (await secGet('piano?data=in.(' + date.join(',') + ')&limit=5000')) || [];
-  const catena = ' (copertura di ' + nome + ')';
+  const del = (r) => String(r.data).substring(0, 10);
+  // sostituti a loro volta assenti: chi copre loro copriva questo turno
+  const diChi = {};
+  const assentiSotto = [];
+  giorni.forEach((d) => {
+    diChi[d] = [nome];
+    for (let i = 0; i < diChi[d].length && i < 6; i++)
+      righe.forEach((r) => {
+        if (del(r) !== d || diChi[d].includes(r.collaboratore) || !_pianoSostitutoAssente(r, diChi[d][i])) return;
+        diChi[d].push(r.collaboratore);
+        assentiSotto.push(r);
+      });
+  });
+  // mosse a catena: la nota dice il giorno coperto («(copertura di Rossi del 16.12)»). Prima bastava
+  // il nome: accorciando la malattia si toglieva la copertura di un giorno ancora malato. Note
+  // vecchie, senza giorno: solo quelle dello stesso giorno, o del giorno prima se li non era malato
+  const malatoIl = (d) =>
+    righe.some((r) => r.collaboratore === nome && del(r) === d && _pianoCodiceAssenteTurno(r.codice));
+  const catenaDi = (r) => {
+    const c = String(r.commento || '');
+    return giorni.some((d) =>
+      diChi[d].some((n) => {
+        if (c.includes(' (copertura di ' + n + ' del ' + d.substring(8, 10) + '.' + d.substring(5, 7) + ')'))
+          return true;
+        if (!c.includes(' (copertura di ' + n + ')')) return false;
+        return del(r) === d || (del(r) === sposta(d, -1) && !malatoIl(del(r)) && !giorni.includes(del(r)));
+      }),
+    );
+  };
   const toccate = righe.filter(
     (r) =>
       r.collaboratore !== nome &&
-      ((giorni.includes(String(r.data).substring(0, 10)) && _pianoCopreMalattiaDi(r, nome)) ||
-        String(r.commento || '').includes(catena)),
+      !assentiSotto.includes(r) &&
+      ((diChi[del(r)] || []).some((n) => _pianoCopreMalattiaDi(r, n)) || catenaDi(r)),
   );
   const op = getOperatore();
   const ora = new Date().toISOString();
   const gg = (d) => String(d).substring(8, 10) + '.' + String(d).substring(5, 7);
+  // il sostituto assente resta assente, ma sotto torna quello che aveva prima di coprire
+  assentiSotto.forEach((r) => {
+    const m = String(r.prima_malattia.commento || '').match(/^Ex ([A-Z0-9]+)\b/);
+    const era = m ? m[1] : 'C';
+    out.ops.push({
+      collaboratore: r.collaboratore,
+      data: del(r),
+      atteso: _pianoAttesoDi(r),
+      dati: {
+        commento: _assNgCommento('Ex ' + era + ' - ' + op, _assNgCella(r)),
+        prima_malattia: { codice: era, protetto: false, generato: false, commento: null, motivo_blocco: null },
+        operatore: op,
+        updated_at: ora,
+      },
+    });
+    out.righe.push(r.collaboratore + ' ' + gg(del(r)) + ': resta assente, il turno di ' + nome + ' non è più suo');
+  });
   for (const r of toccate) {
     const d = String(r.data).substring(0, 10);
     let prima;
@@ -1925,7 +2013,7 @@ function _pianoMalattieDaCoprire() {
       ass: r.codice === 'ASS', // assenza in attesa di certificato
     }))
     .filter((x) => x.codice && _pianoTurnoInfo(x.codice))
-    .filter((x) => !righe.some((y) => String(y.data).substring(0, 10) === x.data && _pianoCopreMalattiaDi(y, x.nome)))
+    .filter((x) => !_pianoChiCopre(righe, x.nome, x.data, x.codice) && !_pianoPostoPieno(x.data, x.codice))
     .sort((a, b) => (a.data < b.data ? -1 : a.data > b.data ? 1 : a.nome.localeCompare(b.nome)));
 }
 // apre Sostituisci chi e in malattia gia compilata (settore e mese del collaboratore) e
@@ -2189,8 +2277,14 @@ async function _copCercaMese(nome, tratto, simulate) {
       if (!_pianoOperativoIl(nf, ym + '-' + String(g).padStart(2, '0'))) cella[nf + '|' + g] = 'FINE';
   const oreMese = {};
   _pianoRighe.forEach((r) => {
-    const t = _pianoTurnoInfo(r.codice);
-    if (t) oreMese[r.collaboratore] = (oreMese[r.collaboratore] || 0) + (parseFloat(t.durata_ore) || 0);
+    const inf = _pianoCollabInfo(r.collaboratore, r.data) || {};
+    oreMese[r.collaboratore] = (oreMese[r.collaboratore] || 0) + _pianoOreDiRiga(r, parseFloat(inf.percentuale) || 1);
+  });
+  // ORDINE PER SALDO DEL MESE (31/12/2026): ore con vacanze e assenze, meno quelle dovute. Prima
+  // contavano solo le ore dei turni: chi era al 60% o in vacanza sembrava sempre il piu scarico
+  Object.keys(oreMese).forEach((n) => {
+    const l = _pianoLimitiOre(n, _nGiorniMese);
+    oreMese[n] -= l.obiettivo != null ? l.obiettivo : ((l.min || 0) + (l.max || 0)) / 2;
   });
   const maxCons = parseInt(_pianoRegolaVal('max_consecutivi')) || 5;
   const minRiposo = parseFloat(_pianoRegolaVal('min_riposo_ore')) || 11;
@@ -2211,7 +2305,11 @@ async function _copCercaMese(nome, tratto, simulate) {
     );
   const base = {};
   nomi.forEach((n) => (base[n] = chiaviDi(n)));
-  const regolaOk = (n) => _pianoViolazioniNuove(base[n] || new Set(), chiaviDi(n)).length === 0;
+  // LA SETTIMANA CON UN SOLO RIPOSO (direttiva 16-007: due, «eccezioni possono essere fatte»): per
+  // coprire una malattia e l ultima scelta, non un divieto
+  const nuoveDi = (n) => _pianoViolazioniNuove(base[n] || new Set(), chiaviDi(n));
+  const soloEccezione = (k) => k.includes('almeno # riposi a settimana');
+  const regolaOk = (n) => nuoveDi(n).every(soloEccezione);
   // cella che si puo dare a un sostituto: vuota o un riposo non riservato. Restano fuori
   // vacanze, compleanno, celle con motivo e le C/WD che il programma ha messo protette
   // attorno alle vacanze (generate e protette); le C importate o scritte a mano si usano.
@@ -2282,17 +2380,18 @@ async function _copCercaMese(nome, tratto, simulate) {
       const rM = rigaDi[nome + '|' + g];
       const sotto = _pianoSiglaSottoMalattia(rM);
       const tSotto = sotto ? _pianoTurnoInfo(sotto) : null;
-      const chiCopre = _pianoRighe.find(
-        (x) => x.data === _pianoGiornoDiIndice(g) && _pianoCopreMalattiaDi(x, nome) && x.collaboratore !== nome,
-      );
-      if (!tSotto || chiCopre) {
+      const chiCopre = tSotto ? _pianoChiCopre(_pianoRighe, nome, _pianoGiornoDiIndice(g), sotto) : null;
+      const pieno = tSotto && !chiCopre && _pianoPostoPieno(_pianoGiornoDiIndice(g), sotto);
+      if (!tSotto || chiCopre || pieno) {
         giorni.push({
           g: g,
           salta: chiCopre
             ? 'Già coperto da ' + chiCopre.collaboratore + ' (' + chiCopre.codice + ')'
-            : cod === 'ASS'
-              ? 'Già in assenza (ASS)'
-              : 'Già in malattia',
+            : pieno
+              ? sotto + ' è già al completo quel giorno'
+              : cod === 'ASS'
+                ? 'Già in assenza (ASS)'
+                : 'Già in malattia',
         });
         continue;
       }
@@ -2315,6 +2414,7 @@ async function _copCercaMese(nome, tratto, simulate) {
     const dstr = _pianoGiornoDiIndice(g);
     const scelto = (window._malScelte || {})[dstr] || '';
     const diretti = [];
+    const unRiposo = {};
     for (const n of nomi) {
       if (n === nome) continue;
       // chi e impostato per coprire qui ma non puo fare questo turno: il motivo si dice
@@ -2327,9 +2427,10 @@ async function _copCercaMese(nome, tratto, simulate) {
       {
         const sN = cella[n + '|' + g];
         cella[n + '|' + g] = cod;
-        const okN = regolaOk(n);
+        const nuoveN = nuoveDi(n);
         cella[n + '|' + g] = sN;
-        if (!okN) continue;
+        if (!nuoveN.every(soloEccezione)) continue;
+        unRiposo[n] = nuoveN.length > 0;
       }
       // accompagnamento: simula malato→M e sostituto→turno, poi verifica
       const _accM = cella[nome + '|' + g];
@@ -2341,7 +2442,10 @@ async function _copCercaMese(nome, tratto, simulate) {
       cella[n + '|' + g] = _accN;
       if (!_accOk) continue;
       // turno "solo se serve" per la persona (Turni consentiti): solo se nessun altro
-      diretti.push({ n: n, p: (oreMese[n] || 0) + consecFinoA(n, g) * 10 + (_pianoSoloSeServe(n, cod) ? 1e6 : 0) });
+      diretti.push({
+        n: n,
+        p: (oreMese[n] || 0) + consecFinoA(n, g) * 10 + (_pianoSoloSeServe(n, cod) ? 1e6 : 0) + (unRiposo[n] ? 1e7 : 0),
+      });
     }
     diretti.sort((a, b) => a.p - b.p);
     if (diretti.length) migliore = (diretti.find((x) => x.n === scelto) || diretti[0]).n;
@@ -2509,7 +2613,7 @@ async function _copCercaMese(nome, tratto, simulate) {
             cella[x + '|' + (g - 1)] = 'C';
             cella[catena.con + '|' + (g - 1)] = catena.turnoX;
             oreMese[catena.con] = (oreMese[catena.con] || 0) + (parseFloat(tP.durata_ore) || 0);
-            oreMese[x] = Math.max(0, (oreMese[x] || 0) - (parseFloat(tP.durata_ore) || 0));
+            oreMese[x] = (oreMese[x] || 0) - (parseFloat(tP.durata_ore) || 0);
           }
         }
       }
@@ -2525,6 +2629,7 @@ async function _copCercaMese(nome, tratto, simulate) {
         sostituto: migliore,
         era: cella[migliore + '|' + g] || '',
         catena: catena,
+        unRiposo: !catena && !!unRiposo[migliore],
         // chi altro andrebbe bene: si sceglie dalla finestra
         altri: (diretti.length ? diretti.map((x) => x.n) : posti.map((x) => x.x)).slice(0, 8),
       });
@@ -2652,6 +2757,9 @@ function _copMostra(nome, parti) {
             : escP(d.sostituto)) +
           _copEtichettaSettore(d.sostituto) +
           (d.era ? ' <span style="color:var(--muted);font-weight:400">(era ' + escP(d.era) + ')</span>' : '') +
+          (d.unRiposo
+            ? '<div style="font-weight:400;color:var(--c-rosso,#c0392b);font-size:var(--fs-sm,.8125rem)">Avrebbe un solo giorno di riposo in quella settimana: la direttiva 16-007 ne chiede due, salvo eccezioni</div>'
+            : '') +
           // jolly chiamato che non e disponibile: ND con commento e nuova ricerca
           (_pianoEJolly(d.sostituto)
             ? ' <button class="btn-act" style="font-size:var(--fs-xs,.75rem);padding:1px 6px;margin-left:6px" title="Il jolly è stato chiamato ma non è disponibile: si scrive ND con il commento e si cerca un altro sostituto" onclick="malNdChiamata(\'' +
@@ -3130,6 +3238,8 @@ async function _pianoMalattiaViaDiario(nome, giorniDstr, opz) {
   let tolte = 0;
   const nonTolte = [];
   const rapportiTolti = [];
+  // le altre righe dello stesso periodo: la loro etichetta (dal .. al ..) va rifatta
+  const periodi = daTogliere.map((e) => _diarioRigheDelPeriodo(e)).filter(Boolean);
   for (const e of daTogliere) {
     try {
       await secPatch('registrazioni', 'id=eq.' + e.id, { eliminato: true, eliminato_da: op, eliminato_at: now });
@@ -3149,6 +3259,13 @@ async function _pianoMalattiaViaDiario(nome, giorniDstr, opz) {
   }
   if (nonTolte.length)
     toastErrore('Diario NON aggiornato per ' + nonTolte.join(', ') + ': togli la malattia dal Diario.', 10000);
+  for (const p of periodi) {
+    const resto = p.filter((x) => !x.eliminato);
+    if (resto.length)
+      await _diarioRietichettaPeriodo(resto).catch((err) =>
+        toastErrore('Date del periodo non aggiornate nel Diario: ' + ((err && err.message) || err)),
+      );
+  }
   datiCache = datiCache.filter((e) => !e.eliminato);
   if (tolte) {
     logAzione(
@@ -3415,7 +3532,8 @@ async function _confermaCoperturaMalattiaEsegui() {
       // MOSSA A CATENA sul giorno prima, se prevista dalla proposta
       if (d.catena) {
         const g1 = d.catena.g1;
-        const perChi = ' (copertura di ' + m.nome + ')';
+        const dC = dstrDi(d.g);
+        const perChi = ' (copertura di ' + m.nome + ' del ' + dC.substring(8, 10) + '.' + dC.substring(5, 7) + ')';
         const rX1 = rigaDi[d.sostituto + '|' + g1];
         if (d.catena.tipo === 'scambio') {
           const rZ = rigaDi[d.catena.con + '|' + g1];
@@ -3602,7 +3720,12 @@ async function _confermaCoperturaMalattiaEsegui() {
         (e) => (e.nome || '').toLowerCase() === m.nome.toLowerCase() && e.tipo === tipoMalC && !e.eliminato,
       );
     const regPrima = new Set(regSue().map((e) => e.id));
-    const nDiario = giorniM.length ? await (window.Annulla ? window.Annulla.senzaTraccia(nelDiario) : nelDiario()) : 0;
+    // la non disponibilita e gia nel Diario: mai una malattia (31/12/2026: il jolly con ND diventava
+    // «malato con certificato» nel Rapporto e nel Diario)
+    const nDiario =
+      giorniM.length && ass.codice !== 'ND'
+        ? await (window.Annulla ? window.Annulla.senzaTraccia(nelDiario) : nelDiario())
+        : 0;
     const regNuove = regSue()
       .filter((e) => !regPrima.has(e.id))
       .map((e) => e.id);

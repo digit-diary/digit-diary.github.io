@@ -169,7 +169,10 @@ ok(
   /pianoInfoIl\(r\.collaboratore, r\.data\)/.test(leggi('js/piano-genera.js')),
   'Controlla le regole: scelte del giorno',
 );
-ok(/_pianoMaxGiorniSett\(nome, dstrDi/.test(leggi('js/piano-genera.js')), 'giorni a settimana: scelta della settimana');
+ok(
+  /_pianoMaxGiorniSettTutti\(nome, dstrDi/.test(leggi('js/piano-genera.js')),
+  'giorni a settimana: scelta della settimana',
+);
 ok(
   /pianoSceltaNota\(c, k\)/.test(leggi('js/piano-impostazioni.js')) &&
     /spunta\(c, 'solo_diurni'\)/.test(leggi('js/piano-impostazioni.js')),

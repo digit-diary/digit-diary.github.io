@@ -13073,3 +13073,23 @@ button.dash-kpi:focus-visible {
   gap: 8px;
   margin-top: 20px;
 }
+
+.brief-cambi {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 8px 0 12px;
+  padding: 10px 14px;
+  border-left: 4px solid var(--c-rosso, #c0392b);
+  background: var(--paper2);
+}
+.brief-cambi ul {
+  margin: 4px 0 0 18px;
+}
+.brief-cambi-btn {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

@@ -69,7 +69,8 @@ vm.runInContext(
     '_pianoRiposoMassimo',
   ]) +
     '\n' +
-    estrai('piano-genera.js', ['_pianoViolazioniPersona']) +
+    estrai('piano-genera.js', ['_pianoViolazioniPersona', '_pianoMaxGiorniSettTutti', '_pianoRiposoPrimaV']) +
+    "\nvar _PIANO_TESTO_DUE_RIPOSI = 'direttiva 16-007: almeno 2 riposi a settimana';" +
     '\n' +
     estrai('piano-ricerca-ui.js', [
       '_ricercaPesoOrdine',

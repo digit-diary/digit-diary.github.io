@@ -3361,12 +3361,22 @@ async function _applicaVacanzeMese(interattivo, opz) {
   // settimane -> giorni del mese corrente
   const vacGiorni = {}; // nome -> Set(giorno)   solo vacanze (V)
   const altreGiorni = {}; // nome -> { giorno: sigla }   altre assenze della settimana (PC, MT...)
+  // VACANZE APPENA FUORI DAL MESE (31/12/2026): chi parte il 1 marzo ha la C il 28 febbraio e i
+  // diurni nei giorni prima, che si scrivono preparando febbraio. Prima li metteva marzo, sopra i
+  // turni gia dati. Lo stesso per il rientro da una vacanza finita a fine mese. nome -> [giorno
+  // contato da questo mese: 0 = ultimo del mese prima, nGiorni + 1 = primo del mese dopo]
+  const vacFuori = {};
+  const primoG = new Date(ym + '-01T12:00:00');
   vacanze.forEach((v) => {
     if (!nomiRep.includes(v.collaboratore)) return;
     if (!v.confermata) return; // provvisoria: resta in elenco, non va nel piano
     const sigla = _vacCodice(v);
     _vacGiorni(v, anno).forEach((dstr) => {
       const p = dstr.split('-');
+      const idx = Math.round((new Date(dstr + 'T12:00:00') - primoG) / 86400000) + 1;
+      if ((idx < 1 && idx > -8) || (idx > nGiorni && idx <= nGiorni + 10))
+        if (_pianoOperativoIl(v.collaboratore, dstr))
+          (vacFuori[v.collaboratore] = vacFuori[v.collaboratore] || new Set()).add(idx);
       if (parseInt(p[0]) !== anno || parseInt(p[1]) !== mese) return;
       if (!_pianoOperativoIl(v.collaboratore, dstr)) return; // fuori dal rapporto: niente V
       if (sigla === 'V') (vacGiorni[v.collaboratore] = vacGiorni[v.collaboratore] || new Set()).add(parseInt(p[2]));
@@ -3845,8 +3855,26 @@ async function _applicaVacanzeMese(interattivo, opz) {
       );
       if (codaPrec[r.collaboratore] === undefined || k < codaPrec[r.collaboratore]) codaPrec[r.collaboratore] = k;
     });
+    // anche dal file, se il mese prima non e ancora scritto
+    Object.keys(vacFuori).forEach((n) =>
+      vacFuori[n].forEach((i) => {
+        if (i < 1 && -i < nCoda && (codaPrec[n] === undefined || -i < codaPrec[n])) codaPrec[n] = -i;
+      }),
+    );
   }
-  const nomiBlocchi = [...new Set(Object.keys(vacGiorni).concat(Object.keys(altreGiorni), Object.keys(codaPrec)))];
+  // primo giorno di una vacanza che comincia nel mese dopo (non la continuazione di una di questo)
+  const inizioDopo = {};
+  if (cAttorno)
+    Object.keys(vacFuori).forEach((n) => {
+      const dopo = [...vacFuori[n]].filter((i) => i > nGiorni);
+      if (!dopo.length) return;
+      const g = Math.min(...dopo);
+      const ultimo = (vacGiorni[n] && vacGiorni[n].has(nGiorni)) || (altreGiorni[n] && altreGiorni[n][nGiorni]);
+      if (!(g === nGiorni + 1 && ultimo)) inizioDopo[n] = g;
+    });
+  const nomiBlocchi = [
+    ...new Set(Object.keys(vacGiorni).concat(Object.keys(altreGiorni), Object.keys(codaPrec), Object.keys(inizioDopo))),
+  ];
   if (!nomiBlocchi.length) {
     await rimettiRiempimento();
     if (interattivo)
@@ -4011,6 +4039,7 @@ async function _applicaVacanzeMese(interattivo, opz) {
       }
       blocchi.push([bIni, bFine]);
     }
+    if (inizioDopo[nome]) blocchi.push([inizioDopo[nome], inizioDopo[nome]]);
     const pct = info.percentuale != null ? info.percentuale : 1.0;
     const nCPrima = info.is_jolly ? cPrimaJolly : cPrimaFissi;
     const nCDopo = info.is_jolly
