@@ -2205,6 +2205,7 @@ async function esportaBackupCompleto() {
     const extraDal = new Date();
     extraDal.setMonth(extraDal.getMonth() - BACKUP_STORICO_MESI);
     const extraNote = {};
+    extraNote.procedure_originali = 'i PDF originali delle procedure sono solo nel backup del server (i testi ci sono)';
     for (const tab of ['piano_storico', 'piano_auto_esecuzioni'].concat(_TABELLE_BACKUP_EXTRA)) {
       const intera = _TABELLE_BACKUP_EXTRA.includes(tab);
       const tetto = intera ? BACKUP_TABELLA_MAX : BACKUP_STORICO_MAX;

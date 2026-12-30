@@ -12589,3 +12589,8 @@ button.brief-nota,
   margin: 0;
   text-align: left;
 }
+#procedure-content .proc-chi {
+  margin: 6px 0 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}

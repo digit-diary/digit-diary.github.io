@@ -212,6 +212,18 @@
   // ---------- TESTO DELLA PROCEDURA ----------
   // da un PDF o da un documento: via intestazioni e pie di pagina ripetuti, la tabella «Flusso /
   // Documento / Resp.» diventa testo normale (le colonne di destra non si mischiano alle frasi)
+  // solo sigle (SUP_FBS, CAS) o nomi di documenti e strumenti: niente cifre, niente parole comuni
+  const _DOCUMENTI =
+    /^(formulari[oa]|rapport[oi]|registr[oi]|document[oi]|ricevut[ae]|modul[oi]|cliente|sistema|list[ae]|bust[ae]|verbal[ei]|protocoll[oi]|e-?mail|telefono|programma|foglio|cassa|carta|carte|servizio|chiav[ei]|contratto|procedura|allegat[oi]|informatico|tool|software|excel|report|scontrino|biglietto|timbro|firma)$/i;
+  const _soloSigle = (x) =>
+    String(x)
+      .split(/[\s,;/]+/)
+      .filter(Boolean)
+      .every(
+        (w) =>
+          (/^[A-ZÀ-Ü][A-ZÀ-Ü&_.\-()]*$/.test(w) && !/^(NO|SI|SÌ|CHF|EUR)$/.test(w)) ||
+          _DOCUMENTI.test(w.replace(/[.:]$/, '')),
+      );
   function pulisci(testo) {
     const pagine = String(testo || '')
       .replace(/\r/g, '')
@@ -224,7 +236,10 @@
     });
     const out = [];
     let tabella = false;
+    let colonne = null; // ultima riga piena di una tabella
+    let nRiga = 0;
     righe.forEach((r0) => {
+      nRiga++;
       // resti della colonna di destra attaccati alla frase («banconota INFORMATIC»)
       let r = r0
         .replace(/\sINFORMATIC\b(\s+O\.?(?=\s|$))?/g, ' ')
@@ -245,21 +260,61 @@
         out.push('');
         return;
       }
-      // colonne di destra (documento, responsabile): dopo almeno 3 spazi e oltre la meta della riga
-      const m = /^(\s*\S.*?\S)\s{3,}(\S.*)$/.exec(r);
-      if (m && m[1].length > 28 && r.indexOf(m[2], m[1].length) > 52) {
-        // solo nella tabella del processo, e solo sigle o nomi di documenti: tutto il resto (importi,
-        // giorni, limiti) resta sulla SUA riga, altrimenti una tabella darebbe i valori sbagliati
-        if (tabella && !/\d/.test(m[2])) out.push({ t: m[1], d: m[2].replace(/\s{2,}/g, ' · ').trim() });
-        else out.push(t.replace(/\s{3,}/g, ' | '));
+      // LE COLONNE. Nella tabella del processo la colonna di destra porta sigle e nomi di documenti: si
+      // tengono a parte (si vedono sotto il paragrafo). Qualunque altra cosa (importi, «vietato», giorni)
+      // resta sulla SUA riga: non deve sparire niente
+      const celle = [];
+      const reC = /\S(?:\s{0,2}\S)*/g;
+      let mc;
+      while ((mc = reC.exec(r)))
+        celle.push({ x: mc.index, fine: mc.index + mc[0].length, s: mc[0].replace(/\s{2,}/g, ' ') });
+      const lato = (l) => l.every((c) => _soloSigle(c.s));
+      if (tabella && celle.length === 1 && celle[0].x > 50 && lato(celle)) {
+        out.push({ t: '', d: celle[0].s });
         return;
       }
-      if (!tabella && !/^\d{1,2}(\.\d{1,2})*[.)]?\s/.test(t) && /\S\s{3,}\S/.test(t) && /\d/.test(t)) {
-        out.push(t.replace(/\s{3,}/g, ' | '));
+      if (celle.length > 1 && celle[0].s.length > 28 && celle[1].x > 52 && tabella && lato(celle.slice(1))) {
+        out.push({
+          t: celle[0].s,
+          d: celle
+            .slice(1)
+            .map((c) => c.s)
+            .join(' · '),
+        });
         return;
       }
-      if (tabella && /^\s{52,}\S/.test(r)) {
-        out.push({ t: '', d: t.replace(/\s{2,}/g, ' · ') });
+      const numerato = /^\d{1,2}(\.\d{1,2})*[.)]?\s/.test(t);
+      const valori = celle.slice(1).some((c) => /\d/.test(c.s)) || celle.length > 2;
+      if (celle.length > 1 && !/^[•\-–.]$/.test(celle[0].s) && (tabella || (!numerato && valori))) {
+        // cella vuota: si riconosce dalla riga piena piu vicina della stessa tabella e resta vuota («—»)
+        if (!colonne || nRiga - colonne.riga > 6 || celle.length > colonne.c.length)
+          colonne = { riga: nRiga, c: celle.map((c) => [c.x, c.fine]) };
+        let testoR = celle.map((c) => c.s);
+        if (celle.length < colonne.c.length && colonne.c.length > 2) {
+          const posto = colonne.c.map(() => '—');
+          let ok = true;
+          let da = 0;
+          celle.forEach((c) => {
+            let m = -1;
+            let v = Infinity;
+            colonne.c.forEach(([a, b], k) => {
+              if (k < da) return;
+              const d = Math.min(Math.abs(c.x - a), Math.abs(c.fine - b), Math.abs((c.x + c.fine) / 2 - (a + b) / 2));
+              if (d < v) {
+                v = d;
+                m = k;
+              }
+            });
+            if (m < 0 || v > 8) ok = false;
+            else {
+              posto[m] = c.s;
+              da = m + 1;
+            }
+          });
+          if (ok) testoR = posto;
+        }
+        colonne.riga = nRiga;
+        out.push(testoR.join(' | '));
         return;
       }
       out.push(r);

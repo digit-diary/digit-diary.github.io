@@ -74,24 +74,30 @@ async function _procPronte(forza) {
     if (!forza && _procDocs && st === _procStato) return;
     const l = (await _procRpc('procedure_leggi', {})) || [];
     _procDocs = l.map((d) => Object.assign(d, { priorita: parseFloat(d.priorita) || 1, temi: d.temi || [] }));
-    // dizionario dei significati vicini: un file del programma, senza il quale si cerca lo stesso
-    if (!window._procVet)
-      try {
-        const r = await fetch('libs/parole-it.json');
-        if (r.ok) {
-          ProcedureCerca.vettori(await r.json());
-          window._procVet = true;
-        }
-      } catch (e) {
-        console.warn('Dizionario dei significati non letto', e);
-      }
     _procIndice = ProcedureCerca.costruisci(_procDocs);
     _procStato = st;
+    _procDizionario();
   })();
   try {
     await _procCarica;
   } finally {
     _procCarica = null;
+  }
+}
+// dizionario dei significati vicini (4,5 MB): si legge dopo, la ricerca funziona gia senza
+async function _procDizionario() {
+  if (window._procVet) return;
+  window._procVet = true;
+  try {
+    const r = await fetch('libs/parole-it.json');
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    ProcedureCerca.vettori(await r.json());
+    _procIndice = ProcedureCerca.costruisci(_procDocs);
+    const i = document.getElementById('proc-q');
+    if (i && i.value.trim().length > 1) procedureCerca(i.value, true);
+  } catch (e) {
+    window._procVet = false; // si riprova alla prossima apertura
+    console.warn('Dizionario dei significati non letto', e);
   }
 }
 // ---------- PAGINA ----------
@@ -182,6 +188,19 @@ function _procTestoHtml(testo, radici) {
     });
   return h + (lista ? '</ul>' : '');
 }
+// colonna di destra della tabella del processo e avviso sulle tabelle
+function _procNoteHtml(p, d) {
+  return (
+    (p.chi && p.chi.length
+      ? '<p class="proc-chi">Nella tabella, a fianco: ' + escP(p.chi.slice(0, 14).join(', ')) + '</p>'
+      : '') +
+    (/ \| /.test(p.testo)
+      ? '<p class="proc-chi">Tabella letta dal documento: ' +
+        (d.originale ? 'per i valori fa fede l’originale.' : 'per i valori fa fede il documento ufficiale.') +
+        '</p>'
+      : '')
+  );
+}
 function _procTarga(d) {
   return (
     (d.codice ? '<span class="proc-codice">' + escP(d.codice.replace('_', ' ')) + '</span>' : '') +
@@ -252,6 +271,7 @@ function procedureCerca(testo, iniziale) {
           (p.tit ? '<h4>' + escP(p.tit.split(' › ').pop().replace(/:$/, '')) + '</h4>' : '') +
           '<div class="proc-testo">' +
           _procTestoHtml(p.testo, null) +
+          _procNoteHtml(p, x.doc) +
           '</div></div>'
         : '') +
       (dopo.length
@@ -376,6 +396,7 @@ function _procDisegnaLettura() {
         '">' +
         (p.tit ? '<h4>' + escP(p.tit.replace(/:$/, '')) + '</h4>' : '') +
         _procTestoHtml(p.testo, rad) +
+        _procNoteHtml(p, d) +
         '</section>'
       );
     })
@@ -402,6 +423,9 @@ function _procDisegnaLettura() {
 }
 // il documento vero (PDF nella finestra di anteprima del programma, Word da scaricare)
 async function procedureOriginale(id) {
+  const d0 = _procDocs.find((x) => x.id === id);
+  // aperta subito, dentro il clic: dopo un attesa di rete il telefono la blocca
+  const fin = d0 && d0.originale ? window.open('', '_blank') : null;
   await unaVoltaSola('procedure-originale', async () => {
     try {
       toast('Apro il documento…');
@@ -412,16 +436,19 @@ async function procedureOriginale(id) {
       for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
       const pdf = /\.pdf$/i.test(o.nome);
       const url = URL.createObjectURL(new Blob([b], { type: pdf ? 'application/pdf' : 'application/octet-stream' }));
-      const a = document.createElement('a');
-      a.href = url;
-      if (pdf) a.target = '_blank';
-      else a.download = o.nome;
-      a.rel = 'noopener';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
+      if (pdf && fin) fin.location = url;
+      else {
+        if (fin) fin.close();
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = o.nome;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }
       setTimeout(() => URL.revokeObjectURL(url), 120000);
     } catch (e) {
+      if (fin) fin.close();
       console.error(e);
       toastNonRiuscito('Documento non aperto', e);
     }
@@ -508,7 +535,7 @@ async function _procDisegnaGestione() {
 // «Resp.» con le frasi
 async function _procPdfTesto(buf) {
   const lib = await _pdfJsPronto();
-  const pdf = await lib.getDocument({ data: buf }).promise;
+  const pdf = await lib.getDocument({ data: buf, isEvalSupported: false }).promise;
   const pagine = [];
   for (let i = 1; i <= pdf.numPages; i++) {
     const pag = await pdf.getPage(i);
@@ -549,6 +576,45 @@ async function _procPdfTesto(buf) {
   }
   return pagine.join('\n\f');
 }
+// intestazioni di un Word (word/header*.xml): il file e uno zip
+async function _procWordTestata(buf) {
+  try {
+    const v = new DataView(buf);
+    const b = new Uint8Array(buf);
+    let f = buf.byteLength - 22;
+    while (f >= 0 && v.getUint32(f, true) !== 0x06054b50) f--;
+    if (f < 0) return '';
+    let p = v.getUint32(f + 16, true);
+    let out = '';
+    for (let n = v.getUint16(f + 10, true); n > 0; n--) {
+      const met = v.getUint16(p + 10, true);
+      const lung = v.getUint32(p + 20, true);
+      const nl = v.getUint16(p + 28, true);
+      const nome = new TextDecoder().decode(b.subarray(p + 46, p + 46 + nl));
+      const loc = v.getUint32(p + 42, true);
+      if (/^word\/header\d*\.xml$/.test(nome)) {
+        const da = loc + 30 + v.getUint16(loc + 26, true) + v.getUint16(loc + 28, true);
+        const dati = b.subarray(da, da + lung);
+        const xml =
+          met === 0
+            ? new TextDecoder().decode(dati)
+            : await new Response(new Blob([dati]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+        out +=
+          xml
+            .replace(/<\/w:p>/g, '\n')
+            .replace(/<w:tab\/>/g, ' ')
+            .replace(/<[^>]+>/g, '') + '\n';
+      }
+      p += 46 + nl + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
+    }
+    const d = document.createElement('textarea');
+    d.innerHTML = [...new Set(out.split('\n').map((x) => x.trim()))].filter(Boolean).join('\n');
+    return d.value ? d.value + '\n\n' : '';
+  } catch (e) {
+    console.warn('Intestazione del Word non letta', e);
+    return '';
+  }
+}
 // numero, versione, data e titolo dal nome del file e dalla prima pagina
 function _procRiconosci(file, testo) {
   const nome = String(file || '')
@@ -564,7 +630,15 @@ function _procRiconosci(file, testo) {
     const b = /(?:^|\s)DL[ _]?(\d{2})(?!\d)/i.exec(s);
     return b ? 'DL_' + b[1] : '';
   };
-  const codice = cod(nome) || cod(testa.replace(/_/g, ' '));
+  // dal testo solo se e l intestazione del documento (una riga che comincia con il numero), mai una
+  // citazione («vedi direttiva 16-007»)
+  const intesta = testa
+    .split('\n')
+    .map((x) => x.trim())
+    .filter(Boolean)
+    .slice(0, 12)
+    .find((x) => /^(\d{1,2}\s?[-–]\s?\d{3}|DL[ _]?\d{2})[\s_]/i.test(x));
+  const codice = cod(nome) || (intesta ? cod(' ' + intesta.replace(/_/g, ' ')) : '');
   const v = /Versione\s*:?\s*(\d+(?:\.\d+)*)/i.exec(testa);
   const d = /Data\s*:?\s*(\d{1,2})[./](\d{1,2})[./](\d{4})/i.exec(testa);
   let titolo = nome
@@ -573,15 +647,20 @@ function _procRiconosci(file, testo) {
     .replace(/\s*(dal|v\.?|vers\.?)\s*[\d.]+$/i, '')
     .trim();
   if (titolo.length < 4) titolo = nome || 'Senza titolo';
+  const g = d ? new Date(Date.UTC(+d[3], +d[2] - 1, +d[1])) : null;
+  const buona = g && g.getUTCDate() === +d[1] && g.getUTCMonth() === +d[2] - 1; // 31.02 non e una data
   return {
     codice: codice,
+    allegato: /\ballegat|\bannex|\bmodulo\b|\bformular|[_ ]F\d+\b/i.test(file),
     titolo: titolo.charAt(0).toUpperCase() + titolo.slice(1),
     versione: v ? v[1] : '',
-    data_documento: d ? d[3] + '-' + d[2].padStart(2, '0') + '-' + d[1].padStart(2, '0') : '',
+    data_documento: buona ? d[3] + '-' + d[2].padStart(2, '0') + '-' + d[1].padStart(2, '0') : '',
   };
 }
 function _procChiave(x) {
-  return (x.codice || ProcedureCerca.parole(x.titolo).join(' ')).toUpperCase().slice(0, 120);
+  // un allegato o un formulario non e la procedura: ha la sua riga
+  const t = ProcedureCerca.parole(x.titolo).join(' ');
+  return (x.codice && x.allegato ? x.codice + ' ' + t : x.codice || t).toUpperCase().slice(0, 120);
 }
 // che cosa succede con questo file rispetto a quella in vigore
 function _procConfronta(x) {
@@ -592,9 +671,11 @@ function _procConfronta(x) {
       .trim();
   if (!c) return { stato: 'nuova', testo: 'Nuova', si: true };
   const stesso = liscio(c.testo) === liscio(x.testo);
-  if (stesso && c.versione === x.versione && !c.originale && x.originale)
+  const temi = (l) => JSON.stringify((l || []).filter((t) => !t.mano).map((t) => [t.p == null ? null : t.p, t.f]));
+  const stessiTemi = !x.temi || temi(x.temi) === temi(c.temi);
+  if (stesso && stessiTemi && c.versione === x.versione && !c.originale && x.originale)
     return { stato: 'diversa', testo: 'Uguale: aggiunge il documento originale', si: true, prima: c, solo: true };
-  if (stesso && c.versione === x.versione && !x.temi)
+  if (stesso && stessiTemi && c.versione === x.versione)
     return { stato: 'uguale', testo: 'Uguale a quella in vigore', si: false };
   const a = c.data_documento || '';
   const b = x.data_documento || '';
@@ -610,8 +691,33 @@ function _procConfronta(x) {
       if ((q[i] || 0) !== (p[i] || 0)) return (q[i] || 0) > (p[i] || 0) ? 1 : -1;
     return 0;
   };
-  const g = piuNuova();
   const prima = _procVersione(c) || 'senza data';
+  // titolo che non c entra: probabilmente e un altro documento con lo stesso numero
+  const pw = (z) =>
+    new Set(
+      ProcedureCerca.parole(z)
+        .filter((w) => w.length > 3 && !ProcedureCerca.VUOTE.has(w))
+        .map(ProcedureCerca.radice),
+    );
+  const a1 = pw(c.titolo);
+  const b1 = pw(x.titolo);
+  if (!stesso && a1.size && b1.size && ![...a1].some((w) => b1.has(w)))
+    return {
+      stato: 'incerta',
+      testo: 'Titolo diverso da quello in vigore («' + c.titolo + '»): controlla tu',
+      si: false,
+      prima: c,
+    };
+  if (!stesso && !b && (!x.versione || !c.versione))
+    return {
+      stato: 'incerta',
+      testo: 'Versione o data non trovata: controlla tu (in vigore: ' + prima + ')',
+      si: false,
+      prima: c,
+    };
+  if (stesso)
+    return { stato: 'diversa', testo: 'Stesso testo: aggiorna versione o argomenti di ricerca', si: true, prima: c };
+  const g = piuNuova();
   if (g > 0) return { stato: 'aggiorna', testo: 'Più recente: sostituisce la ' + prima, si: true, prima: c };
   if (g < 0)
     return { stato: 'vecchia', testo: 'Più vecchia della ' + prima + ' in vigore: non la tocco', si: false, prima: c };
@@ -624,6 +730,7 @@ async function procedureFile(lista) {
   const el = document.getElementById('proc-import');
   const righe = [];
   const errori = [];
+  await _procPronte(true).catch(() => {}); // il confronto e con quello che c e adesso sul server
   for (let i = 0; i < files.length; i++) {
     const f = files[i];
     if (el)
@@ -644,9 +751,12 @@ async function procedureFile(lista) {
       if (est === 'pdf') testo = await _procPdfTesto(await f.arrayBuffer());
       else if (est === 'docx') {
         await libreria('mammoth');
-        testo = (await mammoth.extractRawText({ arrayBuffer: await f.arrayBuffer() })).value;
+        const bufD = await f.arrayBuffer();
+        // versione e data nei Word stanno di solito nell intestazione
+        testo = (await _procWordTestata(bufD)) + (await mammoth.extractRawText({ arrayBuffer: bufD })).value;
       } else if (est === 'txt') testo = await f.text();
       else throw new Error('formato non letto: servono PDF o Word (.docx)');
+      testo = testo.replace(/\u0000/g, '');
       if (testo.replace(/\s/g, '').length < 100) throw new Error('non contiene testo (è una scansione?)');
       righe.push(Object.assign(_procRiconosci(f.name, testo), { testo: testo, file: f.name, originale: orig }));
     } catch (e) {
@@ -658,11 +768,14 @@ async function procedureFile(lista) {
   righe.forEach((x) => {
     x.chiave = String(x.chiave || _procChiave(x)).toUpperCase();
     const y = per[x.chiave];
-    if (!y || (x.data_documento || '') >= (y.data_documento || '')) per[x.chiave] = x;
+    const tieni = !y || (x.data_documento || '') >= (y.data_documento || '');
+    if (y)
+      errori.push((tieni ? y : x).file + ': stesso documento di ' + (tieni ? x : y).file + ', tenuto il più recente');
+    if (tieni) per[x.chiave] = x;
   });
   _procImport = { righe: Object.values(per), errori: errori };
   _procImport.righe.forEach((x) => Object.assign(x, { esito: _procConfronta(x) }));
-  const peso = { aggiorna: 0, nuova: 1, diversa: 2, vecchia: 3, uguale: 4 };
+  const peso = { incerta: -1, aggiorna: 0, nuova: 1, diversa: 2, vecchia: 3, uguale: 4 };
   _procImport.righe.sort((a, b) => peso[a.esito.stato] - peso[b.esito.stato] || a.chiave.localeCompare(b.chiave));
   _procDisegnaImport();
 }
@@ -683,6 +796,7 @@ function _procDisegnaImport() {
     [
       [conta('aggiorna') + conta('diversa'), 'da aggiornare'],
       [conta('nuova'), 'nuovi'],
+      [conta('incerta'), 'da controllare (senza spunta)'],
       [conta('uguale'), 'già uguali'],
       [conta('vecchia'), 'più vecchi (non toccati)'],
     ]
@@ -691,7 +805,7 @@ function _procDisegnaImport() {
       .join(', ') +
     '.</p>' +
     (_procImport.errori.length
-      ? '<p class="proc-err">Non letti: ' + _procImport.errori.map(escP).join('; ') + '</p>'
+      ? '<p class="proc-err">Lasciati fuori: ' + _procImport.errori.map(escP).join('; ') + '</p>'
       : '') +
     '<div class="proc-scorri"><table class="proc-tab"><thead><tr><th></th><th>Numero e titolo</th><th>Versione</th><th>Che cosa succede</th></tr></thead><tbody>' +
     r
@@ -776,7 +890,11 @@ async function procedureSalva() {
     };
     if (x.originale) o.originale = x.originale;
     if (x.priorita) o.priorita = x.priorita;
-    if (x.temi) o.temi = x.temi;
+    // chi era in vigore quando si e confrontato: se nel frattempo e cambiata il server rifiuta
+    const inV = _procDocs.find((d) => d.chiave === x.chiave);
+    o.atteso = inV ? inV.id : 0;
+    const aMano = ((inV && inV.temi) || []).filter((t) => t.mano);
+    if (x.temi && !x.esito.solo) o.temi = x.temi.filter((t) => !t.mano).concat(aMano);
     else if (x.esito.solo) {
       // stesso testo: resta quello in vigore, si aggiunge solo il file
       o.testo = x.esito.prima.testo;
@@ -796,16 +914,30 @@ async function procedureSalva() {
       const r = { nuove: 0, aggiornate: 0, uguali: 0 };
       let gruppo = [];
       let peso = 0;
+      const falliti = [];
+      const manda = async (l) => {
+        const x = await _procRpc('procedure_salva', { p_righe: l });
+        ['nuove', 'aggiornate', 'uguali'].forEach((k) => (r[k] += x[k] || 0));
+      };
       const invia = async () => {
         if (!gruppo.length) return;
-        const x = await _procRpc('procedure_salva', { p_righe: gruppo });
-        ['nuove', 'aggiornate', 'uguali'].forEach((k) => (r[k] += x[k] || 0));
+        try {
+          await manda(gruppo);
+        } catch (e) {
+          // uno difettoso non ferma gli altri: si riprova uno per uno
+          for (const x of gruppo)
+            try {
+              await manda([x]);
+            } catch (e2) {
+              falliti.push((x.codice || x.titolo) + ': ' + erroreInChiaro((e2 && e2.message) || e2));
+            }
+        }
         gruppo = [];
         peso = 0;
       };
       for (let i = 0; i < dati.length; i++) {
         const q = dati[i].testo.length + (dati[i].originale || '').length;
-        if (gruppo.length && peso + q > 4e6) {
+        if (gruppo.length && peso + q > 3e6) {
           await invia();
           toast('Salvo le procedure… ' + i + ' di ' + dati.length);
         }
@@ -813,6 +945,8 @@ async function procedureSalva() {
         peso += q;
       }
       await invia();
+      if (falliti.length)
+        await mostraAvviso('Non salvate:\n\n• ' + falliti.join('\n• ') + '\n\nTutte le altre sono a posto.');
       _procImport = null;
       toast(
         'Procedure salvate: ' +
@@ -890,7 +1024,7 @@ async function procedureParole(id) {
   const temi = (d.temi || []).filter((t) => !(t.p == null && t.mano));
   if (f.length) temi.push({ p: null, mano: true, f: f });
   try {
-    await _procRpc('procedure_modifica', { p_id: id, p_dati: { temi: temi } });
+    await _procRpc('procedure_modifica', { p_id: id, p_dati: { temi: temi, atteso: d.modificata_il } });
     toast('Parole di ricerca salvate');
     await _procPronte(true);
     renderProcedure();

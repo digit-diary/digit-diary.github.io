@@ -26,9 +26,11 @@ CREATE TABLE IF NOT EXISTS public.procedure_testi (
   file TEXT NOT NULL DEFAULT '',
   caricata_da TEXT,
   caricata_il TIMESTAMPTZ NOT NULL DEFAULT now(),
+  modificata_il TIMESTAMPTZ NOT NULL DEFAULT now(),
   sostituita_da TEXT,
   sostituita_il TIMESTAMPTZ
 );
+ALTER TABLE public.procedure_testi ADD COLUMN IF NOT EXISTS modificata_il TIMESTAMPTZ NOT NULL DEFAULT now();
 COMMENT ON TABLE public.procedure_testi IS
   'Procedure complete per la ricerca. In vigore = sostituita_il vuota; le altre sono lo storico. Solo con le funzioni procedure_*.';
 -- il documento originale (PDF o Word), a parte: si legge solo quando qualcuno lo apre
@@ -58,7 +60,7 @@ BEGIN
     SELECT json_agg(json_build_object(
              'id', p.id, 'chiave', p.chiave, 'codice', p.codice, 'titolo', p.titolo, 'versione', p.versione,
              'data_documento', p.data_documento, 'testo', p.testo, 'temi', p.temi, 'priorita', p.priorita,
-             'caricata_il', p.caricata_il,
+             'caricata_il', p.caricata_il, 'modificata_il', p.modificata_il,
              'originale', EXISTS (SELECT 1 FROM procedure_originali o WHERE o.procedura_id = p.id),
              'aggiornata', EXISTS (SELECT 1 FROM procedure_testi v WHERE v.chiave = p.chiave AND v.sostituita_il IS NOT NULL))
            ORDER BY p.chiave)
@@ -94,7 +96,7 @@ BEGIN
   END IF;
   RETURN (SELECT json_build_object(
             'quante', count(*) FILTER (WHERE sostituita_il IS NULL),
-            'ultima', GREATEST(max(caricata_il), max(sostituita_il)))
+            'ultima', GREATEST(max(caricata_il), max(modificata_il), max(sostituita_il)))
             FROM procedure_testi);
 END;
 $function$;
@@ -145,7 +147,11 @@ BEGIN
       RAISE EXCEPTION 'Il testo di % e troppo lungo', v_ch;
     END IF;
     SELECT * INTO v_prima FROM procedure_testi WHERE chiave = v_ch AND sostituita_il IS NULL FOR UPDATE;
-    IF FOUND THEN
+    -- il confronto fatto a video vale per quella versione: se intanto e cambiata non si sovrascrive
+    IF r ? 'atteso' AND COALESCE((r ->> 'atteso')::bigint, 0) <> COALESCE(v_prima.id, 0) THEN
+      RAISE EXCEPTION '% e stata aggiornata nel frattempo da un altro amministratore: riapri la pagina e riprova', v_ch;
+    END IF;
+    IF v_prima.id IS NOT NULL THEN
       IF v_prima.testo = v_testo AND v_prima.versione = COALESCE(r ->> 'versione', '')
          AND v_prima.titolo = btrim(r ->> 'titolo')
          AND v_prima.temi = COALESCE(r -> 'temi', v_prima.temi) THEN
@@ -155,6 +161,7 @@ BEGIN
           INSERT INTO procedure_originali (procedura_id, nome, dati)
           VALUES (v_prima.id, left(COALESCE(r ->> 'file', v_ch), 300), r ->> 'originale')
           ON CONFLICT (procedura_id) DO UPDATE SET nome = EXCLUDED.nome, dati = EXCLUDED.dati;
+          UPDATE procedure_testi SET modificata_il = v_ora WHERE id = v_prima.id;
         END IF;
         v_uguali := v_uguali + 1;
         CONTINUE;
@@ -162,7 +169,11 @@ BEGIN
       UPDATE procedure_testi SET sostituita_da = v_op, sostituita_il = v_ora WHERE id = v_prima.id;
       v_agg := v_agg + 1;
     ELSE
-      v_prima := NULL;
+      -- tolta e ricaricata: argomenti e priorita dall ultima versione (il punto solo se il testo e lo stesso)
+      SELECT * INTO v_prima FROM procedure_testi WHERE chiave = v_ch ORDER BY sostituita_il DESC NULLS LAST, id DESC LIMIT 1;
+      IF v_prima.id IS NOT NULL AND v_prima.testo <> v_testo THEN
+        v_prima.temi := COALESCE((SELECT jsonb_agg(jsonb_set(t, '{p}', 'null'::jsonb)) FROM jsonb_array_elements(v_prima.temi) t), '[]'::jsonb);
+      END IF;
       v_nuove := v_nuove + 1;
     END IF;
     INSERT INTO procedure_testi (chiave, codice, titolo, versione, data_documento, testo, temi, priorita, file, caricata_da, caricata_il)
@@ -208,8 +219,9 @@ BEGIN
   UPDATE procedure_testi
      SET titolo = COALESCE(NULLIF(left(btrim(p_dati ->> 'titolo'), 300), ''), titolo),
          temi = COALESCE(p_dati -> 'temi', temi),
-         caricata_il = clock_timestamp()
+         modificata_il = clock_timestamp()
    WHERE id = p_id AND sostituita_il IS NULL
+     AND (NOT (p_dati ? 'atteso') OR modificata_il = (p_dati ->> 'atteso')::timestamptz)
   RETURNING chiave INTO v_ch;
   IF v_ch IS NULL THEN
     RAISE EXCEPTION 'Procedura non trovata o sostituita nel frattempo: riapri la pagina';
@@ -286,7 +298,7 @@ BEGIN
   END IF;
   UPDATE procedure_testi SET sostituita_da = v_op, sostituita_il = clock_timestamp()
    WHERE chiave = v_r.chiave AND sostituita_il IS NULL;
-  UPDATE procedure_testi SET sostituita_da = NULL, sostituita_il = NULL, caricata_il = clock_timestamp() WHERE id = p_id;
+  UPDATE procedure_testi SET sostituita_da = NULL, sostituita_il = NULL, modificata_il = clock_timestamp() WHERE id = p_id;
   INSERT INTO log_attivita (operatore, azione, dettaglio)
   VALUES (v_op, 'Procedura ripristinata', v_r.chiave || CASE WHEN v_r.versione <> '' THEN ' v. ' || v_r.versione ELSE '' END);
   RETURN json_build_object('ok', true, 'chiave', v_r.chiave);
