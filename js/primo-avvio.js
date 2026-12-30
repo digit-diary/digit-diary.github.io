@@ -4,12 +4,14 @@
  * Uso consentito solo con licenza (vedi il file LICENZA).
  * File: primo-avvio.js
  *
- * PRIMO AVVIO SU UN DATABASE VUOTO (30/12/2026): al posto dell accesso, tre passi per l azienda
- * nuova: 1 azienda e logo, 2 password dell amministratore, 3 codice di recupero. Si apre solo se
+ * PRIMO AVVIO SU UN DATABASE VUOTO (30/12/2026): al posto dell accesso, quattro passi per
+ * l azienda nuova: 1 azienda e logo, 2 settori, 3 password dell amministratore, 4 codice di recupero. Si apre solo se
  * nessuna password e mai stata impostata (is_default_master_pwd); la password la crea
  * setup_master_pwd, che il database accetta una volta sola.
  */
 let _paDati = { azienda: '', programma: '', sigla: '' };
+let _paSettori = [''];
+const _PA_COLORI = ['#1a4a7a', '#8e44ad', '#1a7a6d', '#b8860b', '#a93226', '#5d6d7e', '#2c6e49', '#b9770e'];
 
 // sigla proposta dal nome: iniziali delle parole, senza la forma giuridica
 function _paSigla(azienda) {
@@ -74,7 +76,7 @@ function _paDisegna(n, titolo, testo, corpo, pulsanti, invio) {
   box.innerHTML =
     '<p class="pa-passo">Passo ' +
     n +
-    ' di 3</p><h2>' +
+    ' di 4</p><h2>' +
     titolo +
     '</h2><p>' +
     testo +
@@ -127,7 +129,7 @@ function _paPasso1() {
       _paLeggi1();
       if (!_paDati.azienda) return _paErrore('Scrivi il nome dell’azienda', 'pa-azienda');
       if (!_paDati.sigla) _paDati.sigla = _paSigla(_paDati.azienda);
-      _paPasso2();
+      _paPassoSettori();
     },
   );
   const file = document.getElementById('pa-logo-file');
@@ -153,10 +155,67 @@ function _paLogoMostra() {
   img.hidden = !logo;
   if (logo) img.src = logo;
 }
-// ---- 2. password dell amministratore
-function _paPasso2() {
+// ---- 2. settori: almeno uno, con il nome che usa l azienda
+function _paPassoSettori() {
   _paDisegna(
     2,
+    'Settori',
+    'I gruppi di lavoro dell’azienda: ognuno ha le sue persone, i suoi turni e il suo piano. Se siete un gruppo solo, scrivine uno. Altri si aggiungono dopo.',
+    '<div id="pa-settori">' +
+      _paSettori
+        .map(
+          (n, i) =>
+            '<div class="pwd-field"><input type="text" maxlength="30" aria-label="Settore ' +
+            (i + 1) +
+            '" placeholder="' +
+            (['Per esempio: Reception', 'Per esempio: Cucina', 'Per esempio: Manutenzione'][i] || 'Altro settore') +
+            '" value="' +
+            escP(n) +
+            '"></div>',
+        )
+        .join('') +
+      '</div><button type="button" class="btn-secondario" id="pa-settore-piu">Aggiungi un settore</button>',
+    '<button type="button" class="btn-modal-cancel" id="pa-indietro">Indietro</button><button type="submit" class="btn-modal-ok">Avanti</button>',
+    () => {
+      _paLeggiSettori();
+      const errore = _paSettoriErrore(_paSettori);
+      if (errore) return _paErrore(errore);
+      _paPasso2();
+    },
+  );
+  document.getElementById('pa-indietro').onclick = () => {
+    _paLeggiSettori();
+    _paPasso1();
+  };
+  document.getElementById('pa-settore-piu').onclick = () => {
+    _paLeggiSettori();
+    _paSettori.push('');
+    _paPassoSettori();
+    const campi = document.querySelectorAll('#pa-settori input');
+    campi[campi.length - 1].focus();
+  };
+}
+function _paLeggiSettori() {
+  _paSettori = [...document.querySelectorAll('#pa-settori input')].map((x) => x.value.replace(/\s+/g, ' ').trim());
+}
+function _paSettoriErrore(nomi) {
+  const pieni = nomi.filter(Boolean);
+  if (!pieni.length) return 'Scrivi almeno un settore';
+  const chiavi = pieni.map(settoreChiave);
+  const no = chiavi.findIndex((k) => !k);
+  if (no >= 0) return '«' + pieni[no] + '» non si può usare come nome: scegline un altro';
+  const doppio = chiavi.findIndex((k, i) => chiavi.indexOf(k) !== i);
+  return doppio >= 0 ? '«' + pieni[doppio] + '» è scritto due volte' : '';
+}
+function _paSettoriConfig(nomi) {
+  return nomi
+    .filter(Boolean)
+    .map((n, i) => ({ key: settoreChiave(n), label: n, colore: _PA_COLORI[i % _PA_COLORI.length], attivo: true }));
+}
+// ---- 3. password dell amministratore
+function _paPasso2() {
+  _paDisegna(
+    3,
     'Password dell’amministratore',
     'Chi la conosce può fare tutto: impostazioni, operatori, dati. Gli altri avranno poi il loro nome e la loro password.',
     _paCampo('pa-pwd-1', 'Password (' + PASSWORD_REGOLA + ')', 'password', 'autocomplete="new-password"') +
@@ -164,7 +223,7 @@ function _paPasso2() {
     '<button type="button" class="btn-modal-cancel" id="pa-indietro">Indietro</button><button type="submit" class="btn-modal-ok" id="pa-crea">Crea</button>',
     _paCrea,
   );
-  document.getElementById('pa-indietro').onclick = _paPasso1;
+  document.getElementById('pa-indietro').onclick = _paPassoSettori;
 }
 async function _paCrea() {
   const p1 = document.getElementById('pa-pwd-1').value;
@@ -192,10 +251,10 @@ async function _paCrea() {
   }
   _paPasso3(p1, codice);
 }
-// ---- 3. codice di recupero, poi si entra
+// ---- 4. codice di recupero, poi si entra
 function _paPasso3(pwd, codice) {
   _paDisegna(
-    3,
+    4,
     'Codice di recupero',
     'Se un giorno dimentichi la password, serve questo codice. Si vede solo adesso: scrivilo e tienilo in un posto sicuro.',
     '<div class="recovery-code-box"><div class="code">' +
@@ -213,10 +272,22 @@ function _paPasso3(pwd, codice) {
         b.disabled = false;
         return _paErrore(document.getElementById('login-error').textContent || 'Accesso non riuscito: riprova');
       }
+      const settori = _paSettoriConfig(_paSettori);
+      if (!(await salvaImp('reparti_config', JSON.stringify(settori))) || !(await salvaImp('reparti_base', '[]'))) {
+        b.disabled = false;
+        return _paErrore('Settori non salvati: riprova');
+      }
+      repartiConfig = settori;
+      settoriBaseImposta('[]');
+      currentReparto = settorePredefinito();
+      _salvaCacheReparti();
       const id = _identitaPulisci(
         Object.assign({}, _paDati, { logo: (_identitaBozza || {}).logo || _paLogoDaSigla(_paDati.sigla) }),
       );
       if (await salvaImp('identita', JSON.stringify(id))) identitaImposta(id);
+      setReparto(currentReparto);
+      if (typeof applicaRepartoVisibilita === 'function') applicaRepartoVisibilita();
+      popolaLoginSettore();
       logAzione('Primo avvio', _paDati.azienda);
       document.getElementById('primo-avvio').remove();
       document.querySelector('#login-overlay .login-box').style.display = '';

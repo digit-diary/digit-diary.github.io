@@ -193,6 +193,17 @@ async function _chatDeleteMessage(chatMessageId) {
   chatHiddenCache = chatHiddenCache.filter((h) => h.message_id !== chatMessageId);
   _chatBuildNoteCache();
 }
+// tipo e nome di un gruppo dal suo codice: Tutti, un settore qualsiasi dell azienda, personalizzato
+function _chatGruppoTipo(gid) {
+  gid = String(gid || '');
+  if (gid === '__gruppo_tutti') return { tipo: 'tutti', nome: 'Tutti' };
+  if (gid.startsWith('__gruppo_custom_'))
+    return { tipo: 'custom', nome: _getGruppoNome(gid) || 'Gruppo personalizzato' };
+  const rep = gid.startsWith('__gruppo_') ? gid.slice(9) : '';
+  return rep && getRepartoInfo(rep)
+    ? { tipo: rep, nome: 'Tutti ' + repartoLabel(rep) }
+    : { tipo: 'custom', nome: null };
+}
 // Inserisce un nuovo chat_message (1-to-1 o gruppo) e aggiorna la cache
 // Usa: opts = {da, partner: 'nome' | 'gruppo:gid', messaggioCifrato, urgente?, gruppoMembers?}
 async function _chatInsertMessage(opts) {
@@ -208,18 +219,7 @@ async function _chatInsertMessage(opts) {
     const legacyGid = partner.replace('gruppo:', '');
     let group = chatGroupsCache.find((g) => g.legacy_gid === legacyGid || String(g.id) === legacyGid);
     if (!group) {
-      let tipo = 'custom',
-        nome = null;
-      if (legacyGid === '__gruppo_slots') {
-        tipo = 'slots';
-        nome = 'Tutti Slots';
-      } else if (legacyGid === '__gruppo_tavoli') {
-        tipo = 'tavoli';
-        nome = 'Tutti Tavoli';
-      } else if (legacyGid === '__gruppo_tutti') {
-        tipo = 'tutti';
-        nome = 'Tutti';
-      } else if (legacyGid.startsWith('__gruppo_custom_')) nome = _getGruppoNome(legacyGid) || 'Gruppo personalizzato';
+      const { tipo, nome } = _chatGruppoTipo(legacyGid);
       const newGroupId = await sbRpc('chat_get_or_create_group', {
         p_token: tk,
         p_tipo: tipo,

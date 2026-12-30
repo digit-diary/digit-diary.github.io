@@ -1565,14 +1565,19 @@ function inoltraMessaggio(noteId) {
     '<div onclick="_eseguiInoltro(' +
     noteId +
     ',\'gruppo:__gruppo_tutti\')" style="padding:8px 12px;cursor:pointer;border-bottom:1px solid var(--line);font-weight:600" onmouseenter="this.style.background=\'rgba(184,134,11,.08)\'" onmouseleave="this.style.background=\'\'">Tutti</div>';
-  html +=
-    '<div onclick="_eseguiInoltro(' +
-    noteId +
-    ',\'gruppo:__gruppo_slots\')" style="padding:8px 12px;cursor:pointer;border-bottom:1px solid var(--line);font-weight:600;color:var(--c-blu,#1a4a7a)" onmouseenter="this.style.background=\'rgba(184,134,11,.08)\'" onmouseleave="this.style.background=\'\'">Tutti Slots</div>';
-  html +=
-    '<div onclick="_eseguiInoltro(' +
-    noteId +
-    ',\'gruppo:__gruppo_tavoli\')" style="padding:8px 12px;cursor:pointer;border-bottom:1px solid var(--line);font-weight:600;color:var(--c-viola,#7b2d8b)" onmouseenter="this.style.background=\'rgba(184,134,11,.08)\'" onmouseleave="this.style.background=\'\'">Tutti Tavoli</div>';
+  // un gruppo per ogni settore dell azienda (31/12/2026: prima solo Slots e Tavoli)
+  getReparti().forEach((r) => {
+    html +=
+      '<div onclick="_eseguiInoltro(' +
+      noteId +
+      ",'gruppo:__gruppo_" +
+      r.key +
+      '\')" style="padding:8px 12px;cursor:pointer;border-bottom:1px solid var(--line);font-weight:600;--cat:' +
+      r.colore +
+      ';color:var(--cat)" onmouseenter="this.style.background=\'rgba(184,134,11,.08)\'" onmouseleave="this.style.background=\'\'">Tutti ' +
+      escP(r.label) +
+      '</div>';
+  });
   html += '<div style="height:1px;background:var(--line)"></div>';
   // Individual operators
   const tutti = operatoriAuthCache
@@ -1752,20 +1757,7 @@ async function _inviaNotaChatEsegui() {
       let existingGroup = chatGroupsCache.find((g) => g.legacy_gid === gid);
       if (!existingGroup) {
         // Crea nuovo gruppo via RPC
-        let tipo = 'custom';
-        let nome = null;
-        if (gid === '__gruppo_slots') {
-          tipo = 'slots';
-          nome = 'Tutti Slots';
-        } else if (gid === '__gruppo_tavoli') {
-          tipo = 'tavoli';
-          nome = 'Tutti Tavoli';
-        } else if (gid === '__gruppo_tutti') {
-          tipo = 'tutti';
-          nome = 'Tutti';
-        } else if (gid.startsWith('__gruppo_custom_')) {
-          nome = _getGruppoNome(gid) || 'Gruppo personalizzato';
-        }
+        const { tipo, nome } = _chatGruppoTipo(gid);
         const tk = getOpToken();
         const newGroupId = await sbRpc('chat_get_or_create_group', {
           p_token: tk,
@@ -4507,9 +4499,8 @@ function mostraNoteNonLette() {
   const _gruppoLabel = (n) => {
     if (!n.gruppo_id || !n.gruppo_id.startsWith('__gruppo_')) return '';
     const gid = n.gruppo_id;
-    if (gid === '__gruppo_slots') return ' (in Tutti Slots)';
-    if (gid === '__gruppo_tavoli') return ' (in Tutti Tavoli)';
-    if (gid === '__gruppo_tutti') return ' (in Tutti)';
+    const gt = _chatGruppoTipo(gid);
+    if (gt.tipo !== 'custom') return ' (in ' + escP(gt.nome) + ')';
     if (gid.startsWith('__gruppo_custom_')) {
       const nm = _getGruppoNome(gid);
       return nm ? ' (in ' + escP(nm) + ')' : ' (in gruppo)';

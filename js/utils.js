@@ -1136,7 +1136,7 @@ function ordineCollabPiano(nomi, reparto) {
       ? _pianoRepartoSel
       : typeof currentReparto !== 'undefined'
         ? currentReparto
-        : 'slots');
+        : settorePredefinito());
   const pos = {};
   ((window._pianoOrdineCollab || {})[rep] || []).forEach((n, i) => (pos[n] = i));
   const info = {};
@@ -1231,7 +1231,8 @@ function _highlightField(id) {
 
 // ================================================================
 // REPARTI / SETTORI · personalizzabili da admin (Impostazioni → Settori)
-// Slots e Tavoli sono fissi (dati storici); gli altri sono configurabili
+// Slots e Tavoli sono fissi (dati storici) finche l impostazione 'reparti_base' manca; una
+// azienda nuova la salva vuota alla prima installazione. Gli altri sono configurabili
 // in impostazioni 'reparti_config'. La chiave (key) è immutabile perché
 // salvata in reparto_dip di ogni record; label e colore sono modificabili.
 // ================================================================
@@ -1243,6 +1244,32 @@ const REPARTI_CUSTOM_DEFAULT = [
   { key: 'valet', label: 'Valet', colore: '#1a7a6d', attivo: true },
   { key: 'cleaning', label: 'Cleaning', colore: '#5d6d7e', attivo: true },
 ];
+// settori di partenza dell azienda (impostazione 'reparti_base', elenco di chiavi): senza, tutti
+const _REPARTI_BASE_TUTTI = REPARTI_BASE.slice();
+function settoriBaseImposta(valore) {
+  let l = null;
+  try {
+    l = JSON.parse(valore || 'null');
+  } catch (e) {}
+  const tieni = Array.isArray(l) ? _REPARTI_BASE_TUTTI.filter((r) => l.includes(r.key)) : _REPARTI_BASE_TUTTI;
+  REPARTI_BASE.splice(0, REPARTI_BASE.length, ...tieni);
+}
+// il primo settore dell azienda (al Casino: Slots)
+function settorePredefinito() {
+  const r = getReparti()[0];
+  return r ? r.key : 'slots';
+}
+// chiave di un settore nuovo dal suo nome ('' = nome non utilizzabile)
+function settoreChiave(nome) {
+  const key = String(nome || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  // nomi riservati: tutti i settori e gruppi della chat
+  return /^(entrambi|tutti|custom(_.*)?)$/.test(key) ? '' : key;
+}
 function getRepartiCustom() {
   return typeof repartiConfig !== 'undefined' && Array.isArray(repartiConfig)
     ? repartiConfig
@@ -1351,6 +1378,13 @@ async function caricaLoginElenco() {
   }
   if (!r || !Array.isArray(r.settori) || !Array.isArray(r.operatori)) return false;
   _loginElenco = r;
+  // nome e logo dell azienda gia nella schermata di accesso (proprietario e indirizzo arrivano dopo)
+  if (r.identita !== undefined && typeof identitaImposta === 'function')
+    identitaImposta(
+      r.identita
+        ? Object.assign({}, r.identita, { proprietario: _identitaCfg.proprietario, indirizzo: _identitaCfg.indirizzo })
+        : {},
+    );
   operatoriAuthCache = r.operatori.map((o) => ({ nome: o.nome, ruolo: o.ruolo }));
   const mappa = {};
   r.operatori.forEach((o) => {

@@ -2565,11 +2565,8 @@ async function aggiungiSettore() {
     toast('Inserisci il nome del settore');
     return;
   }
-  const key = nome
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '');
-  if (!key || key === 'entrambi' || getRepartiTutti().some((r) => r.key === key)) {
+  const key = settoreChiave(nome);
+  if (!key || getRepartiTutti().some((r) => r.key === key)) {
     toast('Settore già esistente o nome non valido');
     return;
   }
@@ -2622,6 +2619,10 @@ async function toggleAttivoSettore(key) {
   const r = lista.find((x) => x.key === key);
   if (!r) return;
   const disattiva = r.attivo !== false;
+  if (disattiva && getReparti().length < 2) {
+    toastErrore('È l’unico settore attivo: prima aggiungine un altro');
+    return;
+  }
   if (disattiva) {
     const nDati =
       collaboratoriCache.filter((c) => c.reparto_dip === key).length +
@@ -2639,7 +2640,7 @@ async function toggleAttivoSettore(key) {
   }
   r.attivo = !disattiva ? true : false;
   repartiConfig = lista;
-  if (currentReparto === key && disattiva) currentReparto = 'slots';
+  if (currentReparto === key && disattiva) currentReparto = settorePredefinito();
   if (!(await _salvaRepartiConfig())) return;
   logAzione('Settore ' + (disattiva ? 'disattivato' : 'riattivato'), r.label);
   renderSettoriUI();

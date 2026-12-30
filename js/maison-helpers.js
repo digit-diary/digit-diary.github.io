@@ -2002,13 +2002,13 @@ function applicaRepartoVisibilita() {
   var op = getOperatore();
   var opRep = operatoriRepartoMap[op] || 'entrambi';
   if (isAdmin()) opRep = 'entrambi';
-  // se il reparto corrente non esiste più (disattivato), torna a slots
+  // se il reparto corrente non esiste più (disattivato), torna al primo
   if (
     !getReparti().some(function (r) {
       return r.key === currentReparto;
     })
   )
-    currentReparto = 'slots';
+    currentReparto = settorePredefinito();
   // accessi extra: reparti aggiuntivi concessi all'operatore (solo alcune
   // sezioni, in lettura o modifica) · il selettore mostra proprio + extra
   var extraCfg = typeof _accessiExtraDi === 'function' && opRep !== 'entrambi' ? _accessiExtraDi(op) : null;
@@ -2041,7 +2041,7 @@ function applicaRepartoVisibilita() {
         return r.key === opRep;
       })
         ? opRep
-        : 'slots';
+        : settorePredefinito();
   }
   _aggiornaBottoniReparto();
 }

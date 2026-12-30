@@ -311,6 +311,7 @@ async function loadAll() {
       'piano_turni_bloccati_nuovi',
       'identita',
       'reparti_colori_base',
+      'reparti_base',
     ]);
   } catch (e) {
     toastErrore('Caricamento dati non riuscito: ' + e.message);
@@ -350,6 +351,7 @@ async function loadAll() {
     bloccatiNuovi,
     identitaImp,
     repColoriBase,
+    repBase,
   ] = impostazioni;
   // identita del programma (nome, azienda, logo, colori): anche in localStorage per la schermata di accesso
   if (typeof identitaDaImpostazione === 'function') identitaDaImpostazione(identitaImp);
@@ -452,6 +454,7 @@ async function loadAll() {
       const rc = JSON.parse(repCfg);
       if (Array.isArray(rc)) repartiConfig = rc;
     } catch (e) {}
+  settoriBaseImposta(repBase);
   if (repColoriBase)
     try {
       const col = JSON.parse(repColoriBase) || {};

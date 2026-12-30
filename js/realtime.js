@@ -290,6 +290,7 @@ function _ripristinaSettore() {
   try {
     const a = sessionStorage.getItem('settore_app');
     if (a && getReparti().some((r) => r.key === a)) currentReparto = a;
+    else if (!getReparti().some((r) => r.key === currentReparto)) currentReparto = settorePredefinito();
     if (typeof applicaRepartoVisibilita === 'function') applicaRepartoVisibilita();
     const p = sessionStorage.getItem('settore_piano');
     if (typeof _pianoRepartoSel !== 'undefined')
