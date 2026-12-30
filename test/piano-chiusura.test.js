@@ -66,5 +66,10 @@ eq(
 );
 eq(F._chiusuraRiepilogo(D.righe), { daFare: 1, cambiati: 0, chiuso: false }, 'riepilogo prima');
 eq(F._chiusuraRiepilogo(dopo.righe), { daFare: 0, cambiati: 0, chiuso: true }, 'riepilogo dopo');
+eq(
+  F._chiusuraScritture({ anno: 2026, reparto: 'valet', righe: [Object.assign({ casa: 'slots' }, D.righe[0])] }, [{}]),
+  [],
+  'due settori: si chiude solo in quello di casa',
+);
 console.log(ok + ' passati, ' + ko + ' falliti');
 process.exit(ko ? 1 : 0);

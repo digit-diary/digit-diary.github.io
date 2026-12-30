@@ -4218,15 +4218,7 @@ async function _pianoCreditiDati(anno, soloNomi) {
     const info = _pianoCollabInfo(n) || {};
     const jolly = !!info.is_jolly; // come Saldo e calendario: la stessa persona, lo stesso saldo
     const fisso = _pianoMaturaCgf(info); // stesso criterio della scheda Vacanze
-    const eff = _pianoCongedoNpEffetti(n, anno);
-    const dir =
-      info.data_assunzione && fisso
-        ? PianoRegole.giorniVacanzaSpettanti(String(info.data_assunzione).substring(0, 10), anno, {
-            ...cfg,
-            giorniCongedo: eff.giorniVacanze,
-            giorniAnzianita: eff.giorniAnzianita,
-          })
-        : null;
+    const dir = info.data_assunzione && fisso ? _pianoVacSpettanti(info, anno) : null;
     const pian = gia[n] || 0;
     const rest = vRest[n] || 0;
     const ripVac = _pianoRiportoVacanze(n, anno); // rimasti dall anno prima (Chiusura dell anno)
@@ -4266,6 +4258,8 @@ async function _pianoCreditiDati(anno, soloNomi) {
             spiega: dir,
           }
         : null,
+      // senza data di assunzione: si vede almeno quello che c e (riporto, giorni messi)
+      vacSenza: !dir && fisso && (pian || ripVac || rest) ? { rip: ripVac, pian: pian, rest: rest } : null,
       cgf: cgf[n]
         ? {
             mat: cgf[n].maturati,
@@ -4453,7 +4447,7 @@ async function _renderPianoCreditiTab() {
       '</td><td>' +
       (d.pct == null ? '-' : d.pct + '%') +
       '</td>' +
-      _pianoCreditiNum(d.vac ? d.vac.rip || null : null, '', false, '', true) +
+      _pianoCreditiNum((d.vac || d.vacSenza || {}).rip || null, '', false, '', true) +
       _pianoCreditiNum(
         d.vac ? d.vac.spett : null,
         '',
@@ -4463,7 +4457,13 @@ async function _renderPianoCreditiTab() {
           : '',
         true,
       ) +
-      _pianoCreditiNum(d.vac ? d.vac.pian : null, '', false, _crInfoVacanzePian(d.vac), true) +
+      _pianoCreditiNum(
+        d.vac ? d.vac.pian : d.vacSenza ? d.vacSenza.pian : null,
+        '',
+        false,
+        _crInfoVacanzePian(d.vac),
+        true,
+      ) +
       _pianoCreditiNum(d.vac ? d.vac.rest || null : null, '', false, '', true) +
       _pianoCreditiNum(d.vac ? d.vac.resta : null, '', true, _crInfoVacanzeResta(d.vac)) +
       _pianoCreditiNum(d.cgf ? d.cgf.rip : null, '', false, '', true) +
@@ -4530,7 +4530,11 @@ async function pianoCreditiDettaglio(i) {
         d.vac.resta +
         ' (scheda Vacanze).',
     );
-  else if (d.senzaData) righe.push('Vacanze: manca la data di assunzione nella scheda del collaboratore.');
+  else if (d.senzaData)
+    righe.push(
+      'Vacanze: manca la data di assunzione nella scheda del collaboratore, i giorni spettanti non si calcolano.' +
+        (d.vacSenza ? ' Riporto dell anno prima ' + d.vacSenza.rip + ', registrate ' + d.vacSenza.pian + '.' : ''),
+    );
   else if (d.jolly) righe.push('Ausiliario: niente giorni di vacanza fissi ne saldo ore (RAP Allegato 1).');
   if (d.cgf)
     righe.push(

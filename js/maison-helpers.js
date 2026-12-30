@@ -2556,8 +2556,15 @@ function anzianitaLabel(dataAss, mesiFermo, nome) {
   if (!dataAss) return '';
   const giorni = anzianitaGiorni(dataAss, mesiFermo, nome);
   if (giorni < 0) return '';
-  const anni = Math.floor(giorni / 365);
-  const mesi = Math.floor((giorni % 365) / 30);
+  // anni e mesi di calendario (prima 365 e 30 giorni: «4 anni e 12 mesi», 25 anni con 5 giorni di
+  // anticipo); i congedi che non contano spostano avanti l inizio
+  const oggi = new Date();
+  const inizio = new Date(dataAss + 'T12:00:00');
+  inizio.setDate(inizio.getDate() + Math.floor((oggi - inizio) / 86400000) - giorni);
+  let mesiTot = (oggi.getFullYear() - inizio.getFullYear()) * 12 + oggi.getMonth() - inizio.getMonth();
+  if (oggi.getDate() < inizio.getDate()) mesiTot--;
+  const anni = Math.floor(mesiTot / 12);
+  const mesi = mesiTot % 12;
   if (anni > 0)
     return anni + (anni === 1 ? ' anno' : ' anni') + (mesi ? ' e ' + mesi + (mesi === 1 ? ' mese' : ' mesi') : '');
   if (mesi > 0) return mesi + (mesi === 1 ? ' mese' : ' mesi');

@@ -1214,7 +1214,15 @@ function _renderDashSettimana(_rd, _rm) {
 // ========================
 // REPORT CONFIG MODAL
 // ========================
-function apriReportConfig(tipo) {
+// anni che si possono scegliere: da gennaio a marzo si propone quello appena finito
+function _reportAnni() {
+  const a = _getAnnoCorrente();
+  return { anni: [a, a - 1, a - 2], scelto: new Date().getMonth() < 3 ? a - 1 : a };
+}
+// formato 'csv' (solo annuale): si sceglie l'anno, le sezioni non servono
+function apriReportConfig(tipo, formato) {
+  const csv = formato === 'csv';
+  const an = _reportAnni();
   var mc = document.getElementById('pwd-modal-content');
   var sez = [
     { key: 'panoramica', label: 'Panoramica', checked: true },
@@ -1233,7 +1241,16 @@ function apriReportConfig(tipo) {
   mc.innerHTML =
     '<h3>Report ' +
     (tipo === 'settimanale' ? 'Settimanale' : 'Annuale') +
-    '</h3><p style="color:var(--muted);margin-bottom:14px">Scegli le sezioni da includere:</p><div id="report-sez-list" style="display:flex;flex-direction:column;gap:8px">' +
+    '</h3>' +
+    (tipo === 'annuale'
+      ? '<div class="pwd-field"><label for="report-anno">Anno</label><select id="report-anno">' +
+        an.anni.map((x) => '<option' + (x === an.scelto ? ' selected' : '') + '>' + x + '</option>').join('') +
+        '</select></div>'
+      : '') +
+    (csv ? '' : '<p style="color:var(--muted);margin-bottom:14px">Scegli le sezioni da includere:</p>') +
+    '<div id="report-sez-list" style="display:' +
+    (csv ? 'none' : 'flex') +
+    ';flex-direction:column;gap:8px">' +
     sez
       .map(function (s) {
         return (
@@ -1249,7 +1266,11 @@ function apriReportConfig(tipo) {
       .join('') +
     '</div><div class="pwd-modal-btns" style="margin-top:18px"><button class="btn-modal-cancel" onclick="document.getElementById(\'pwd-modal\').classList.add(\'hidden\')">Annulla</button><button class="btn-modal-ok" onclick="eseguiReport(\'' +
     tipo +
-    '\')">Genera PDF</button></div>';
+    "','" +
+    (csv ? 'csv' : 'pdf') +
+    '\')">Genera ' +
+    (csv ? 'CSV' : 'PDF') +
+    '</button></div>';
   document.getElementById('pwd-modal').classList.remove('hidden');
 }
 function _getReportSez() {
@@ -1262,7 +1283,12 @@ function _getReportSez() {
   );
   return sez;
 }
-function eseguiReport(tipo) {
+function eseguiReport(tipo, formato) {
+  const anno = parseInt((document.getElementById('report-anno') || {}).value) || _reportAnni().scelto;
+  if (formato === 'csv') {
+    document.getElementById('pwd-modal').classList.add('hidden');
+    return generaReportAnnualeCSV(anno);
+  }
   const sez = _getReportSez();
   // nessuna sezione scelta: prima usciva un PDF vuoto senza dire niente (A26)
   if (!Object.values(sez).some(Boolean)) {
@@ -1271,7 +1297,7 @@ function eseguiReport(tipo) {
   }
   document.getElementById('pwd-modal').classList.add('hidden');
   if (tipo === 'settimanale') generaReportSettimanale(_getReportSez());
-  else generaReportAnnuale(_getReportSez());
+  else generaReportAnnuale(sez, anno);
 }
 // ========================
 // REPORT SETTIMANALE PDF
@@ -1688,17 +1714,30 @@ function generaReportSettimanaleCSV() {
 function _getAnnoCorrente() {
   return new Date().getFullYear();
 }
-function _getDatiAnno(anno) {
+// Le righe della Maison e delle spese a cui il nome e stato tolto contano nei totali
+// (31/12/2026: prima i loro franchi sparivano dal report)
+async function _getDatiAnno(anno) {
+  // il Diario tiene in memoria solo gli ultimi mesi: per un anno intero serve tutto l'archivio
+  await diarioCaricaTutto();
   const start = anno + '-01-01',
     end = anno + '-12-31';
+  const nel = (d) => String(d || '').substring(0, 10) >= start && String(d || '').substring(0, 10) <= end;
   return {
     data: getDatiReparto().filter((e) => giornoDi(e.data) >= start && giornoDi(e.data) <= end),
-    maison: getMaisonRepartoExpanded().filter((r) => r.data_giornata >= start && r.data_giornata <= end),
-    spese: getSpeseReparto().filter((r) => r.data_spesa >= start && r.data_spesa <= end),
+    maison: getMaisonRepartoExpanded()
+      .concat(getMaisonAnonReparto())
+      .filter((r) => nel(r.data_giornata)),
+    spese: getSpeseReparto()
+      .concat(getSpeseAnonReparto())
+      .filter((r) => nel(r.data_spesa)),
+    regali: getRegaliReparto().filter((r) => nel(r.data_regalo || giornoDi(r.created_at))),
     moduli: getModuliReparto().filter((m) => giornoDi(m.created_at || m.data_modulo).startsWith(anno + '-')),
+    promemoria: promemoriaCache.filter(
+      (p) => (!p.reparto_dip || p.reparto_dip === currentReparto) && nel(p.data_scadenza),
+    ),
   };
 }
-async function generaReportAnnuale(sez) {
+async function generaReportAnnuale(sez, anno) {
   if (!sez)
     sez = {
       panoramica: true,
@@ -1717,8 +1756,13 @@ async function generaReportAnnuale(sez) {
       return;
     }
   }
-  const anno = _getAnnoCorrente();
-  const d = _getDatiAnno(anno);
+  anno = anno || _reportAnni().scelto;
+  let d;
+  try {
+    d = await _getDatiAnno(anno);
+  } catch (e) {
+    return toastErrore('Report non creato: archivio non letto (' + ((e && e.message) || e) + ')');
+  }
   const nErr = d.data.filter((e) => e.tipo === nomeCorrente('Errore')).length;
   const nMal = _rdGiorniMalattia(getDatiReparto(), anno + '-01', anno + '-12');
   const totMaison = d.maison.reduce((s, r) => s + parseFloat(r.costo || 0), 0);
@@ -1741,68 +1785,28 @@ async function generaReportAnnuale(sez) {
     doc.text(identita().azienda, pw / 2, y, { align: 'center' });
     y += 10;
     doc.setTextColor(0);
-    // Panoramica
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(12);
-    doc.text('Panoramica', mx, y);
-    y += 2;
-    doc.autoTable({
-      theme: 'grid',
-      startY: y,
-      margin: { left: mx, right: mx },
-      body: [
-        ['Registrazioni totali', d.data.length],
-        ['Errori', nErr],
-        ['Malattie', nMal],
-        ['Apprezzamenti (moduli)', d.moduli.filter((m) => m.tipo === 'apprezzamento').length],
-        ['Costi Maison totali', 'CHF ' + fmtCHF(totMaison)],
-        ['Spese Extra totali', 'CHF ' + fmtCHF(totSE)],
-        ['Totale complessivo (Maison+Extra)', 'CHF ' + fmtCHF(totMaison + totSE)],
-        ['Allineamenti', d.moduli.filter((m) => m.tipo === 'allineamento').length],
-        ['RDI', d.moduli.filter((m) => m.tipo === 'rdi').length],
-      ],
-      theme: 'grid',
-      styles: {
-        lineColor: [220, 215, 205],
-        lineWidth: 0.15,
-        fontSize: 9,
-        cellPadding: 3,
-      },
-      columnStyles: {
-        0: { fontStyle: 'bold', cellWidth: 90 },
-        1: { halign: 'center' },
-      },
-      alternateRowStyles: { fillColor: [250, 247, 242] },
-    });
-    y = doc.lastAutoTable.finalY + 8;
-    // Riepilogo mensile
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(12);
-    doc.text('Riepilogo per mese', mx, y);
-    y += 2;
-    const mesiBody = [];
-    for (let m = 0; m < 12; m++) {
-      const ms = anno + '-' + String(m + 1).padStart(2, '0');
-      const mData = d.data.filter((e) => giornoDi(e.data).startsWith(ms));
-      const mMaison = d.maison.filter((r) => r.data_giornata.startsWith(ms));
-      const mSE = d.spese.filter((r) => r.data_spesa.startsWith(ms));
-      if (mData.length || mMaison.length || mSE.length)
-        mesiBody.push([
-          MESI_FULL[m],
-          mData.length,
-          mData.filter((e) => e.tipo === nomeCorrente('Errore')).length,
-          mMaison.reduce((s, r) => s + parseFloat(r.costo || 0), 0).toFixed(0),
-          mSE.reduce((s, r) => s + parseFloat(r.importo || 0), 0).toFixed(0),
-        ]);
-    }
-    if (mesiBody.length) {
+    if (sez.panoramica) {
+      // Panoramica
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(12);
+      doc.text('Panoramica', mx, y);
+      y += 2;
       doc.autoTable({
         theme: 'grid',
         startY: y,
         margin: { left: mx, right: mx },
-        head: [['Mese', 'Registr.', 'Errori', 'Maison CHF', 'Extra CHF']],
-        body: mesiBody,
-        headStyles: { fillColor: [26, 18, 8] },
+        body: [
+          ['Registrazioni totali', d.data.length],
+          ['Errori', nErr],
+          ['Malattie', nMal],
+          ['Apprezzamenti (moduli)', d.moduli.filter((m) => m.tipo === 'apprezzamento').length],
+          ['Costi Maison totali', 'CHF ' + fmtCHF(totMaison)],
+          ['Spese Extra totali', 'CHF ' + fmtCHF(totSE)],
+          ['Totale complessivo (Maison+Extra)', 'CHF ' + fmtCHF(totMaison + totSE)],
+          ['Allineamenti', d.moduli.filter((m) => m.tipo === 'allineamento').length],
+          ['RDI', d.moduli.filter((m) => m.tipo === 'rdi').length],
+        ],
+        theme: 'grid',
         styles: {
           lineColor: [220, 215, 205],
           lineWidth: 0.15,
@@ -1810,25 +1814,69 @@ async function generaReportAnnuale(sez) {
           cellPadding: 3,
         },
         columnStyles: {
+          0: { fontStyle: 'bold', cellWidth: 90 },
           1: { halign: 'center' },
-          2: { halign: 'center' },
-          3: { halign: 'right' },
-          4: { halign: 'right' },
         },
         alternateRowStyles: { fillColor: [250, 247, 242] },
       });
       y = doc.lastAutoTable.finalY + 8;
+      // Riepilogo mensile
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(12);
+      doc.text('Riepilogo per mese', mx, y);
+      y += 2;
+      const mesiBody = [];
+      for (let m = 0; m < 12; m++) {
+        const ms = anno + '-' + String(m + 1).padStart(2, '0');
+        const mData = d.data.filter((e) => giornoDi(e.data).startsWith(ms));
+        const mMaison = d.maison.filter((r) => r.data_giornata.startsWith(ms));
+        const mSE = d.spese.filter((r) => r.data_spesa.startsWith(ms));
+        if (mData.length || mMaison.length || mSE.length)
+          mesiBody.push([
+            MESI_FULL[m],
+            mData.length,
+            mData.filter((e) => e.tipo === nomeCorrente('Errore')).length,
+            mMaison.reduce((s, r) => s + parseFloat(r.costo || 0), 0).toFixed(0),
+            mSE.reduce((s, r) => s + parseFloat(r.importo || 0), 0).toFixed(0),
+          ]);
+      }
+      if (mesiBody.length) {
+        doc.autoTable({
+          theme: 'grid',
+          startY: y,
+          margin: { left: mx, right: mx },
+          head: [['Mese', 'Registr.', 'Errori', 'Maison CHF', 'Extra CHF']],
+          body: mesiBody,
+          headStyles: { fillColor: [26, 18, 8] },
+          styles: {
+            lineColor: [220, 215, 205],
+            lineWidth: 0.15,
+            fontSize: 9,
+            cellPadding: 3,
+          },
+          columnStyles: {
+            1: { halign: 'center' },
+            2: { halign: 'center' },
+            3: { halign: 'right' },
+            4: { halign: 'right' },
+          },
+          alternateRowStyles: { fillColor: [250, 247, 242] },
+        });
+        y = doc.lastAutoTable.finalY + 8;
+      }
     }
     // Top clienti maison
-    if (d.maison.length) {
+    if (sez.maison && d.maison.length) {
       const byN = {};
       d.maison.forEach((r) => {
-        if (!byN[r.nome]) byN[r.nome] = 0;
-        byN[r.nome] += parseFloat(r.costo || 0);
+        const chi = r.nome || 'Senza nome (tolto dalla conservazione dati)';
+        if (!byN[chi]) byN[chi] = 0;
+        byN[chi] += parseFloat(r.costo || 0);
       });
       const top15 = Object.entries(byN)
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 15);
+        // i totali senza nome in fondo: non sono un cliente
+        .sort((a, b) => /^Senza nome/.test(a[0]) - /^Senza nome/.test(b[0]) || b[1] - a[1])
+        .filter((x, i) => i < 15 || /^Senza nome/.test(x[0]));
       if (y + 30 > doc.internal.pageSize.getHeight() - 20) {
         doc.addPage();
         y = 16;
@@ -1857,6 +1905,97 @@ async function generaReportAnnuale(sez) {
       });
       y = doc.lastAutoTable.finalY + 8;
     }
+    // le altre sezioni scelte: una tabella ciascuna
+    const gg = (x) => (x ? new Date(String(x).substring(0, 10) + 'T12:00:00').toLocaleDateString('it-IT') : '');
+    const tabella = (titolo, testa, corpo, colore) => {
+      if (!corpo.length) return;
+      if (y + 30 > doc.internal.pageSize.getHeight() - 20) {
+        doc.addPage();
+        y = 16;
+      }
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(12);
+      doc.text(titolo, mx, y);
+      doc.autoTable({
+        theme: 'grid',
+        startY: y + 2,
+        margin: { left: mx, right: mx },
+        head: [testa],
+        body: corpo,
+        headStyles: { fillColor: colore },
+        styles: { lineColor: [220, 215, 205], lineWidth: 0.15, fontSize: 9, cellPadding: 3 },
+        alternateRowStyles: { fillColor: [250, 247, 242] },
+      });
+      y = doc.lastAutoTable.finalY + 8;
+    };
+    if (sez.cassa)
+      tabella(
+        'Differenze Cassa',
+        ['Data', 'Collaboratore', 'Importo'],
+        d.data
+          .filter((e) => e.tipo === nomeCorrente('Errore') && e.reparto === 'Cassa' && parseFloat(e.importo) > 0)
+          .map((e) => {
+            const x = importoConSegno(e);
+            return [gg(giornoDi(e.data)), e.nome, (x ? x.txt : fmtCHF(e.importo)) + ' ' + (e.valuta || 'CHF')];
+          }),
+        [192, 57, 43],
+      );
+    if (sez.spese_extra)
+      tabella(
+        'Spese Extra (CHF ' + fmtCHF(totSE) + ')',
+        ['Data', 'Beneficiario', 'Tipo', 'Luogo', 'CHF'],
+        d.spese.map((r) => [
+          gg(r.data_spesa),
+          r.beneficiario || 'Senza nome',
+          SE_TIPI_LABEL[r.tipo] || r.tipo,
+          r.luogo || '',
+          fmtCHF(r.importo),
+        ]),
+        [41, 128, 185],
+      );
+    if (sez.regali)
+      tabella(
+        'Regali',
+        ['Data', 'Cliente', 'Descrizione', 'CHF'],
+        d.regali.map((r) => [
+          gg(r.data_regalo || giornoDi(r.created_at)),
+          r.nome,
+          r.descrizione || '',
+          r.importo ? fmtCHF(r.importo) : '-',
+        ]),
+        [139, 105, 20],
+      );
+    if (sez.moduli)
+      tabella(
+        'Moduli Disciplinari',
+        ['Tipo', 'Collaboratore', 'Data', 'Resp.'],
+        d.moduli.map((m) => [
+          m.tipo.charAt(0).toUpperCase() + m.tipo.slice(1),
+          m.collaboratore,
+          m.data_modulo || '',
+          m.resp_settore || '',
+        ]),
+        [26, 18, 8],
+      );
+    if (sez.promemoria)
+      tabella(
+        'Promemoria',
+        ['Titolo', 'Scadenza', 'Assegnato', 'Stato'],
+        d.promemoria.map((p) => [
+          p.titolo,
+          gg(p.data_scadenza),
+          !p.assegnato_a || p.assegnato_a === 'tutti' ? 'Tutti' : p.assegnato_a,
+          p.completata ? 'Completato' + (p.completata_da ? ' da ' + p.completata_da : '') : 'In corso',
+        ]),
+        [142, 68, 173],
+      );
+    if (sez.registrazioni)
+      tabella(
+        'Registrazioni',
+        ['Data', 'Collaboratore', 'Tipo', 'Descrizione'],
+        d.data.map((e) => [gg(giornoDi(e.data)), e.nome, e.tipo, String(e.testo || '').replace(/\s+/g, ' ')]),
+        [26, 18, 8],
+      );
     // Footer
     var tp = doc.internal.getNumberOfPages();
     for (var i = 1; i <= tp; i++) {
@@ -1875,9 +2014,14 @@ async function generaReportAnnuale(sez) {
     toast('Errore PDF: ' + e.message);
   }
 }
-function generaReportAnnualeCSV() {
-  const anno = _getAnnoCorrente();
-  const d = _getDatiAnno(anno);
+async function generaReportAnnualeCSV(anno) {
+  anno = anno || _reportAnni().scelto;
+  let d;
+  try {
+    d = await _getDatiAnno(anno);
+  } catch (e) {
+    return toastErrore('Report non creato: archivio non letto (' + ((e && e.message) || e) + ')');
+  }
   const rows = [['REPORT ANNUALE ' + anno + ' · ' + identita().azienda], ['']];
   // Riepilogo mensile
   rows.push(['RIEPILOGO MENSILE'], ['Mese', 'Registrazioni', 'Errori', 'Malattie', 'Maison CHF', 'Spese Extra CHF']);
@@ -1922,7 +2066,7 @@ function generaReportAnnualeCSV() {
   d.maison.forEach(function (r) {
     rows.push([
       new Date(r.data_giornata + 'T12:00:00').toLocaleDateString('it-IT'),
-      r.nome,
+      r.nome || 'Senza nome',
       r.px,
       r.costo,
       r.tipo_buono || '',
@@ -1934,7 +2078,7 @@ function generaReportAnnualeCSV() {
     d.spese.forEach(function (r) {
       rows.push([
         new Date(r.data_spesa + 'T12:00:00').toLocaleDateString('it-IT'),
-        r.beneficiario,
+        r.beneficiario || 'Senza nome',
         SE_TIPI_LABEL[r.tipo] || r.tipo,
         r.luogo || '',
         r.importo,

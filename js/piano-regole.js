@@ -728,12 +728,18 @@
     // CONGEDO NON PAGATO (RAP 5.14): solo i congedi oltre la soglia in mesi
     // spostano l'anzianita' (cfg.giorniAnzianita, in giorni); cfg.mesiCongedo
     // resta per compatibilita' con il vecchio conteggio a mesi.
+    // i mesi di servizio dell'anno si contano dalla data VERA (31/12/2026: il congedo del primo
+    // anno toglieva i mesi e poi riduceva ancora in proporzione)
+    const inizio = new Date(ass);
+    // fine del rapporto: vacanze pro rata temporis (RAP 4.1), il mese dell'uscita conta intero
+    const fine = c.fineRapporto ? new Date(String(c.fineRapporto).substring(0, 10) + 'T12:00:00') : null;
     const mesiFermo = Math.max(0, parseInt(c.mesiCongedo) || 0);
     if (mesiFermo) ass.setMonth(ass.getMonth() + mesiFermo);
     const ggAnz = Math.max(0, parseInt(c.giorniAnzianita) || 0);
     if (ggAnz) ass.setDate(ass.getDate() + ggAnz);
     // se assunto dopo l'anno richiesto: nessun diritto
-    if (ass.getFullYear() > anno) return { giorni: 0, base: 0, bonus: 0, voci: [], mesi: 0 };
+    if (inizio.getFullYear() > anno || (fine && fine.getFullYear() < anno))
+      return { giorni: 0, base: 0, bonus: 0, voci: [], mesi: 0 };
     // data in cui compie 2 anni
     const dueAnni = new Date(ass);
     dueAnni.setFullYear(ass.getFullYear() + 2);
@@ -742,13 +748,12 @@
     for (let m = 1; m <= 12; m++) {
       // il mese conta solo se il rapporto era gia' in corso
       const fineMese = new Date(anno, m, 0, 12);
-      if (fineMese < ass) continue;
+      if (fineMese < inizio) continue;
+      if (fine && new Date(anno, m - 1, 1, 0) > fine) continue;
       // il mese in cui cade l'anniversario matura gia' alla quota nuova
-      const inizioMese = new Date(anno, m - 1, 1, 12);
       const fineM = new Date(anno, m, 0, 12);
       if (fineM >= dueAnni) mesiBase2++;
       else mesiBase1++;
-      void inizioMese;
     }
     const parteBase = (base1 / 12) * mesiBase1 + (base2 / 12) * mesiBase2;
     // bonus: SOLO NELL'ANNO DELL'ANNIVERSARIO (10, 15, 20, 25 anni) e per intero;
@@ -766,7 +771,7 @@
         // il giorno in piu' spetta DAL GIORNO DOPO l'anniversario: se cade il
         // 31 dicembre, vale dall'anno seguente
         dataB.setDate(dataB.getDate() + 1);
-        if (dataB <= fineAnno && dataB.getFullYear() === anno) {
+        if (dataB <= fineAnno && dataB.getFullYear() === anno && !(fine && dataB > fine)) {
           totBonus = parseFloat(b.giorni) || 0;
           voci.length = 0;
           voci.push({ anni: parseInt(b.anni), giorni: parseFloat(b.giorni) || 0, dal: dataB.getFullYear() });
@@ -780,7 +785,11 @@
     // tutta la durata del congedo" -> in proporzione ai giorni di congedo
     // dell'anno (cfg.giorniCongedo), sull'intero diritto
     const ggCong = Math.max(0, parseInt(c.giorniCongedo) || 0);
-    const fattoreCongedo = ggCong ? Math.max(0, (365 - ggCong) / 365) : 1;
+    // giorni di rapporto nell'anno: 365, o meno per chi entra o esce durante l'anno
+    const daG = inizio.getFullYear() === anno ? inizio : new Date(anno, 0, 1, 12);
+    const aG = fine && fine.getFullYear() === anno ? fine : new Date(anno, 11, 31, 12);
+    const ggServizio = Math.min(365, Math.round((aG - daG) / 86400000) + 1);
+    const fattoreCongedo = ggCong ? Math.max(0, (ggServizio - ggCong) / ggServizio) : 1;
     const esatti = Math.round((parteBase + totBonus) * fattoreCongedo * 100) / 100;
     let giorniFinali = esatti;
     if (c.arrotondaDa != null && c.arrotondaDa !== '') {

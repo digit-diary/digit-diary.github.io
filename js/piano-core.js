@@ -2765,10 +2765,7 @@ async function _pianoAggiornaYtdEsegui(nomi) {
   });
   // scostamenti giornalieri dei mesi gia' passati (scheda Recupero ore)
   const recMese = {}; // nome|m -> ore in piu'/in meno
-  const recAnno =
-    (await secGet(
-      'piano_recupero_ore?data=gte.' + _daA + '&data=lt.' + fine + '&reparto_dip=eq.' + _pianoReparto() + '',
-    )) || [];
+  const recAnno = (await _pianoRecuperiPeriodo(_daA, fine)).filter((x) => String(x.data) < fine);
   recAnno.forEach((x) => {
     const m = parseInt(String(x.data).split('-')[1]);
     const k = x.collaboratore + '|' + m;
@@ -2790,7 +2787,7 @@ async function _pianoAggiornaYtdEsegui(nomi) {
       const k = n + '|' + m;
       const effettive =
         rettMese[k] != null ? rettMese[k] : timbMese[k] != null ? timbMese[k] : (perMese[k] || 0) + (recMese[k] || 0);
-      if (!effettive) continue;
+      if (!effettive && rettMese[k] == null) continue;
       // la percentuale di QUEL mese (senza percentuale vale 100%, come nel calcolo del mese)
       const pct = _pianoPercMese(n, anno + '-' + String(m).padStart(2, '0'));
       const dim = _pianoGgDovuti(n, anno + '-' + String(m).padStart(2, '0')); // meno i giorni di congedo non pagato

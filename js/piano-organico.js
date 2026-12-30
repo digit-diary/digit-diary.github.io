@@ -216,19 +216,11 @@ async function _organicoCaricaDati(anno) {
       return { collaboratore: r.collaboratore, data: r.data, codice: 'ALTRO_SETTORE' };
     return r;
   });
-  const cfgVac = typeof _pianoVacCfg === 'function' ? _pianoVacCfg() : {};
   const persone = membri.map((c) => {
     const jolly = !!(c.is_jolly || c.impiego === 'jolly');
     let vacanzeAnno = 0;
     if (!jolly) {
-      const eff = typeof _pianoCongedoNpEffetti === 'function' ? _pianoCongedoNpEffetti(c.nome, anno) : {};
-      const dir = c.data_assunzione
-        ? PianoRegole.giorniVacanzaSpettanti(String(c.data_assunzione).substring(0, 10), anno, {
-            ...cfgVac,
-            giorniCongedo: eff.giorniVacanze,
-            giorniAnzianita: eff.giorniAnzianita,
-          })
-        : null;
+      const dir = _pianoVacSpettanti(c, anno);
       vacanzeAnno = dir && dir.giorni != null ? dir.giorni : parseInt(_pianoRegolaVal('vacanze_giorni_base')) || 35;
     }
     const cnp = {};

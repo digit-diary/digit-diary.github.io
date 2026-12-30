@@ -567,7 +567,7 @@
         <button type="button" class="btn-export btn-export-pdf" onclick="apriReportConfig('settimanale')">Report Settimanale PDF</button>
         <button type="button" class="btn-export" onclick="generaReportSettimanaleCSV()">Report Settimanale CSV</button>
         <button type="button" class="btn-export btn-export-pdf" onclick="apriReportConfig('annuale')">Report Annuale PDF</button>
-        <button type="button" class="btn-export" onclick="generaReportAnnualeCSV()">Report Annuale CSV</button>
+        <button type="button" class="btn-export" onclick="apriReportConfig('annuale','csv')">Report Annuale CSV</button>
       </div>
     </div>
 
@@ -1274,7 +1274,7 @@
         </button>
         <button
           class="btn-export"
-          onclick="generaReportAnnualeCSV()"
+          onclick="apriReportConfig('annuale','csv')"
           style="
             padding: 12px 28px;
             font-size: var(--fs-base,.9375rem);

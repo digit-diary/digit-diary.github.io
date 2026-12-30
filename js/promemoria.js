@@ -178,11 +178,21 @@ function _pmProssimaData(p, oggi) {
   };
   // i mesi si contano sempre dalla scadenza originale (31.01 -> 28.02 -> 31.03, non 28.03)
   const base = new Date(p.data_scadenza + 'T12:00:00');
+  // FINE MESE (31/12/2026): ogni volta nasce un promemoria nuovo dalla scadenza dell ultimo, e
+  // 31.01 -> 28.02 -> 28.03. Se la scadenza e l ultimo giorno del mese, il giorno giusto e quello
+  // piu alto della stessa serie gia completata
+  let giorno = base.getDate();
+  if (giorno === new Date(base.getFullYear(), base.getMonth() + 1, 0).getDate())
+    (typeof promemoriaCache !== 'undefined' ? promemoriaCache : []).forEach((x) => {
+      if (x.titolo === p.titolo && x.ripetizione === p.ripetizione && (x.reparto_dip || '') === (p.reparto_dip || ''))
+        giorno = Math.max(giorno, parseInt(String(x.data_scadenza || '').substring(8, 10)) || 0);
+    });
   let d = new Date(base.getTime());
   for (let n = 1; n <= 2000; n++) {
     if (/mensile|semestrale|annuale/.test(p.ripetizione)) {
       const mesi = { mensile: 1, semestrale: 6, annuale: 12 }[p.ripetizione] * n;
       d = _aggiungiMesi(base, mesi);
+      d.setDate(Math.min(giorno, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
     } else d = passo(d);
     if (dataLocaleISO(d) > oggi) break;
   }

@@ -355,6 +355,15 @@ eq(
   'lo stesso caso: nel 2027 il giorno in piu spetta',
 );
 ok(R.giorniVacanzaSpettanti('', 2026) === null, 'senza data di assunzione non si calcola');
+// 31/12/2026: uscita durante l anno (RAP 4.1, pro rata temporis) e congedo nel primo anno
+const vs = (d, a, c) => R.giorniVacanzaSpettanti(d, a, c).giorni;
+eq(vs('2010-03-01', 2027, { fineRapporto: '2027-06-30' }), 17.5, 'esce a fine giugno: meta dei giorni');
+eq(vs('2010-03-01', 2028, { fineRapporto: '2027-06-30' }), 0, 'l anno dopo l uscita: niente');
+eq(vs('2010-03-01', 2027, { fineRapporto: '2028-06-30' }), 35, 'esce l anno dopo: anno intero');
+eq(vs('2017-09-01', 2027, { fineRapporto: '2027-06-30' }), 17.5, 'giubileo dopo l uscita: niente giorni in piu');
+eq(vs('2027-01-01', 2027, { giorniCongedo: 180, giorniAnzianita: 0 }), 14.19, 'congedo nel primo anno');
+eq(vs('2027-01-01', 2027, { giorniCongedo: 180, giorniAnzianita: 180 }), 14.19, 'lo stesso, tolto una volta sola');
+
 eq(R.giorniVacanzaSpettanti('2027-01-01', 2026).giorni, 0, 'assunto l anno dopo: zero giorni');
 
 console.log('\n== festivita e orari di chiusura ==');

@@ -2217,10 +2217,7 @@ async function _pianoCaricaRecupero(ym) {
   // ultimo giorno VERO del mese: scrivere sempre 31 fa rifiutare la richiesta
   // dal database nei mesi che non ce l'hanno (30 settembre, 28 febbraio...)
   const a = ym + '-' + String(_pianoUltimoGiorno(ym)).padStart(2, '0');
-  const r =
-    (await secGet(
-      'piano_recupero_ore?data=gte.' + da + '&data=lte.' + a + '&reparto_dip=eq.' + _pianoReparto() + '',
-    )) || [];
+  const r = await _pianoRecuperiPeriodo(da, a);
   _pianoRecupero = {};
   r.forEach((x) => (_pianoRecupero[x.collaboratore + '|' + String(x.data).substring(0, 10)] = x));
   _pianoRecuperoMese = chiave;
@@ -3715,15 +3712,15 @@ function _pianoRiportoVacanze(nome, anno) {
 async function _pianoCaricaCgfRiporto(anno) {
   const r =
     (await secGet('piano_cgf_riporto?anno=in.(' + (Number(anno) - 1) + ',' + Number(anno) + ')&limit=5000')) || [];
-  _pianoCgfRiporto = {};
+  _pianoCgfRiporto = _pianoRigheDellaPersona(r);
   _pianoVacRiporto = {};
   const quando = {};
   r.forEach((x) => {
     const k = x.collaboratore + '|' + x.anno;
-    if (_repartoDi(x) === _pianoReparto()) _pianoCgfRiporto[k] = x;
     if (x.vacanze == null) return;
-    // la piu recente fra i settori
-    const t = new Date(x.modificato_il || 0).getTime() || 0;
+    // quella del settore di casa, altrimenti la piu recente
+    const casa = _repartoDi(_pianoCollabInfo(x.collaboratore)) === _repartoDi(x);
+    const t = (casa ? 1e15 : 0) + (new Date(x.modificato_il || 0).getTime() || 0);
     if (k in quando && t < quando[k]) return;
     quando[k] = t;
     _pianoVacRiporto[k] = parseFloat(x.vacanze) || 0;
@@ -3737,11 +3734,23 @@ async function _pianoCaricaCgfRiporto(anno) {
 async function _pianoCaricaRigheCgf(anno, finoA) {
   const annoPrec = String(Number(anno) - 1);
   const stop = finoA && finoA < anno + '-12-31' ? finoA : anno + '-12-31';
-  return (
-    (await secGet(
-      'piano?data=gte.' + annoPrec + '-01-01&data=lte.' + stop + '&reparto_dip=eq.' + _pianoReparto() + '&limit=60000',
-    )) || []
-  );
+  const periodo = 'piano?data=gte.' + annoPrec + '-01-01&data=lte.' + stop + '&limit=60000&reparto_dip=';
+  // anche i festivi e i CGF delle sue persone nel piano di un altro settore (31/12/2026)
+  const doppi = collaboratoriCache.filter((c) => _pianoAppartieneAlReparto(c)).map((c) => c.nome);
+  const [qui, altrove] = await Promise.all([
+    secGet(periodo + 'eq.' + _pianoReparto()),
+    doppi.length
+      ? secGet(
+          periodo +
+            'neq.' +
+            _pianoReparto() +
+            '&collaboratore=in.(' +
+            doppi.map((n) => encodeURIComponent(n)).join(',') +
+            ')',
+        )
+      : [],
+  ]);
+  return (qui || []).concat(altrove || []);
 }
 // UNICA CONTABILITA' dei recuperi festivi. Per ogni fisso in 'nomi':
 //   maturati = festivi con diritto lavorati; goduti = CGF presi; persi = CGF

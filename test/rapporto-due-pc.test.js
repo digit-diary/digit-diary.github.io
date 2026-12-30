@@ -140,8 +140,13 @@ console.error = () => {};
     { collaboratore: 'Uno', reparto_dip: 'tavoli', anno: 2027, riporto: 1, vacanze: 5, modificato_il: '2027-01-03' },
     { collaboratore: 'Due', reparto_dip: 'slots', anno: 2027, riporto: null, vacanze: 3 },
   ];
+  const sch = fs.readFileSync(dir + '/piano-schede.js', 'utf8');
+  const iR = sch.indexOf('function _pianoRigheDellaPersona(');
+  const rigaPersona = sch.slice(iR, sch.indexOf('\n}\n', iR) + 3);
   for (const rep of ['slots', 'tavoli']) {
     const c = {
+      _pianoCollabInfo: (n) => ({ nome: n, reparto_dip: 'slots' }),
+      _pianoAppartieneAlReparto: () => true,
       _pianoReparto: () => rep,
       _repartoDi: (r) => r.reparto_dip,
       secGet: async () => righe,
@@ -155,6 +160,7 @@ console.error = () => {};
       'var _pianoCgfRiporto={},_pianoVacRiporto={};' +
         pz('_pianoRigaRiportoCgf') +
         pz('_pianoRiportoVacanze') +
+        rigaPersona +
         pz('_pianoCaricaCgfRiporto', 'async '),
       c,
     );
@@ -166,8 +172,8 @@ console.error = () => {};
     );
     eq(
       vm.runInContext("(_pianoRigaRiportoCgf('Uno',2027)||{}).riporto", c),
-      rep === 'slots' ? 2 : 1,
-      rep + ': CGF del settore',
+      2,
+      rep + ': CGF della persona (riga del settore di casa)',
     );
     eq(vm.runInContext("_pianoRigaRiportoCgf('Due',2027)", c), null, rep + ': solo vacanze, nessun riporto CGF');
   }

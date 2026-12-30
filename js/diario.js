@@ -2108,7 +2108,7 @@ function _cassaTestoPulito(text) {
   const out = [];
   righe.forEach((r) => {
     const prima = out.length ? out[out.length - 1] : '';
-    const soloImporto = /^[+-]?\s*\d+(?:[.,]\d{1,2})?\s*(?:\.-|chf|fr\.?|franchi)?$/i.test(r);
+    const soloImporto = /^[+-]?\s*\d+(?:[.,]\d{1,2})?\s*(?:\.-|chf|fr\.?|franchi|€|euro?)?$/i.test(r);
     if (soloImporto && prima && !/\d/.test(prima)) out[out.length - 1] = prima + ' ' + r;
     else if (r) out.push(r);
   });
@@ -2135,7 +2135,14 @@ function _cassaVociDaTesto(text) {
       .map((s) => s.trim())
       .filter(Boolean);
     for (const scritto of parts) {
-      const part = scritto.replace(/\u0001/g, '.');
+      // EURO (31/12/2026): prima «Rossi -20 EUR» diventava 20 CHF
+      const RE_EUR = /€|\beuro?\b/gi;
+      const valuta = RE_EUR.test(scritto) ? 'EUR' : 'CHF';
+      const part = scritto
+        .replace(/\u0001/g, '.')
+        .replace(RE_EUR, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
       const comeScritto = scritto.replace(/\u0001/g, ',');
       if (/^(nessun[oa]|niente|nulla|no|n\/a|-+|\/+|\.+|ok)$/i.test(part)) continue;
       // 1. Formato classico: "Cognome +/-importo" o "Cognome importo" (anche con CHF)
@@ -2162,7 +2169,7 @@ function _cassaVociDaTesto(text) {
           if (chi) cognome = chi.nomi.length === 1 ? chi.nomi[0] : capitalizzaNome(chi.testo);
         }
         if (imp >= 0.01)
-          voci.push({ part: comeScritto, cognome, segno: _cassaSegnoDaParole(part, m[2]), importo: imp });
+          voci.push({ part: comeScritto, cognome, segno: _cassaSegnoDaParole(part, m[2]), importo: imp, valuta });
         continue;
       }
       // 3. Frase libera: la persona nominata e l importo
@@ -2178,7 +2185,13 @@ function _cassaVociDaTesto(text) {
         voci.push({ part: comeScritto, cognome, ambiguo: true });
         continue;
       }
-      voci.push({ part: comeScritto, cognome, segno: _cassaSegnoDaParole(part, imp.segno), importo: imp.importo });
+      voci.push({
+        part: comeScritto,
+        cognome,
+        segno: _cassaSegnoDaParole(part, imp.segno),
+        importo: imp.importo,
+        valuta,
+      });
     }
   }
   return voci;
@@ -2318,12 +2331,15 @@ async function parseDifferenzeCassa(text, ds, turno, senzaDomande) {
     risolte.push({
       nome: nomeCompleto,
       amount: v.importo,
+      valuta: v.valuta || 'CHF',
       testo:
         'Differenza cassa: ' +
         (v.segno === '+' ? 'eccedenza' : 'ammanco') +
         ' di ' +
         v.importo.toFixed(2) +
-        ' CHF (' +
+        ' ' +
+        (v.valuta || 'CHF') +
+        ' (' +
         _rappRef +
         ')',
     });
@@ -2353,9 +2369,11 @@ async function parseDifferenzeCassa(text, ds, turno, senzaDomande) {
         try {
           await secPatch('registrazioni', 'id=eq.' + esiste.id, {
             importo: amount,
+            valuta: v.valuta,
             testo: newTesto,
           });
           esiste.importo = amount;
+          esiste.valuta = v.valuta;
           esiste.testo = newTesto;
         } catch (e) {
           v.errore = true;
@@ -2378,7 +2396,7 @@ async function parseDifferenzeCassa(text, ds, turno, senzaDomande) {
       data: new Date(ds + 'T' + new Date().toTimeString().slice(0, 8)).toISOString(),
       operatore: getOperatore(),
       importo: amount,
-      valuta: 'CHF',
+      valuta: v.valuta,
       reparto: 'Cassa',
       reparto_dip: currentReparto,
     };
@@ -2386,7 +2404,7 @@ async function parseDifferenzeCassa(text, ds, turno, senzaDomande) {
       await secPost('registrazioni', rec);
       datiCache.unshift(rec);
       usate.add(rec.id);
-      logAzione('Auto-registrazione differenza cassa', nomeCompleto + ' ' + amount.toFixed(2) + ' CHF');
+      logAzione('Auto-registrazione differenza cassa', nomeCompleto + ' ' + amount.toFixed(2) + ' ' + v.valuta);
     } catch (e) {
       v.errore = true;
       toastErrore(

@@ -580,18 +580,10 @@ async function caricaStatisticheAnnoPiano(forza) {
       (await secGet(
         'piano_fabbisogni?data=gte.' + anno + '-01-01&data=lte.' + anno + '-12-31&reparto_dip=eq.' + rep + '',
       )) || [];
-    const rc =
-      (await secGet(
-        'piano_recupero_ore?data=gte.' +
-          anno +
-          '-01-01&data=lte.' +
-          anno +
-          '-12-31&reparto_dip=eq.' +
-          _pianoReparto() +
-          '',
-      )) || [];
+    const rc = await _pianoRecuperiPeriodo(anno + '-01-01', anno + '-12-31');
+    const cgfR = await _pianoCaricaRigheCgf(anno, anno + '-12-31');
     const rt = (await secGet('piano_ore_mese?anno_mese=gte.' + anno + '-01&anno_mese=lte.' + anno + '-12')) || [];
-    window._pianoStatCache = { anno: anno, reparto: rep, righe: rg, fabb: fb, rec: rc, rett: rt };
+    window._pianoStatCache = { anno: anno, reparto: rep, righe: rg, fabb: fb, rec: rc, rett: rt, cgf: cgfR };
   }
   const cache = window._pianoStatCache;
   // il filtro vale solo dentro l'anno che si sta guardando
@@ -720,6 +712,8 @@ async function caricaStatisticheAnnoPiano(forza) {
         else o.cgfGod++;
       }
       const _oCs = _pianoOreSpecialeDelGiorno(r, cs, info);
+      // JG e corsi sono ore lavorate: base per le indennita degli ausiliari
+      if (!_pianoMaturaCgf(info) && _pianoIsLavoro(r.codice)) o.oreLav += _pianoOreEffettiveTurno(null, r) || _oCs;
       o.ore += _oCs;
       _addMese(_oCs);
     }
@@ -764,10 +758,12 @@ async function caricaStatisticheAnnoPiano(forza) {
     return Math.round(ore * 10) / 10;
   };
   // saldo CGF = riporto dall'anno prima + maturati - goduti (stessa contabilita' della bozza)
+  // la stessa del Riepilogo saldi: a gennaio, prima della chiusura, comprende l anno prima
+  const nomiCgf = Object.keys(st).filter((n) => _pianoMaturaCgf(_pianoCollabInfo(n) || {}));
+  const conti = _pianoContabilitaCgf(cache.cgf || [], nomiCgf, anno, _cgfFinoA);
   Object.keys(st).forEach((n) => {
-    const rip = _pianoRigaRiportoCgf(n, anno);
-    st[n].cgfRip = rip ? parseInt(rip.riporto) || 0 : 0;
-    st[n].cgfSaldo = st[n].cgfRip + st[n].cgfMat - st[n].cgfGod;
+    st[n].cgfSaldo = conti[n] ? conti[n].resta : 0;
+    st[n].cgfRip = st[n].cgfSaldo - st[n].cgfMat + st[n].cgfGod;
   });
   h +=
     '<div style="display:flex;padding:6px 0"><input type="text" class="piano-cerca campo-cerca" placeholder="Cerca collaboratore..." oninput="pianoTabellaFiltra(this.value,\'piano-statanno-table\')"></div>';
@@ -870,6 +866,18 @@ function _vacDateSettimana(anno, settimana) {
   const f = (x) => x.split('-')[2] + '/' + x.split('-')[1];
   return 'dal ' + f(gg[0]) + ' al ' + f(gg[6]);
 }
+// giorni spettanti di una persona in un anno: UNICO punto (assunzione, fine del rapporto, congedi
+// non pagati). null = manca la data di assunzione
+function _pianoVacSpettanti(c, anno) {
+  if (!c || !c.data_assunzione) return null;
+  const eff = _pianoCongedoNpEffetti(c.nome, anno);
+  return PianoRegole.giorniVacanzaSpettanti(String(c.data_assunzione).substring(0, 10), anno, {
+    ..._pianoVacCfg(),
+    fineRapporto: _pianoFineRapporto(c),
+    giorniCongedo: eff.giorniVacanze,
+    giorniAnzianita: eff.giorniAnzianita,
+  });
+}
 // GIORNI DI VACANZA SPETTANTI (personale fisso): quanti ne matura ciascuno
 // nell'anno secondo anzianita', e quanti ne ha gia' pianificati nel piano.
 function _pianoVacCfg() {
@@ -919,11 +927,7 @@ async function _pianoVacDirittoCard(anno) {
     .filter((c) => c.attivo !== false && _pianoAppartieneAlReparto(c) && _pianoMaturaCgf(c) && c.data_assunzione)
     .map((c) => ({
       c: c,
-      r: PianoRegole.giorniVacanzaSpettanti(String(c.data_assunzione).substring(0, 10), anno, {
-        ...cfg,
-        giorniCongedo: _pianoCongedoNpEffetti(c.nome, anno).giorniVacanze,
-        giorniAnzianita: _pianoCongedoNpEffetti(c.nome, anno).giorniAnzianita,
-      }),
+      r: _pianoVacSpettanti(c, anno),
     }))
     .filter((x) => x.r)
     .sort((a, b2) => a.c.nome.localeCompare(b2.c.nome));
@@ -1030,11 +1034,7 @@ async function _pianoVacDirittoCard(anno) {
   if (mese >= 10 && anno === annoOggi) {
     const cambi = righe
       .map((x) => {
-        const pros = PianoRegole.giorniVacanzaSpettanti(String(x.c.data_assunzione).substring(0, 10), anno + 1, {
-          ...cfg,
-          giorniCongedo: _pianoCongedoNpEffetti(x.c.nome, anno + 1).giorniVacanze,
-          giorniAnzianita: _pianoCongedoNpEffetti(x.c.nome, anno + 1).giorniAnzianita,
-        });
+        const pros = _pianoVacSpettanti(x.c, anno + 1);
         // si segnala solo chi SUPERA la base dei primi due anni: chi arriva a 28
         // sta semplicemente completando l'anno intero, non e' una novita' da
         // tenere presente per la pianificazione
@@ -1262,11 +1262,34 @@ async function vacanzaScegli(id) {
 // vedere in anticipo chi andra' fuori dalla banda e chi deve recuperare.
 // ================================================================
 let _pianoSaldoIniz = {}; // 'nome|anno' -> record del riporto
+// UNA RIGA PER PERSONA E ANNO (31/12/2026): il riporto e della persona, non del settore aperto.
+// Chi lavora in due settori aveva due saldi diversi. Vale la riga del settore di casa; senza, la
+// piu recente. Solo le persone del settore aperto
+function _pianoRigheDellaPersona(righe) {
+  const out = {};
+  const voto = (x) =>
+    (_repartoDi(_pianoCollabInfo(x.collaboratore)) === _repartoDi(x) ? 1e15 : 0) +
+    (new Date(x.modificato_il || 0).getTime() || 0);
+  (righe || []).forEach((x) => {
+    const c = _pianoCollabInfo(x.collaboratore);
+    if (_repartoDi(x) !== _pianoReparto() && !(c && _pianoAppartieneAlReparto(c))) return;
+    const k = x.collaboratore + '|' + x.anno;
+    if (!out[k] || voto(x) > voto(out[k])) out[k] = x;
+  });
+  return out;
+}
+// recuperi ore di un periodo: quelli del settore e quelli delle sue persone scritti altrove
+async function _pianoRecuperiPeriodo(da, a) {
+  const r = (await secGet('piano_recupero_ore?data=gte.' + da + '&data=lte.' + a)) || [];
+  return r.filter((x) => {
+    if (_repartoDi(x) === _pianoReparto()) return true;
+    const c = _pianoCollabInfo(x.collaboratore);
+    return !!c && _pianoAppartieneAlReparto(c);
+  });
+}
 async function _pianoCaricaSaldoIniziale(anno) {
-  const r =
-    (await secGet('piano_saldo_iniziale?anno=eq.' + anno + '&reparto_dip=eq.' + _pianoReparto() + '&limit=500')) || [];
-  _pianoSaldoIniz = {};
-  r.forEach((x) => (_pianoSaldoIniz[x.collaboratore + '|' + x.anno] = x));
+  const r = (await secGet('piano_saldo_iniziale?anno=eq.' + anno + '&limit=5000')) || [];
+  _pianoSaldoIniz = _pianoRigheDellaPersona(r);
 }
 function _pianoRiporto(nome, anno) {
   const r = _pianoSaldoIniz[nome + '|' + anno];
@@ -1396,16 +1419,7 @@ async function _pianoSaldoAnnoCalcola(anno) {
   ]);
   const righe = (delSettore || []).concat(altrove || []);
   _pianoRegistraGiorniTurno(righe);
-  const rec =
-    (await secGet(
-      'piano_recupero_ore?data=gte.' +
-        anno +
-        '-01-01&data=lte.' +
-        anno +
-        '-12-31&reparto_dip=eq.' +
-        _pianoReparto() +
-        '',
-    )) || [];
+  const rec = await _pianoRecuperiPeriodo(anno + '-01-01', anno + '-12-31');
   const rett = (await secGet('piano_ore_mese?anno_mese=gte.' + anno + '-01&anno_mese=lte.' + anno + '-12')) || [];
   const timb = (await secGet('piano_timbrature?data=gte.' + anno + '-01-01&data=lte.' + anno + '-12-31')) || [];
   const perMese = {}; // 'nome|MM' -> ore piano
@@ -1433,7 +1447,21 @@ async function _pianoSaldoAnnoCalcola(anno) {
   // un mese non ancora pianificato risulterebbe come un buco di 175 ore
   const mesiConPiano = {};
   righe.forEach((r) => (mesiConPiano[String(r.data).substring(5, 7)] = true));
+  // per la Chiusura dell anno: mesi con righe di QUESTO settore e giorni scritti per persona
+  const mesiSettore = {};
+  (delSettore || []).forEach((r) => (mesiSettore[String(r.data).substring(5, 7)] = true));
+  const visti = new Set();
+  const giorniScritti = {};
+  righe.forEach((r) => {
+    const g = r.collaboratore + '|' + r.data;
+    if (visti.has(g)) return;
+    visti.add(g);
+    const k = r.collaboratore + '|' + String(r.data).substring(5, 7);
+    giorniScritti[k] = (giorniScritti[k] || 0) + 1;
+  });
   return {
+    mesiSettore: mesiSettore,
+    giorniScritti: giorniScritti,
     perMese: perMese,
     timbMese: timbMese,
     rettMese: rettMese,
@@ -1451,7 +1479,7 @@ function _pianoSaldoDelMese(dati, nome, mm, info) {
   let op = dati.perMese[k] || 0;
   if (dati.timbMese[k] != null) op = dati.timbMese[k];
   if (dati.rettMese[k] != null) op = dati.rettMese[k];
-  if (!op) return null;
+  if (!op && dati.rettMese[k] == null) return null; // 0 ore scritte a mano valgono 0
   const gg = _pianoGgDovuti(nome, dati.anno + '-' + mm); // meno i giorni di congedo non pagato
   const od = info.is_jolly ? 0 : Math.round((gg / 7) * _pianoOreSett * pct * 10) / 10;
   return Math.round((Math.round(op * 10000) / 10000 - od) * 10) / 10; // un solo arrotondamento (D30)
@@ -3188,13 +3216,17 @@ async function _vacPianificateNellAnno(anno) {
   });
   return out;
 }
-// giorni di vacanza restituiti per malattia nell anno (M sopra una V: "Ex V"), per
+// giorni di vacanza restituiti per malattia o INFORTUNIO (RAP 4.1) nell anno (sopra una V: "Ex V"), per
 // persona e non per settore: il diritto e della persona
 async function _vacRestituiteNellAnno(anno) {
   const out = {};
   (
     (await secGet(
-      'piano?codice=eq.M&data=gte.' + anno + '-01-01&data=lte.' + anno + '-12-31&select=collaboratore,data,commento',
+      'piano?codice=in.(M,M1,I,I1)&data=gte.' +
+        anno +
+        '-01-01&data=lte.' +
+        anno +
+        '-12-31&select=collaboratore,data,commento',
     )) || []
   ).forEach((r) => {
     if (/(?:era|^Ex) V\b/.test(String(r.commento || ''))) out[r.collaboratore] = (out[r.collaboratore] || 0) + 1;

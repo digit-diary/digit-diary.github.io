@@ -3409,7 +3409,7 @@ function _renderPianoCongediNpCard() {
               ? PianoRegole.giorniVacanzaSpettanti(
                   String(info.data_assunzione).substring(0, 10),
                   parseInt(a),
-                  _pianoVacCfg(),
+                  Object.assign({}, _pianoVacCfg(), { fineRapporto: _pianoFineRapporto(info) }),
                 )
               : null;
           const ridotte =
@@ -3418,6 +3418,7 @@ function _renderPianoCongediNpCard() {
                   String(info.data_assunzione).substring(0, 10),
                   parseInt(a),
                   Object.assign({}, _pianoVacCfg(), {
+                    fineRapporto: _pianoFineRapporto(info),
                     giorniCongedo: effA.giorniVacanze,
                     giorniAnzianita: effA.giorniAnzianita,
                   }),

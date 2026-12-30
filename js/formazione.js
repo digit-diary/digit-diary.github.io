@@ -2518,7 +2518,9 @@ async function registraPremioConsegnato(nome, premio) {
         }
       }
     }
-    // premio legato a un oggetto dell'inventario: scarico di 1 pezzo alla consegna
+    // premio legato a un oggetto dell'inventario: scarico di 1 pezzo, solo dopo che la consegna e
+    // scritta (prima un doppione rifiutato lasciava l'inventario con un pezzo in meno)
+    let scarico = null;
     if (soglia && soglia.inventario) {
       const cfg = getPuntiConfig();
       const item = (cfg.inventario || []).find((i) => i.nome === soglia.inventario);
@@ -2532,15 +2534,7 @@ async function registraPremioConsegnato(nome, premio) {
           )
             return;
         } else {
-          item.qta = q - 1;
-          try {
-            await savePuntiConfig(cfg);
-          } catch (e) {
-            item.qta = q; // il pezzo non e stato scaricato: la memoria torna come il database
-            toastErrore('Inventario non aggiornato: ' + ((e && e.message) || e) + '. Consegna non registrata.');
-            return;
-          }
-          logAzione('Inventario premi', item.nome + ' −1 (consegna a ' + nome + '), restano ' + item.qta);
+          scarico = { cfg, item, q };
         }
       }
     }
@@ -2549,6 +2543,18 @@ async function registraPremioConsegnato(nome, premio) {
     if (!scritto) {
       renderFormazione();
       return;
+    }
+    if (scarico) {
+      scarico.item.qta = scarico.q - 1;
+      try {
+        await savePuntiConfig(scarico.cfg);
+        logAzione('Inventario premi', scarico.item.nome + ' −1 (consegna a ' + nome + '), restano ' + scarico.item.qta);
+      } catch (e) {
+        scarico.item.qta = scarico.q; // non scaricato: la memoria torna come il database
+        toastErrore(
+          'Consegna registrata, ma inventario NON aggiornato: togli un pezzo a mano (' + ((e && e.message) || e) + ')',
+        );
+      }
     }
     if (typeof _insertHrEvento === 'function') _insertHrEvento(nome, 'premio', 'Premio consegnato: ' + premio);
     _notificaIncentivo(nome, 'Premio consegnato', nome + ': ' + premio);

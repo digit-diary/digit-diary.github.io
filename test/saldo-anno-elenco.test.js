@@ -24,6 +24,7 @@ function nuovo() {
     _pianoReparto: () => 'tavoli',
     _pianoCaricaFestivita: async () => {},
     _pianoCaricaSaldoIniziale: async () => {},
+    _pianoRecuperiPeriodo: async () => [],
     _pianoRiporto: (n) => (n === 'Anna' ? 5 : 0),
     _pianoCollabInfo: () => ({ percentuale: 1 }),
     _pianoRegistraGiorniTurno: () => {},

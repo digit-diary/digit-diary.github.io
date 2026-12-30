@@ -75,6 +75,21 @@ async function _chiusuraDati(anno) {
     const diOre = {};
     (ripCgf || []).forEach((r) => (diCgf[r.collaboratore] = r));
     (ripOre || []).forEach((r) => (diOre[r.collaboratore] = r));
+    const dati = window._pianoSaldoAnnoDati;
+    // mesi con il piano a meta: le ore dovute contano tutte, quelle scritte no (Tavoli: ottobre con
+    // 18 giorni dava -70 ore a tutti). Per queste persone le ore non si propongono
+    const parzialiDi = (nome) => {
+      const out = [];
+      for (let m = 1; m <= 12; m++) {
+        const mm = String(m).padStart(2, '0');
+        const k = nome + '|' + mm;
+        const scritti = (dati.giorniScritti || {})[k] || 0;
+        if (!scritti || dati.rettMese[k] != null || dati.timbMese[k] != null) continue;
+        if (_pianoMeseDentroRiporto(nome, anno, mm)) continue;
+        if (scritti < _pianoGgDovuti(nome, anno + '-' + mm) * 0.9) out.push(MESI_FULL[m - 1]);
+      }
+      return out;
+    };
     const righe = crediti
       .filter((d) => !d.jolly)
       .map((d) => {
@@ -91,6 +106,9 @@ async function _chiusuraDati(anno) {
           nome: d.nome,
           senzaData: d.senzaData,
           finito: finito,
+          // chi lavora in due settori si chiude una volta sola, nel settore di casa
+          casa: _repartoDi(info) !== rep ? _repartoDi(info) : '',
+          parziali: parzialiDi(d.nome),
           adesso: adesso,
           rigaCgf: rc,
           rigaOre: ro,
@@ -100,7 +118,7 @@ async function _chiusuraDati(anno) {
         };
       });
     // mesi senza piano nel programma: per quelli il saldo ore non conta niente
-    const conPiano = window._pianoSaldoAnnoDati.mesiConPiano || {};
+    const conPiano = dati.mesiSettore || {};
     const mesiVuoti = [];
     for (let m = 1; m <= 12; m++) if (!conPiano[String(m).padStart(2, '0')]) mesiVuoti.push(MESI_FULL[m - 1]);
     return { anno: anno, reparto: rep, righe: righe, mesiVuoti: mesiVuoti };
@@ -118,7 +136,7 @@ function _chiusuraAnnoDi(ym) {
 }
 function _chiusuraRiepilogo(righe) {
   const voci = ['vacanze', 'cgf', 'ore'];
-  const utili = righe.filter((r) => !r.finito);
+  const utili = righe.filter((r) => !r.finito && !r.casa);
   return {
     daFare: utili.filter((r) => voci.some((v) => r[v].stato === '' && r.adesso[v])).length,
     cambiati: utili.filter((r) => voci.some((v) => r[v].stato === 'cambiato')).length,
@@ -200,7 +218,8 @@ async function pianoChiusuraAnno(anno) {
   const presto = _pianoOggiStr() < anno + '-12-31';
   const casella = (r, i, v, et) => {
     const x = r[v];
-    const val = r.finito && x.stato === '' ? null : x.proposta;
+    const incompleto = v === 'ore' && r.parziali && r.parziali.length && x.stato === '';
+    const val = (r.finito && x.stato === '') || incompleto ? null : x.proposta;
     const col = x.stato === 'cambiato' ? 'var(--c-rosso,#c0392b)' : 'var(--muted)';
     return (
       '<td style="white-space:nowrap">' +
@@ -215,21 +234,28 @@ async function pianoChiusuraAnno(anno) {
             _chiusuraFmt(r.adesso[v]) +
             '</b>'
           : _chiusuraFmt(r.adesso[v])) +
-      '</td><td><input type="text" inputmode="decimal" data-ch="' +
-      i +
-      '|' +
-      v +
-      '" aria-label="' +
-      escP(et + ' di ' + r.nome + ' da riportare') +
-      '" value="' +
-      _chiusuraFmt(val) +
-      '" style="width:64px;text-align:right;padding:4px 6px' +
-      (x.stato === 'cambiato' ? ';border-color:' + col : '') +
-      '">' +
-      (_CHIUSURA_STATI[x.stato]
-        ? '<div style="font-size:var(--fs-xs,.75rem);color:' + col + '">' + _CHIUSURA_STATI[x.stato] + '</div>'
-        : '') +
-      '</td>'
+      (r.casa
+        ? '</td><td></td>'
+        : '</td><td><input type="text" inputmode="decimal" data-ch="' +
+          i +
+          '|' +
+          v +
+          '" aria-label="' +
+          escP(et + ' di ' + r.nome + ' da riportare') +
+          '" value="' +
+          _chiusuraFmt(val) +
+          '" style="width:64px;text-align:right;padding:4px 6px' +
+          (x.stato === 'cambiato' ? ';border-color:' + col : '') +
+          '">' +
+          (_CHIUSURA_STATI[x.stato]
+            ? '<div style="font-size:var(--fs-xs,.75rem);color:' + col + '">' + _CHIUSURA_STATI[x.stato] + '</div>'
+            : '') +
+          (incompleto
+            ? '<div style="font-size:var(--fs-xs,.75rem);color:var(--c-rosso,#c0392b);white-space:normal">piano incompleto: ' +
+              escP(r.parziali.join(', ')) +
+              '</div>'
+            : '') +
+          '</td>')
     );
   };
   box.innerHTML =
@@ -258,6 +284,9 @@ async function pianoChiusuraAnno(anno) {
         escP(D.mesiVuoti.join(', ')) +
         '</b>. Le loro ore non sono nel saldo.</p>'
       : '') +
+    (D.righe.some((r) => r.parziali && r.parziali.length && !r.casa)
+      ? '<p style="font-size:var(--fs-md,.875rem);color:var(--c-rosso,#c0392b)">Dove il piano di un mese è incompleto le ore mancanti sembrano un debito che non c’è: la casella delle ore resta vuota. Completa quel mese, oppure scrivi le ore reali in Saldi › Saldo ore, e riapri.</p>'
+      : '') +
     '<div class="chiusura-tabella" style="max-height:46vh;overflow:auto"><table class="piano-table" style="min-width:100%;font-size:var(--fs-md,.875rem)"><thead><tr><th style="text-align:left">Collaboratore</th><th colspan="2">Vacanze (giorni)</th><th colspan="2">CGF</th><th colspan="2">Ore</th></tr></thead><tbody>' +
     D.righe
       .map(
@@ -269,6 +298,11 @@ async function pianoChiusuraAnno(anno) {
             : '') +
           (r.finito
             ? '<div style="font-weight:400;font-size:var(--fs-xs,.75rem);color:var(--c-rosso,#c0392b)">contratto finito: non si riporta</div>'
+            : '') +
+          (r.casa
+            ? '<div style="font-weight:400;font-size:var(--fs-xs,.75rem);color:var(--muted)">si chiude in ' +
+              escP(repartoLabel(r.casa)) +
+              '</div>'
             : '') +
           '</td>' +
           casella(r, i, 'vacanze', 'Vacanze') +
@@ -289,6 +323,7 @@ function _chiusuraScritture(D, valori) {
   const nuovo = D.anno + 1;
   const uguali = (a, b) => (a == null && b == null) || (a != null && b != null && Math.abs(a - b) < 0.005);
   D.righe.forEach((r, i) => {
+    if (r.casa) return;
     const v = valori[i];
     const c = r.rigaCgf;
     const notaC = _chiusuraNota(D.anno, { CGF: r.adesso.cgf, vacanze: r.adesso.vacanze });
