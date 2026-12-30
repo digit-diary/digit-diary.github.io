@@ -40,17 +40,17 @@ function estrai(file, nome) {
 }
 // anagrafica con i casi del controllo (nomi veri simili)
 const ANAGRAFICA = [
-  'Clemente Chiara',
+  'Clementi Chiara',
   'Bianchi Chiara',
-  'Raineri Andrea',
-  'Molinari Andrea',
-  'De Lima Marco',
+  'Rainaldi Andrea',
+  'Morandini Andrea',
+  'De Lira Marco',
   'Lima Paolo',
   'Rossi Luca',
   'FIX3 Jollyrv Sara',
   'FIX3 D Angelorv Pia',
-  'Del Prete Roberta',
-  'Della Pace Jacopo',
+  'Del Prato Roberta',
+  'Della Pica Jacobo',
 ];
 const rapporti = {}; // 'ds|turno' -> testo delle assenze
 const ctx = {
@@ -116,81 +116,81 @@ const P = (t, n) => ctx._rapportoParolaNome(t, n);
 const T = (t, n, nuovo) => ctx._rapportoTogliNome(t, n, nuovo).testo;
 
 console.log('Persona nel testo del Rapporto');
-eq(P('Clemente Chiara malato', 'Bianchi Chiara'), '', 'Bianchi Chiara non e «Clemente Chiara» (nome in comune)');
-eq(P('Clemente Chiara malato', 'Clemente Chiara'), 'Clemente Chiara', 'nome intero');
-eq(P('Chiara Clemente malato', 'Clemente Chiara'), 'Chiara Clemente', 'nome intero al contrario');
-eq(P('Clemente malato', 'Clemente Chiara'), 'Clemente', 'cognome unico in anagrafica');
-eq(P('Chiara malata', 'Clemente Chiara'), '', 'il solo nome di battesimo in comune non basta');
-eq(P('Molinari Andrea ferie', 'Raineri Andrea'), '', 'Raineri Andrea non e «Molinari Andrea ferie»');
-eq(P('De Lima Marco assente', 'De Lima Marco'), 'De Lima Marco', 'cognome doppio: nome intero');
-eq(P('Lima Paolo assente', 'De Lima Marco'), '', '«Lima» e anche di Lima Paolo: non basta');
-eq(P('Marco assente', 'De Lima Marco'), 'Marco', '«Marco» solo suo in anagrafica');
+eq(P('Clementi Chiara malato', 'Bianchi Chiara'), '', 'Bianchi Chiara non e «Clementi Chiara» (nome in comune)');
+eq(P('Clementi Chiara malato', 'Clementi Chiara'), 'Clementi Chiara', 'nome intero');
+eq(P('Chiara Clementi malato', 'Clementi Chiara'), 'Chiara Clementi', 'nome intero al contrario');
+eq(P('Clementi malato', 'Clementi Chiara'), 'Clementi', 'cognome unico in anagrafica');
+eq(P('Chiara malata', 'Clementi Chiara'), '', 'il solo nome di battesimo in comune non basta');
+eq(P('Morandini Andrea ferie', 'Rainaldi Andrea'), '', 'Rainaldi Andrea non e «Morandini Andrea ferie»');
+eq(P('De Lira Marco assente', 'De Lira Marco'), 'De Lira Marco', 'cognome doppio: nome intero');
+eq(P('Lima Paolo assente', 'De Lira Marco'), '', '«Lima» e anche di Lima Paolo: non basta');
+eq(P('Marco assente', 'De Lira Marco'), 'Marco', '«Marco» solo suo in anagrafica');
 eq(P('FIX3 Jollyrv Sara ND', 'FIX3 D Angelorv Pia'), '', 'prefisso in comune (come «RV-A»): non basta');
 eq(P('Rossì malato', 'Rossi Luca'), '', 'lettere accentate: «Rossì» non e «Rossi»');
 
 console.log('Togliere o riscrivere la voce');
 eq(
-  T('Clemente Chiara malato', 'Bianchi Chiara'),
-  'Clemente Chiara malato',
-  'cancellando Bianchi la voce di Clemente resta',
+  T('Clementi Chiara malato', 'Bianchi Chiara'),
+  'Clementi Chiara malato',
+  'cancellando Bianchi la voce di Clementi resta',
 );
 eq(
-  T('Clemente Chiara malato', 'Bianchi Chiara', 'Bianchi Chiara malato dal 10/01/2028 al 10/01/2028'),
-  'Clemente Chiara malato\nBianchi Chiara malato dal 10/01/2028 al 10/01/2028',
-  'la malattia di Bianchi si aggiunge, Clemente resta',
+  T('Clementi Chiara malato', 'Bianchi Chiara', 'Bianchi Chiara malato dal 10/01/2028 al 10/01/2028'),
+  'Clementi Chiara malato\nBianchi Chiara malato dal 10/01/2028 al 10/01/2028',
+  'la malattia di Bianchi si aggiunge, Clementi resta',
 );
 eq(
-  T('Molinari Andrea ferie', 'Raineri Andrea'),
-  'Molinari Andrea ferie',
-  'Raineri Andrea non toglie «Molinari Andrea ferie»',
+  T('Morandini Andrea ferie', 'Rainaldi Andrea'),
+  'Morandini Andrea ferie',
+  'Rainaldi Andrea non toglie «Morandini Andrea ferie»',
 );
 eq(
-  T('Raineri Andrea malato, Molinari Andrea ferie', 'Raineri Andrea'),
-  'Molinari Andrea ferie',
-  'si toglie solo Raineri Andrea',
+  T('Rainaldi Andrea malato, Morandini Andrea ferie', 'Rainaldi Andrea'),
+  'Morandini Andrea ferie',
+  'si toglie solo Rainaldi Andrea',
 );
 eq(
-  T('Raineri e Molinari assenti', 'Raineri Andrea'),
-  'Molinari assenti',
-  '«Raineri e Molinari»: si toglie solo il nome',
+  T('Rainaldi e Morandini assenti', 'Rainaldi Andrea'),
+  'Morandini assenti',
+  '«Rainaldi e Morandini»: si toglie solo il nome',
 );
 eq(
-  T('Raineri malato sostituito da Molinari', 'Raineri Andrea'),
-  'Raineri malato sostituito da Molinari',
-  'il frammento che nomina anche Molinari non si cancella',
+  T('Rainaldi malato sostituito da Morandini', 'Rainaldi Andrea'),
+  'Rainaldi malato sostituito da Morandini',
+  'il frammento che nomina anche Morandini non si cancella',
 );
 eq(
-  T('De Lima Marco assente', 'De Lima Marco', 'De Lima Marco malato dal 10/01/2028 al 11/01/2028'),
-  'De Lima Marco malato dal 10/01/2028 al 11/01/2028',
-  'De Lima Marco riscritto con il nome intero',
+  T('De Lira Marco assente', 'De Lira Marco', 'De Lira Marco malato dal 10/01/2028 al 11/01/2028'),
+  'De Lira Marco malato dal 10/01/2028 al 11/01/2028',
+  'De Lira Marco riscritto con il nome intero',
 );
-eq(T('Lima Paolo assente', 'De Lima Marco'), 'Lima Paolo assente', '«Lima Paolo» resta togliendo De Lima Marco');
+eq(T('Lima Paolo assente', 'De Lira Marco'), 'Lima Paolo assente', '«Lima Paolo» resta togliendo De Lira Marco');
 
 console.log('Particelle (riverifica 2, A-R1)');
-eq(P('Molinari Andrea malato del turno di notte', 'Del Prete Roberta'), '', '«del» non e Del Prete Roberta');
-eq(P('Rossi assente della mattina', 'Della Pace Jacopo'), '', '«della» non e Della Pace Jacopo');
-eq(P('Del Prete malata', 'Del Prete Roberta'), 'Del Prete', 'Del Prete: cognome intero unico');
-eq(P('Prete malata', 'Del Prete Roberta'), 'Prete', '«Prete» solo suo in anagrafica');
-eq(T('Molinari Andrea malato del turno di notte', 'Molinari Andrea'), '', 'cancellata nel Diario: la voce sparisce');
+eq(P('Morandini Andrea malato del turno di notte', 'Del Prato Roberta'), '', '«del» non e Del Prato Roberta');
+eq(P('Rossi assente della mattina', 'Della Pica Jacobo'), '', '«della» non e Della Pica Jacobo');
+eq(P('Del Prato malata', 'Del Prato Roberta'), 'Del Prato', 'Del Prato: cognome intero unico');
+eq(P('Prato malata', 'Del Prato Roberta'), 'Prato', '«Prato» solo suo in anagrafica');
+eq(T('Morandini Andrea malato del turno di notte', 'Morandini Andrea'), '', 'cancellata nel Diario: la voce sparisce');
 eq(
-  T('Molinari Andrea malato della notte, Della Pace Jacopo ferie', 'Molinari Andrea'),
-  'Della Pace Jacopo ferie',
-  'resta solo Della Pace Jacopo',
+  T('Morandini Andrea malato della notte, Della Pica Jacobo ferie', 'Morandini Andrea'),
+  'Della Pica Jacobo ferie',
+  'resta solo Della Pica Jacobo',
 );
 eq(
-  T('Molinari Andrea malato, sostituito da Della Pace', 'Molinari Andrea'),
-  'sostituito da Della Pace',
+  T('Morandini Andrea malato, sostituito da Della Pica', 'Morandini Andrea'),
+  'sostituito da Della Pica',
   'frammento a parte con il collega: resta',
 );
 eq(
-  T('Molinari Andrea malato sostituito da Della Pace Jacopo', 'Molinari Andrea'),
-  'Molinari Andrea malato sostituito da Della Pace Jacopo',
+  T('Morandini Andrea malato sostituito da Della Pica Jacobo', 'Morandini Andrea'),
+  'Morandini Andrea malato sostituito da Della Pica Jacobo',
   'stesso frammento con il nome intero di un collega: non si tocca',
 );
 
 (async () => {
   console.log('Percorso vero: Diario -> Rapporto (_diarioRapportoAllinea)');
-  rapporti['2028-01-10|PRESTO'] = 'Clemente Chiara malato dal 10/01/2028 al 12/01/2028';
+  rapporti['2028-01-10|PRESTO'] = 'Clementi Chiara malato dal 10/01/2028 al 12/01/2028';
   const orig = 'diario|PRESTO|2028-01-10';
   ctx.datiCache.push({
     id: 1,
@@ -203,14 +203,14 @@ eq(
   await ctx._diarioRapportoAllinea(orig, 'Bianchi Chiara', 'Malattia');
   eq(
     rapporti['2028-01-10|PRESTO'],
-    'Clemente Chiara malato dal 10/01/2028 al 12/01/2028\nBianchi Chiara malato dal 10/01/2028 al 10/01/2028',
-    'malattia di Bianchi Chiara nel Diario: Clemente Chiara resta nel Rapporto',
+    'Clementi Chiara malato dal 10/01/2028 al 12/01/2028\nBianchi Chiara malato dal 10/01/2028 al 10/01/2028',
+    'malattia di Bianchi Chiara nel Diario: Clementi Chiara resta nel Rapporto',
   );
   ctx.datiCache.length = 0; // Bianchi cancellata dal Diario
   await ctx._diarioRapportoAllinea(orig, 'Bianchi Chiara', 'Malattia');
   eq(
     rapporti['2028-01-10|PRESTO'],
-    'Clemente Chiara malato dal 10/01/2028 al 12/01/2028',
+    'Clementi Chiara malato dal 10/01/2028 al 12/01/2028',
     'cancellata nel Diario: via solo Bianchi Chiara',
   );
   rapporti['2028-01-11|NOTTE'] = 'FIX3 Jollyrv Sara non disponibile (ND) il 11/01/2028';
@@ -232,39 +232,39 @@ eq(
   ctx.datiCache.length = 0;
 
   console.log('Percorso vero: Piano -> Rapporto (_rapportoAggiungiAssenza)');
-  rapporti['2028-02-01|PRESTO'] = 'Molinari Andrea ferie';
-  await ctx._rapportoAggiungiAssenza('Raineri Andrea', '2028-02-01', '2028-02-02', '', 'M');
+  rapporti['2028-02-01|PRESTO'] = 'Morandini Andrea ferie';
+  await ctx._rapportoAggiungiAssenza('Rainaldi Andrea', '2028-02-01', '2028-02-02', '', 'M');
   eq(
     rapporti['2028-02-01|PRESTO'],
-    'Molinari Andrea ferie\nRaineri Andrea malato con certificato dal 01/02/2028 al 02/02/2028',
-    'M a Raineri Andrea nel Piano: «Molinari Andrea ferie» resta',
+    'Morandini Andrea ferie\nRainaldi Andrea malato con certificato dal 01/02/2028 al 02/02/2028',
+    'M a Rainaldi Andrea nel Piano: «Morandini Andrea ferie» resta',
   );
-  await ctx._rapportoAggiungiAssenza('Raineri Andrea', '2028-02-01', '2028-02-03', '', 'M');
+  await ctx._rapportoAggiungiAssenza('Rainaldi Andrea', '2028-02-01', '2028-02-03', '', 'M');
   eq(
     rapporti['2028-02-01|PRESTO'],
-    'Molinari Andrea ferie\nRaineri Andrea malato con certificato dal 01/02/2028 al 03/02/2028',
-    'M allungata: si riscrive la voce di Raineri, non quella di Molinari',
+    'Morandini Andrea ferie\nRainaldi Andrea malato con certificato dal 01/02/2028 al 03/02/2028',
+    'M allungata: si riscrive la voce di Rainaldi, non quella di Morandini',
   );
 
   console.log('Percorso vero: cancellata e rimessa (Cestino, Annulla)');
-  rapporti['2028-02-05|PRESTO'] = 'Molinari Andrea ferie';
+  rapporti['2028-02-05|PRESTO'] = 'Morandini Andrea ferie';
   const rec = {
-    nome: 'Raineri Andrea',
+    nome: 'Rainaldi Andrea',
     tipo: 'Malattia',
     testo: 'Assente per malattia dal 05/02/2028 al 06/02/2028 (2 giorni, da rapporto PRESTO del 05/02/2028)',
     reparto_dip: 'slots',
   };
-  eq(await ctx._rapportoTogliRegistrazione(rec), false, 'cancellata Raineri: niente da togliere (Molinari non e lui)');
-  eq(rapporti['2028-02-05|PRESTO'], 'Molinari Andrea ferie', 'la voce di Molinari resta');
+  eq(await ctx._rapportoTogliRegistrazione(rec), false, 'cancellata Rainaldi: niente da togliere (Morandini non e lui)');
+  eq(rapporti['2028-02-05|PRESTO'], 'Morandini Andrea ferie', 'la voce di Morandini resta');
   const o3 = await ctx._rapportoRimettiRegistrazione(rec);
-  eq(!!o3, true, 'rimessa Raineri: non risulta «gia presente» per la parola in comune');
+  eq(!!o3, true, 'rimessa Rainaldi: non risulta «gia presente» per la parola in comune');
   eq(
     rapporti['2028-02-05|PRESTO'],
-    'Molinari Andrea ferie, Raineri Andrea malato dal 2028-01-10 al 2028-01-11',
+    'Morandini Andrea ferie, Rainaldi Andrea malato dal 2028-01-10 al 2028-01-11',
     'rimessa con il nome intero',
   );
-  eq((await ctx._rapportoTogliRegistrazione(rec)) !== false, true, 'cancellata di nuovo: via Raineri');
-  eq(rapporti['2028-02-05|PRESTO'], 'Molinari Andrea ferie', 'e Molinari resta');
+  eq((await ctx._rapportoTogliRegistrazione(rec)) !== false, true, 'cancellata di nuovo: via Rainaldi');
+  eq(rapporti['2028-02-05|PRESTO'], 'Morandini Andrea ferie', 'e Morandini resta');
 
   console.log('\n' + passati + ' passati, ' + falliti + ' falliti');
   process.exit(falliti ? 1 : 0);

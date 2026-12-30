@@ -615,7 +615,7 @@ function _rappPeriodoFrammento(riga, rigaPulita, ds) {
   }
   return { inizio, fine };
 }
-// scelte = { "somma": "Somma Alfonso" }: nomi ambigui gia chiariti dall operatore
+// scelte = { "somma": "Soma Adolfo" }: nomi ambigui gia chiariti dall operatore
 // (un nome ambiguo senza scelta finisce in ops.ambigui e non si registra)
 function _analizzaAssenzeRapporto(assenzeText, ds, turno, scelte) {
   const _rappDateStr = new Date(ds + 'T12:00:00').toLocaleDateString('it-IT');
@@ -691,7 +691,7 @@ function _analizzaAssenzeRapporto(assenzeText, ds, turno, scelte) {
           _esistenti.map((e) => e.nome),
           scelte,
         );
-        // NOME AL CONTRARIO («Chiara Bianchi» = Bianchi Chiara, «Marco De Lima» = De Lima
+        // NOME AL CONTRARIO («Chiara Bianchi» = Bianchi Chiara, «Marco De Lira» = De Lira
         // Marco); se non c e nessuno in anagrafica non si crea niente (riverifica 2 A-R2: prima
         // nasceva una registrazione «Pinco Pallino» che il Piano non conosce)
         if (!_sc) {
@@ -1846,10 +1846,10 @@ function _rapportoOrigineDi(rec) {
 }
 // LA PERSONA NEL TESTO DEL RAPPORTO (riverifica A-N1, 23/10): il testo con cui il Rapporto
 // nomina il collaboratore «nome», come e scritto li; '' se non lo nomina. Vale il nome intero
-// (anche al contrario: «Chiara Clemente») oppure una parola del nome che in anagrafica e solo
+// (anche al contrario: «Chiara Clementi») oppure una parola del nome che in anagrafica e solo
 // sua (cognome unico). Una parola in comune con un collega non basta: prima bastava una
-// parola qualsiasi di 3 lettere e la malattia di «Bianchi Chiara» riscriveva «Clemente Chiara
-// malato», «Raineri Andrea» toglieva «Molinari Andrea ferie», un prefisso comune un altro.
+// parola qualsiasi di 3 lettere e la malattia di «Bianchi Chiara» riscriveva «Clementi Chiara
+// malato», «Rainaldi Andrea» toglieva «Morandini Andrea ferie», un prefisso comune un altro.
 const _RAPP_LETTERE = "A-Za-zÀ-ÖØ-öø-ÿ'’";
 function _rapportoEsc(w) {
   return String(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -1861,7 +1861,7 @@ function _rapportoTrovaNelTesto(testo, pezzo) {
   return m ? m[2] : '';
 }
 // parole del nome che lo possono riconoscere: almeno 3 lettere e non una particella («Del»,
-// «Della», «Dal»: in «malato del turno» non c e Del Prete Roberta, riverifica 2 A-R1)
+// «Della», «Dal»: in «malato del turno» non c e Del Prato Roberta, riverifica 2 A-R1)
 function _rapportoParoleDi(nome) {
   const part = typeof _NOMI_PARTICELLE !== 'undefined' ? _NOMI_PARTICELLE : ['di', 'da', 'de', 'del', 'della', 'dal'];
   return String(nome || '')
@@ -1887,7 +1887,7 @@ function _rapportoParolaNome(testo, nome) {
   );
   for (const p of _rapportoParoleDi(n)) {
     if (altri.some((c) => _rapportoParoleDi(c.nome).includes(p))) continue; // parola in comune
-    // con le particelle che la precedono nel nome («Del Prete»), se sono scritte anche li
+    // con le particelle che la precedono nel nome («Del Prato»), se sono scritte anche li
     const tutte = parole.map((w) => w.toLowerCase());
     const k = tutte.indexOf(p);
     let k0 = k;
@@ -1908,7 +1908,7 @@ function _rapportoParolaNome(testo, nome) {
 }
 // il frammento nomina (oltre a «nome», gia tolto: resto) un altro collaboratore? Lo si
 // riconosce come sempre: nome intero o cognome unico (A-R1: prima bastava una parola qualsiasi
-// del suo nome, anche «del» di «Del Prete»)
+// del suo nome, anche «del» di «Del Prato»)
 function _rapportoNominaAltri(resto, nome) {
   const lc = String(nome || '')
     .trim()
@@ -2028,7 +2028,7 @@ async function _rapportoRimettiRegistrazione(rec) {
     if (!riga) return false;
     const vecchio = _rapportoValoreCampo(riga, o.campo);
     if (_rapportoParolaNome(vecchio, rec.nome)) return false; // gia presente
-    // il nome intero (A-N1): la prima parola («De» di «De Lima Marco», un nome in comune con
+    // il nome intero (A-N1): la prima parola («De» di «De Lira Marco», un nome in comune con
     // un collega) non riconosceva piu la persona
     const parola = String(rec.nome).trim();
     let voce = '';
@@ -2058,8 +2058,8 @@ async function _rapportoCorreggiRegistrazione(rec, nomeVecchio, opz) {
     const riga = await _rapportoRiga(o);
     if (!riga) return false;
     const vecchio = _rapportoValoreCampo(riga, o.campo);
-    // il nome come e scritto nel Rapporto: intero se c e intero («Balliu Bledar assente» ->
-    // «Balliu Bledar malato con certificato»; prima restava solo «Balliu», controllo 23/10
+    // il nome come e scritto nel Rapporto: intero se c e intero («Baldoni Blerim assente» ->
+    // «Baldoni Blerim malato con certificato»; prima restava solo «Baldoni», controllo 23/10
     // D15), altrimenti la parola usata (chi scrive «Rossi malato» resta «Rossi»)
     const nomeIntero = String(nomeVecchio || rec.nome || '').trim();
     const mIntero = nomeIntero

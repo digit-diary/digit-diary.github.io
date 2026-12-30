@@ -195,7 +195,7 @@ function _aiAnonimizza(testo, nomi) {
       out = out.replace(_aiNomeRe(x), (t, a, m) => a + segna(p, m, true));
     }),
   );
-  // 2) cognome con particella ("Della Pace"): solo se scritto come un nome, "della pace" no
+  // 2) cognome con particella ("Della Pica"): solo se scritto come un nome, "della pace" no
   persone.forEach((p) =>
     p.v.composti.forEach((x) => {
       out = out.replace(_aiNomeRe(x), (t, a, m) =>

@@ -302,8 +302,8 @@ eq(R.giorniVacanzaSpettanti('2000-01-01', 2025).giorni, 39, 'anno dei venticinqu
 eq(R.giorniVacanzaSpettanti('2000-01-01', 2026).giorni, 35, 'dopo i venticinque: 35');
 eq(R.giorniVacanzaSpettanti('2000-01-01', 2030).giorni, 40, 'anno dei trenta anni = 40 (+5)');
 eq(R.giorniVacanzaSpettanti('2000-01-01', 2031).giorni, 35, 'dopo i trenta: 35');
-eq(R.giorniVacanzaSpettanti('2005-03-12', 2025).giorni, 38, 'esempio Giannace: 20 anni nel 2025 = 38');
-eq(R.giorniVacanzaSpettanti('2005-03-12', 2026).giorni, 35, 'esempio Giannace: nel 2026 di nuovo 35');
+eq(R.giorniVacanzaSpettanti('2005-03-12', 2025).giorni, 38, 'esempio Giannelli: 20 anni nel 2025 = 38');
+eq(R.giorniVacanzaSpettanti('2005-03-12', 2026).giorni, 35, 'esempio Giannelli: nel 2026 di nuovo 35');
 eq(R.giorniVacanzaSpettanti('2000-01-01', 2016).bonus, 0, 'a 16 anni nessun giorno in piu');
 eq(R.giorniVacanzaSpettanti('2000-01-01', 2026).voci.length, 0, 'nessuna voce di anzianita fuori dagli anni giusti');
 eq(R.giorniVacanzaSpettanti('2000-01-01', 2025).voci[0].anni, 25, 'nell anno dei 25 anni la voce e quella dei 25 anni');
@@ -588,9 +588,9 @@ eq(
 // scelto per nome: idoneo anche se la funzione da sola non lo permetterebbe (SUP che fa accoglienza)
 const RC2 = RC.concat([{ tipo_regola: 'funzione_turni_giorni', valore: 'SUP:Z*,L1,9:0,1,2,3' }]);
 const tS31 = { codice: 'S31', gruppo: 'ACCOGLIENZA' };
-const RC3 = RC2.concat([{ tipo_regola: 'turni_solo_collaboratori', valore: 'S31:SAPIO MATTIA' }]);
+const RC3 = RC2.concat([{ tipo_regola: 'turni_solo_collaboratori', valore: 'S31:SAVIO MATTIA' }]);
 eq(
-  R.violazioneFunzioneTurno({ nome: 'Sapio Mattia', funzione: 'SUP' }, tS31, 2, RC3),
+  R.violazioneFunzioneTurno({ nome: 'Savio Mattia', funzione: 'SUP' }, tS31, 2, RC3),
   null,
   'SUP scelto per S31 il martedi: ok',
 );
@@ -601,7 +601,7 @@ eq(
 );
 eq(
   R.idoneoPerTurno(
-    { nome: 'Sapio Mattia', funzione: 'SUP' },
+    { nome: 'Savio Mattia', funzione: 'SUP' },
     tS31,
     Object.assign(ctxSt([]), {
       settoriDi: () => [],
@@ -614,7 +614,7 @@ eq(
 );
 eq(
   R.idoneoPerTurno(
-    { nome: 'Sapio Mattia', funzione: 'SUP', turni_bloccati: 'S31' },
+    { nome: 'Savio Mattia', funzione: 'SUP', turni_bloccati: 'S31' },
     tS31,
     Object.assign(ctxSt([]), { settoriDi: () => [], regoleTurnoFunzione: () => RC3 }),
   ),

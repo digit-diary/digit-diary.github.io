@@ -4806,7 +4806,7 @@ function briefPausaInsRiga(base, r) {
 }
 // ---------- pause e cambi: coerenza tra le colonne (slots) ----------
 // Ogni colonna e un blocco: intestazione con la postazione (S3) e il nome, poi le
-// righe postazione + orario. La PAUSA di S3 nella colonna di Sassi e la riga "S3"
+// righe postazione + orario. La PAUSA di S3 nella colonna di Salvi e la riga "S3"
 // nella colonna di chi gli da il cambio devono avere lo stesso orario.
 function _pbOra(min) {
   // stile Excel: la fascia 24:00-24:59 si scrive 24.xx

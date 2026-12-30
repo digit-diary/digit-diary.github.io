@@ -5,8 +5,8 @@ const path = require('path');
 const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'moduli-testi.js'), 'utf8');
 const persone = [
   'Somma Alberto',
-  'Del Prete Carla',
-  'Della Pace Bruno',
+  'Del Prato Carla',
+  'Della Pica Bruno',
   'Bianchi Nora',
   'Asta Piero',
   'Verdi Luca',
@@ -44,7 +44,7 @@ eq(
   'parole comuni intatte',
 );
 eq(M.r(an), caso, 'andata e ritorno identica');
-eq(giro('la somma della pace del prete', []), 'la somma della pace del prete', 'tutte minuscole: niente nomi');
+eq(giro('la somma della pica del prato', []), 'la somma della pica del prato', 'tutte minuscole: niente nomi');
 eq(
   M.a('Ha telefonato Somma alle 21', []),
   'Ha telefonato [COLLABORATORE] alle 21',
@@ -57,7 +57,7 @@ eq(
 );
 eq(M.a('Somma totale di cassa', []), 'Somma totale di cassa', 'a inizio frase e la parola comune');
 eq(
-  M.a('Il collega Della Pace era assente, Del Prete no', []),
+  M.a('Il collega Della Pica era assente, Del Prato no', []),
   'Il collega [COLLABORATORE 2] era assente, [COLLABORATORE] no',
   'cognomi con particella',
 );

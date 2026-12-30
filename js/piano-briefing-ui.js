@@ -413,7 +413,7 @@ function _briefComponi(pianoRighe) {
       : {};
   (pianoRighe || []).forEach((r) => {
     // regola multi-reparto: si finisce nel briefing del REPARTO DEL TURNO,
-    // non del reparto d'origine (Balliu con X1 valet → solo briefing valet,
+    // non del reparto d'origine (Baldoni con X1 valet → solo briefing valet,
     // mai in quello slots). Niente fallback sui turni degli altri reparti.
     const t = _pianoTurniReparto().find((x) => x.codice === r.codice);
     // stesso CODICE usato da due reparti (es. "9" esiste sia in slots sia in
@@ -468,12 +468,12 @@ function _briefComponi(pianoRighe) {
   return righe;
 }
 // COGNOME DAL NOME DELL ANAGRAFICA («Cognome Nome», convenzione del casino): il cognome e
-// la prima parola, con le particelle che lo compongono (Di Tullio, Della Pace, De Lima,
-// Da Costa, Lucas De Andrade) e senza le iniziali puntate (H. Scappaldi -> Scappaldi).
-// Prima si prendeva «tutto tranne l ultima parola»: Cerrato Lorenzo Mattia diventava
-// CERRATO LORENZO e Troncao Camilo Hugo Miguel TRONCAO CAMILO HUGO (controllo 23/10, D29).
-// I nomi scritti al contrario nell anagrafica (Nicole Marchitelli) non si possono
-// riconoscere: vanno corretti nell anagrafica (Marchitelli Nicole).
+// la prima parola, con le particelle che lo compongono (Di Tulio, Della Pica, De Lira,
+// Da Costa, Lucas De Andrada) e senza le iniziali puntate (H. Scarpelli -> Scarpelli).
+// Prima si prendeva «tutto tranne l ultima parola»: Cerruti Lorenzo Mattia diventava
+// CERRUTI LORENZO e Trincado Carlos Hugo Miguel TRINCADO CARLOS HUGO (controllo 23/10, D29).
+// I nomi scritti al contrario nell anagrafica (Nicole Marchionni) non si possono
+// riconoscere: vanno corretti nell anagrafica (Marchionni Nicole).
 const _COGNOME_PARTICELLE = new Set([
   'di',
   'de',
@@ -507,7 +507,7 @@ const _COGNOME_PARTICELLE = new Set([
 ]);
 function _cognomeParti(nomeFull) {
   // cognome scelto in Controlla il sistema › Coerenza Diario/Piano (nomi scritti al contrario
-  // o di piu parole: Nicole Marchitelli -> MARCHITELLI), impostazione cognomi_foglio
+  // o di piu parole: Nicole Marchionni -> MARCHIONNI), impostazione cognomi_foglio
   const scelto =
     typeof window !== 'undefined' && window._cognomiFoglio && window._cognomiFoglio[String(nomeFull || '').trim()];
   if (scelto) {
@@ -528,7 +528,7 @@ function _cognomeParti(nomeFull) {
   const cog = [];
   while (i < p.length - 1 && part(p[i])) cog.push(p[i++]);
   if (i < p.length) cog.push(p[i++]);
-  // particella dentro un cognome doppio (Lucas De Andrade): fino alla parola che la segue
+  // particella dentro un cognome doppio (Lucas De Andrada): fino alla parola che la segue
   while (i < p.length - 1 && part(p[i])) cog.push(p[i++], p[i++]);
   const resto = p.slice(i).filter((w) => !iniziale(w));
   if (!cog.length) return { cognome: String(nomeFull || '').trim(), proprio: '' };
@@ -793,7 +793,7 @@ async function _renderPianoBriefingTab() {
   const rep = _pianoReparto();
   const [salvati, pianoRighe, pauseCfg, colonneCfg] = await Promise.all([
     secGet('piano_briefing?data=eq.' + dstr + '&reparto_dip=eq.' + rep),
-    // senza filtro reparto: i multi-reparto (es. Balliu) entrano nel briefing
+    // senza filtro reparto: i multi-reparto (es. Baldoni) entrano nel briefing
     // del reparto del TURNO che fanno quel giorno; _briefComponi filtra per turno
     secGet('piano?data=eq.' + dstr),
     getImp('piano_pause_cfg'),
@@ -1433,7 +1433,7 @@ if (!window._pianoUnloadBound) {
   });
 }
 // NOME SCRITTO A MANO (segnalazione del titolare 11/12/2026: riscritti a mano due C8,
-// generando le pause Zanotti usciva in rosso). La riga del piano e collegata alla persona
+// generando le pause Zanella usciva in rosso). La riga del piano e collegata alla persona
 // (nomeFull); scrivendo nella casella il collegamento si perdeva e il solo cognome non
 // bastava a ritrovarla: senza Formazione, "non trovato" e pause sbagliate. Ora, quando si
 // esce dalla casella, il nome scritto si ricollega alla persona: nome intero (anche al

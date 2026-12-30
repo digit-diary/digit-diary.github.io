@@ -17,10 +17,10 @@
 // Ogni prova dice cosa ha visto e se il DIFETTO c e. Dati: dicembre 2026 / gennaio 2027.
 // Le celle toccate si salvano prima e si rimettono dopo ogni prova (trigger spenti, lo
 // storico non si sporca); registrazioni, moduli, punti e promemoria delle prove si tolgono.
-const puppeteer = require('/Users/bushi/DiarioProvaLocale/node_modules/puppeteer-core');
+const puppeteer = require('/Users/busca/DiarioProvaLocale/node_modules/puppeteer-core');
 const { execSync } = require('child_process');
 const fs = require('fs');
-const PSQL = '/Users/bushi/DiarioProvaLocale/psql.sh';
+const PSQL = '/Users/busca/DiarioProvaLocale/psql.sh';
 const sql = (q) => execSync(PSQL + ' -Atq -v ON_ERROR_STOP=1', { input: q, maxBuffer: 512 * 1024 * 1024 }).toString().trim();
 const att = (ms) => new Promise((r) => setTimeout(r, ms));
 const MODO = process.argv[2] === 'vecchio' ? 'vecchio' : 'nuovo';
@@ -203,7 +203,7 @@ const DIC = "data between '2026-12-01' and '2026-12-31'";
 
 // 1. scrittura persa: un collega svuota la cella, l altro PC scrive sulla vista vecchia
 PROVE.p1a = async (A, B) => {
-  const N = 'Bernasconi Bintou';
+  const N = 'Bernardoni Binta';
   const D = '2026-12-05';
   const filtro = 'collaboratore=' + q(N) + ' and data=' + q(D);
   const salv = salvaCelle(filtro);
@@ -229,7 +229,7 @@ PROVE.p1a = async (A, B) => {
 };
 // 1b. un collega cambia la cella, l altro PC la riscrive sopra senza saperlo
 PROVE.p1b = async (A, B) => {
-  const N = 'Bernasconi Bintou';
+  const N = 'Bernardoni Binta';
   const D = '2026-12-06';
   const filtro = 'collaboratore=' + q(N) + ' and data=' + q(D);
   const salv = salvaCelle(filtro);
@@ -250,7 +250,7 @@ PROVE.p1b = async (A, B) => {
 };
 // 2. inserimento con chiave doppia: A vede la cella vuota, B ci mette una V protetta
 PROVE.p2 = async (A, B) => {
-  const N = 'Bernasconi Bintou';
+  const N = 'Bernardoni Binta';
   const D = '2027-01-12';
   const filtro = 'collaboratore=' + q(N) + ' and data=' + q(D);
   const salv = salvaCelle(filtro);
@@ -288,7 +288,7 @@ PROVE.p2 = async (A, B) => {
 };
 // 3a. Annulla del Piano: cella di un collega (non toccata dall operazione) riportata indietro
 PROVE.p3a = async (A, B) => {
-  const N = 'Zanotti Italo';
+  const N = 'Zanella Italo';
   const filtro = 'collaboratore=' + q(N) + " and data in ('2026-12-02','2026-12-03')";
   const salv = salvaCelle(filtro);
   try {
@@ -311,7 +311,7 @@ PROVE.p3a = async (A, B) => {
 };
 // 3b. Annulla del Piano: cella dell operazione cambiata poi dal collega -> si deve chiedere
 PROVE.p3b = async (A, B) => {
-  const N = 'Zanotti Italo';
+  const N = 'Zanella Italo';
   const D = '2026-12-08';
   const filtro = 'collaboratore=' + q(N) + ' and data=' + q(D);
   const salv = salvaCelle(filtro);
@@ -339,7 +339,7 @@ PROVE.p3b = async (A, B) => {
 };
 // 3c. Annulla interrotto a meta (rete): le celle non devono restare cancellate
 PROVE.p3c = async (A) => {
-  const N = 'Zanotti Italo';
+  const N = 'Zanella Italo';
   const D = '2026-12-09';
   const filtro = 'collaboratore=' + q(N) + ' and data=' + q(D);
   const salv = salvaCelle(filtro);
@@ -367,7 +367,7 @@ PROVE.p3c = async (A) => {
 // 3d. Rinuncia alla bozza: riportava indietro tutto il mese senza controlli
 PROVE.p3d = async (A, B) => {
   const filtro = "reparto_dip='slots' and " + DIC;
-  const N = 'Cenci Yari';
+  const N = 'Censi Yari';
   const D = '2026-12-09';
   const filtroB = 'collaboratore=' + q(N) + ' and data=' + q(D);
   const salv = salvaCelle(filtro);
@@ -398,7 +398,7 @@ PROVE.p3d = async (A, B) => {
     const m = await msg(A);
     const db = cella(N, D);
     const nC1 = sql("select count(*) from piano where " + filtro + " and codice='C' and generato");
-    esito('p3d', 'A genera la bozza di dicembre, B scrive S1 a Cenci 09.12, A rinuncia alla bozza', db.codice !== 'S1' || nC1 !== nC0, [
+    esito('p3d', 'A genera la bozza di dicembre, B scrive S1 a Censi 09.12, A rinuncia alla bozza', db.codice !== 'S1' || nC1 !== nC0, [
       'cella di B: ' + db.codice + ' (atteso S1) · C della bozza: prima ' + nC0 + ', durante ' + durante + ', dopo ' + nC1,
       'messaggi A: ' + JSON.stringify(m.slice(-4)),
     ]);
@@ -415,8 +415,8 @@ PROVE.p3d = async (A, B) => {
 // 4a. Scambio turno interrotto a meta
 PROVE.p4a = async (A) => {
   const D = '2026-12-12';
-  const N1 = 'Bernasconi Bintou'; // S7
-  const N2 = 'Zanotti Italo'; // C5
+  const N1 = 'Bernardoni Binta'; // S7
+  const N2 = 'Zanella Italo'; // C5
   const filtro = 'data=' + q(D) + ' and collaboratore in (' + q(N1) + ',' + q(N2) + ')';
   const salv = salvaCelle(filtro);
   try {
@@ -465,7 +465,7 @@ PROVE.p4a = async (A) => {
 };
 // 4b. Copertura malattia interrotta a meta
 PROVE.p4b = async (A) => {
-  const N = 'Cenci Yari';
+  const N = 'Censi Yari';
   const filtro = "reparto_dip='slots' and data between '2026-12-08' and '2026-12-11'";
   const salv = salvaCelle(filtro);
   try {
@@ -531,7 +531,7 @@ PROVE.p4b = async (A) => {
   } finally {
     await smettiInterrompi(A).catch(() => {});
     rimettiCelle(filtro, salv);
-    pulisciAltro(['Cenci Yari']);
+    pulisciAltro(['Censi Yari']);
     sql("delete from punti_eventi where id > " + MAX.punti + " and azione = 'copertura'");
   }
 };
@@ -618,11 +618,11 @@ async function provaMalattia(A, prova, N, D, comeMettere) {
     pulisciAltro([N]);
   }
 }
-PROVE.p6a = (A) => provaMalattia(A, 'p6a', 'Cenci Yari', '2026-12-11', 'diario'); // C della bozza, nota "Compleanno"
-PROVE.p6b = (A) => provaMalattia(A, 'p6b', 'Zanotti Italo', '2026-12-10', 'mano'); // C della bozza
+PROVE.p6a = (A) => provaMalattia(A, 'p6a', 'Censi Yari', '2026-12-11', 'diario'); // C della bozza, nota "Compleanno"
+PROVE.p6b = (A) => provaMalattia(A, 'p6b', 'Zanella Italo', '2026-12-10', 'mano'); // C della bozza
 // 7a. generazione automatica mentre una scrittura a mano aspetta una risposta
 PROVE.p7a = async (A) => {
-  const N = 'Maksuti Halil';
+  const N = 'Maksimi Halim';
   const D = '2026-12-10';
   const filtro = 'collaboratore=' + q(N) + ' and data=' + q(D);
   const salv = salvaCelle(filtro);
@@ -681,7 +681,7 @@ PROVE.p7b = async (A) => {
 };
 // 8. senza rete: un messaggio solo, nessun passo di Annulla
 PROVE.p8 = async (A) => {
-  const N = 'Bernasconi Bintou';
+  const N = 'Bernardoni Binta';
   const D = '2026-12-07';
   const filtro = 'collaboratore=' + q(N) + ' and data=' + q(D);
   const salv = salvaCelle(filtro);
@@ -712,7 +712,7 @@ PROVE.p8 = async (A) => {
 (async () => {
   console.log('PROVE PIU PC · codice ' + MODO + ' (' + BASE + ')');
   const copia = salvaCelle("data between '2026-12-01' and '2027-01-31'");
-  fs.writeFileSync('/Users/bushi/DiarioProvaLocale/strumenti/check_generazione/multipc_backup/ultima_partenza.json', copia);
+  fs.writeFileSync('/Users/busca/DiarioProvaLocale/strumenti/check_generazione/multipc_backup/ultima_partenza.json', copia);
   segnaMassimi();
   browser = await puppeteer.launch({
     executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',

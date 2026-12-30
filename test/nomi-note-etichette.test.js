@@ -1,8 +1,8 @@
 /**
  * Controllo 23/10/2026 (difetti D13, D14, D15, D29, D32), senza browser e senza database:
  *  - _cognomeParti / _cognomeDi (js/piano-briefing-ui.js): il cognome nel briefing, nelle
- *    pause, nei bigliettini e nelle etichette di Annulla (Di Tullio, Della Pace, Cerrato
- *    Lorenzo Mattia -> Cerrato, H. Scappaldi -> Scappaldi);
+ *    pause, nei bigliettini e nelle etichette di Annulla (Di Tulio, Della Pica, Cerruti
+ *    Lorenzo Mattia -> Cerruti, H. Scarpelli -> Scarpelli);
  *  - _briefTestoSu: testo bianco sul rosso pieno del coordinatore, nero sui colori chiari;
  *  - _pianoNotaCopre (js/piano-cambi.js): niente «Ex - - copre» sulla cella vuota;
  *  - _etichettaCorta (js/moduli.js): etichetta di Annulla tagliata a parola intera;
@@ -48,12 +48,12 @@ vm.runInContext(
 const T = ctx.T;
 
 console.log('Cognomi (D15, D29)');
-eq(T._cognomeDi('Di Tullio Ivano'), 'Di Tullio', 'particella in testa');
-eq(T._cognomeDi('Della Pace Jacopo'), 'Della Pace', 'Della');
-eq(T._cognomeDi('Cerrato Lorenzo Mattia'), 'Cerrato', 'due nomi propri');
-eq(T._cognomeDi('Troncao Camilo Hugo Miguel'), 'Troncao', 'tre nomi propri');
-eq(T._cognomeDi('Lucas De Andrade Basso Caroline'), 'Lucas De Andrade', 'particella dentro il cognome');
-eq(T._cognomeDi('H. Scappaldi Barbara'), 'Scappaldi', 'iniziale puntata davanti');
+eq(T._cognomeDi('Di Tulio Ivano'), 'Di Tulio', 'particella in testa');
+eq(T._cognomeDi('Della Pica Jacobo'), 'Della Pica', 'Della');
+eq(T._cognomeDi('Cerruti Lorenzo Mattia'), 'Cerruti', 'due nomi propri');
+eq(T._cognomeDi('Trincado Carlos Hugo Miguel'), 'Trincado', 'tre nomi propri');
+eq(T._cognomeDi('Lucas De Andrada Basso Caroline'), 'Lucas De Andrada', 'particella dentro il cognome');
+eq(T._cognomeDi('H. Scarpelli Barbara'), 'Scarpelli', 'iniziale puntata davanti');
 eq(T._cognomeDi('Da Costa F. Cristiana'), 'Da Costa', 'iniziale in mezzo');
 eq(T._cognomeDi('Rossi'), 'Rossi', 'una parola');
 eq(T._cognomeParti('Bianchi Mario Luca').proprio, 'Mario Luca', 'nome proprio');
@@ -68,19 +68,19 @@ eq(T._briefTestoSu('#95E06C'), '#000', 'verde chiaro: nero');
 eq(T._briefTestoSu(''), '#000', 'senza colore: nero');
 
 console.log('Nota di chi copre (D14)');
-const vuota = T._pianoNotaCopre('', 'Balliu Bledar', false, 'Admin');
-eq(vuota, 'Era vuota - copre Balliu Bledar (malattia) - Admin', 'cella vuota');
+const vuota = T._pianoNotaCopre('', 'Baldoni Blerim', false, 'Admin');
+eq(vuota, 'Era vuota - copre Baldoni Blerim (malattia) - Admin', 'cella vuota');
 ok(!/Ex - -/.test(vuota), 'niente «Ex - -»');
-ok(T._pianoCopreMalattiaDi({ commento: vuota }, 'Balliu Bledar'), 'la copertura si ritrova dalla nota');
+ok(T._pianoCopreMalattiaDi({ commento: vuota }, 'Baldoni Blerim'), 'la copertura si ritrova dalla nota');
 eq(
-  T._pianoNotaCopre('C', 'Balliu Bledar', 'ASS', 'Admin'),
-  'Ex C - copre Balliu Bledar (assenza) - Admin',
+  T._pianoNotaCopre('C', 'Baldoni Blerim', 'ASS', 'Admin'),
+  'Ex C - copre Baldoni Blerim (assenza) - Admin',
   'con sigla',
 );
 
 console.log('Etichetta di Annulla (D13)');
 const lungo =
-  'Balliu Bledar · Certificato medico dal 16/03/2027 al 17/03/2027 (2 giorni) ricevuto il 23.10.2026: 2 giorni del piano in malattia (M)';
+  'Baldoni Blerim · Certificato medico dal 16/03/2027 al 17/03/2027 (2 giorni) ricevuto il 23.10.2026: 2 giorni del piano in malattia (M)';
 const c = T._etichettaCorta(lungo, 110);
 ok(c.length <= 111 && /…$/.test(c), 'accorciata con «…»');
 ok(!/ricev…$/.test(c) && lungo.startsWith(c.slice(0, -1)), 'tagliata a parola intera: ' + c);

@@ -59,12 +59,12 @@ const CAP =
   const p = { nome: 'Rossi Mario', anno: 2026, aree: { a: 3 } };
   const r = f(
     p,
-    { valutatore: 'Pisano Pamela', data_valutazione: '2026-09-03', sintesi: 'x' },
+    { valutatore: 'Pisani Pamela', data_valutazione: '2026-09-03', sintesi: 'x' },
     'Admin',
     '2026-10-23',
     'slots',
   );
-  eq([r.valutatore, r.data_valutazione], ['Pisano Pamela', '2026-09-03'], 'B1 valutatore e data del file restano');
+  eq([r.valutatore, r.data_valutazione], ['Pisani Pamela', '2026-09-03'], 'B1 valutatore e data del file restano');
   eq([r.aree.a, r.reparto_dip, r.sintesi], [3, 'slots', 'x'], 'B1 aree, settore e testi');
   const r2 = f(p, {}, 'Admin', '2026-10-23', 'slots');
   eq([r2.valutatore, r2.data_valutazione], ['Admin', '2026-10-23'], 'B1 file senza valutatore/data: chi importa, oggi');
@@ -357,7 +357,7 @@ const help = leggi('maison-helpers.js');
       pezzo(utils, 'function _nomeSimileDist(') +
       'return _nomeSimileDist;',
   )();
-  eq(f('Kaya Sevina', 'Bujic Nada') > 2, true, 'B14 Kaya Sevina non propone Bujic Nada');
+  eq(f('Kara Selina', 'Buric Nada') > 2, true, 'B14 Kara Selina non propone Buric Nada');
   eq(f('Rossi Mrio', 'Rossi Mario') <= 2, true, 'B14 errore di battitura nel nome proposto');
   eq(f('Rossi', 'Rossi Mario'), 0, 'B14 solo cognome proposto');
   eq(f('Sala', 'Sula Marco') <= 2, true, 'B14 una lettera su 4 ammessa');

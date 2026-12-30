@@ -862,9 +862,7 @@ function renderModuliRespUI() {
   if (!el) return;
   let html = '';
   getReparti().forEach((r) => {
-    const v =
-      (moduliRespCfg && moduliRespCfg[r.key]) ||
-      (typeof MODULI_RESP_DEFAULT !== 'undefined' ? MODULI_RESP_DEFAULT[r.key] || '' : '');
+    const v = (moduliRespCfg && moduliRespCfg[r.key]) || '';
     html +=
       '<div class="tipo-item"><div class="tipo-item-name" style="min-width:120px">' +
       escP(r.label) +

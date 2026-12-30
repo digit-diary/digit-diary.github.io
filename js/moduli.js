@@ -383,13 +383,12 @@ function _moduloScadenza(valore, tipo, testi) {
 // Responsabile di settore proposto nei moduli: personalizzabile per reparto in
 // Impostazioni. Prima il nome era scritto fisso dentro il programma, quindi
 // ogni settore si trovava davanti il responsabile di un altro.
-const MODULI_RESP_DEFAULT = { slots: 'Sig.ra Fertitta Lara' };
 function moduloRespSettore(rep) {
   const cfg = (typeof moduliRespCfg !== 'undefined' && moduliRespCfg) || {};
   const k = rep || (typeof currentReparto !== 'undefined' ? currentReparto : 'slots');
   const v = cfg[k];
   if (v != null && String(v).trim()) return String(v).trim();
-  return MODULI_RESP_DEFAULT[k] || '';
+  return ''; // nessun nome nel programma: si scrive in Impostazioni
 }
 // UN CLIC ALLA VOLTA (controllo moduli 11/12/2026): il doppio clic su Genera PDF salvava il
 // modulo due volte (due righe, due voci nel registro, conteggi e avvisi doppi)
@@ -1861,7 +1860,7 @@ async function salvaRinominaCollaboratore(vecchio) {
 }
 // ===== COPERTURA ALTRI SETTORI =====
 // Il collaboratore appartiene al SUO settore; se serve puo' coprire i buchi
-// in altri settori (es. Balliu Foboslot che copre al Valet). Non si divide la
+// in altri settori (es. Baldoni Foboslot che copre al Valet). Non si divide la
 // percentuale del contratto: si dichiara solo dove puo' andare, con che
 // limiti e se lavora accompagnato.
 function _coperturaDi(c) {
@@ -3021,7 +3020,7 @@ function acFiltra(inputId, dropId) {
   if (!inp || !drop) return;
   const v = inp.value.toLowerCase(),
     nomi = getNomiLista();
-  // «sig.ra bujic», «nada bujic»: senza titolo e in qualsiasi ordine
+  // «sig.ra buric», «nada buric»: senza titolo e in qualsiasi ordine
   const parole = _aiSenzaTitolo(v).split(' ').filter(Boolean);
   const filtrati = nomi.filter((n) => parole.every((p) => n.toLowerCase().includes(p)));
   if (!filtrati.length) {

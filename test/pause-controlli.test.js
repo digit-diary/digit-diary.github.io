@@ -59,7 +59,7 @@ const base = foglio([
   {
     base: 1,
     post: 'S1',
-    nome: 'BUJIC',
+    nome: 'BURIC',
     orario: '14.00 - 21.00',
     righe: [
       ['C0', '14.00 - 14.30'],
@@ -92,7 +92,7 @@ const base = foglio([
 const bl = PC.blocchi(base);
 eq(
   bl.map((b) => b.post + ':' + b.nome + ':' + b.righe.length),
-  ['S1:BUJIC:11', 'S5:ROSSI:5'],
+  ['S1:BURIC:11', 'S5:ROSSI:5'],
   'due colonne lette con intestazione e righe',
 );
 
@@ -106,7 +106,7 @@ const biglietto = [
   },
 ];
 const due = [
-  persona('BUJIC', 'S1', '14.00', '21.00', [30, 15]),
+  persona('BURIC', 'S1', '14.00', '21.00', [30, 15]),
   persona('ROSSI', 'S5', '17.00', '02.00', [30, 15, 15]),
   persona('VERDI', 'R22', '11.40', '20.00', [30, 15, 15]),
   persona('NERI', 'R22', '11.40', '20.00', [30, 15, 15]),
@@ -146,7 +146,7 @@ const conPer = foglio([
   {
     base: 1,
     post: 'S3',
-    nome: 'SASSI',
+    nome: 'SALVI',
     righe: [
       ['C15', '20.30 - 21.00'],
       ['C15', '23.30 - 23.45', { per: 'BIANCHI' }],
@@ -206,7 +206,7 @@ const r8 = foglio([
   {
     base: 4,
     post: 'S3',
-    nome: 'SASSI',
+    nome: 'SALVI',
     righe: [
       ['R8', '23.30 - 24.00'],
       ['R8', '01.45 - 02.00'],
@@ -223,14 +223,14 @@ const r8 = foglio([
     ],
   },
 ]);
-const tepe = [persona('TEPE', 'R8', '20.00', '05.10', [30, 15, 15]), persona('SASSI', 'S3', '20.00', '02.00', [])];
+const tepe = [persona('TEPE', 'R8', '20.00', '05.10', [30, 15, 15]), persona('SALVI', 'S3', '20.00', '02.00', [])];
 eq(
   pause(PC.pausePersone(r8, tepe), 'TEPE'),
   ['23.30-24.00', '01.45-02.00', '03.30-03.45'],
   'R8 con colonna di notte: le pause date da S3 prima contano',
 );
 const attaccate = foglio([
-  { base: 4, post: 'S3', nome: 'SASSI', righe: [['R8', '01.45 - 02.00']] },
+  { base: 4, post: 'S3', nome: 'SALVI', righe: [['R8', '01.45 - 02.00']] },
   {
     base: 4,
     post: 'R8',
@@ -328,14 +328,14 @@ ok(
   'buchi vicini: un avviso solo, ' + (unico[0] || {}).testo,
 );
 
-console.log('\nCassa venerdi e sabato: due che danno le pause (03.10, De Lima)');
+console.log('\nCassa venerdi e sabato: due che danno le pause (03.10, De Lira)');
 // CD 03 da le pause a tutte le casse dalle 21.00; CD 07 (C8) ha la sua colonna solo dalle
 // 01.45: le sue pause prima le riceve da CD 03 nelle righe C8 (l altra riga C8 e dell altro C8)
 const casse = foglio([
   {
     base: 7,
     post: 'CD 03',
-    nome: 'CARLAJOY',
+    nome: 'CARLAMAY',
     righe: [
       ['C5', '21.00 - 21.30'],
       ['C8', '22.30 - 23.00'],
@@ -352,7 +352,7 @@ const casse = foglio([
   {
     base: 4,
     post: 'CD 07',
-    nome: 'DE LIMA',
+    nome: 'DE LIRA',
     righe: [
       ['C5', '01.45 - 02.00'],
       ['PAUSA', '02.15 - 02.30'],
@@ -361,18 +361,18 @@ const casse = foglio([
   },
 ]);
 const cassieri = [
-  persona('CARLAJOY', 'C8', '20.50', '05.00', [30, 15, 15]),
-  persona('DE LIMA', 'C8', '20.50', '05.10', [30, 15, 15]),
+  persona('CARLAMAY', 'C8', '20.50', '05.00', [30, 15, 15]),
+  persona('DE LIRA', 'C8', '20.50', '05.10', [30, 15, 15]),
   persona('BIANCHI M.', 'C8', '20.50', '05.00', [30, 15, 15]),
 ];
 const ppC = PC.pausePersone(casse, cassieri);
-eq(pause(ppC, 'DE LIMA'), ['22.30-23.00', '01.00-01.15', '02.15-02.30'], 'CD 07: le pause date da CD 03 sono sue');
-eq(pause(ppC, 'CARLAJOY'), ['23.30-24.00', '01.30-01.45', '02.45-03.00'], 'CD 03: le sue pause restano le sue');
+eq(pause(ppC, 'DE LIRA'), ['22.30-23.00', '01.00-01.15', '02.15-02.30'], 'CD 07: le pause date da CD 03 sono sue');
+eq(pause(ppC, 'CARLAMAY'), ['23.30-24.00', '01.30-01.45', '02.45-03.00'], 'CD 03: le sue pause restano le sue');
 const avC = PC.controlla(casse, cassieri);
 eq(
   avC.map((x) => x.testo),
   [],
-  'nessun avviso: De Lima non e piu rosso, le righe C8 in piu restano rotazioni',
+  'nessun avviso: De Lira non e piu rosso, le righe C8 in piu restano rotazioni',
 );
 ok(ppC['BIANCHI M.'].rotazione, 'il C8 senza colonna resta una rotazione (non si controlla)');
 
@@ -381,7 +381,7 @@ const casseSala = foglio([
   {
     base: 7,
     post: 'CD 03',
-    nome: 'CARLAJOY',
+    nome: 'CARLAMAY',
     righe: [
       ['C5', '21.00 - 21.30'],
       ['S5', '24.00 - 24.15'],
@@ -392,7 +392,7 @@ const casseSala = foglio([
 const conSala = cassieri.concat([persona('ROSSI', 'S5', '20.00', '04.00', [30, 15])]);
 const avVS = PC.controlla(casseSala, conSala, { venSab: true }).filter((x) => x.tipo === 'cassa');
 ok(
-  avVS.length === 1 && /CARLAJOY .*S5 in sala/.test(avVS[0].testo),
+  avVS.length === 1 && /CARLAMAY .*S5 in sala/.test(avVS[0].testo),
   'venerdi/sabato: S5 nella colonna di CD 03 segnalata',
 );
 eq(

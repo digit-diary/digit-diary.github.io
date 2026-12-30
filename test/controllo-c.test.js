@@ -69,7 +69,7 @@ const eq = (r, atteso, nome) => {
   const gc = new Function(estrai(js('settings.js'), '_gcJollyIncoerente') + '; return _gcJollyIncoerente;')();
   const al = new Function(estrai(js('cestino-core.js'), '_jollyDaAllineare') + '; return _jollyDaAllineare;')();
   const casi = [
-    [{ impiego: 'jolly', is_jolly: false }, true, 'Fusetti/Nebiaj: elenco Jolly, piano fisso'],
+    [{ impiego: 'jolly', is_jolly: false }, true, 'Fusaro/Nebiu: elenco Jolly, piano fisso'],
     [{ impiego: '', is_jolly: true }, true, 'Tavoli: impiego da indicare, piano Jolly'],
     [{ impiego: null, is_jolly: false }, false, 'da indicare e fisso nel piano: niente da allineare'],
     [{ impiego: 'jolly', is_jolly: true }, false, 'jolly coerente'],

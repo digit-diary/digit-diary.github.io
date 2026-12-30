@@ -149,7 +149,7 @@ sez(B, 'F · Festivi e recuperi (CGF)', 'Regolamento aziendale 4.3 e Allegato 1.
  ('Il congedo del compleanno e le celle bloccate con motivo non vengono usati per coprire malattie ne per gli scambi.', 'C Compleanno il 14: mai proposto come sostituto.'),
  ('Festivo che non si lavora piu (malattia, cambio): si toglie un solo CGF che deve ANCORA ARRIVARE, prima quello anticipato prima del festivo, e solo se il conto va sotto zero; diventa C con la nota "CGF tolto: festivo non lavorato". Un CGF gia goduto resta CGF e la persona va a -1 da pareggiare.', 'CGF il 18.12 per il 25; il 23.12 si ammala per il 25: il 18 resta CGF, conto -1.'),
  ('Conferma: sempre quando si cambia la cella del festivo a mano; con la malattia dal Diario solo se il CGF da togliere e scritto a mano (quelli della bozza diventano C da soli). Rispondendo No il CGF resta e nell elenco risulta "in piu".', 'Il 16.12 metti C il 25: "il recupero CGF del 18.12 non spetta piu, lo trasformo in C?"'),
- ('Riporto dei recuperi dall anno precedente per persona nella scheda Festivi; con riporto registrato l anno prima non si conta.', 'Peraino riporto 2026 +1, Sapio −2.'),
+ ('Riporto dei recuperi dall anno precedente per persona nella scheda Festivi; con riporto registrato l anno prima non si conta.', 'Peralta riporto 2026 +1, Savio −2.'),
  ('Ausiliari: supplemento del 50% sul salario orario per i nove festivi parificati (anche di domenica), niente sugli altri; 10% delle ore notturne come tempo libero pagato' + rs('notte_percentuale') + '.', 'Jolly a Natale: 50%.'),
 ])
 sez(B, 'G · Vacanze', 'Diritto, scaglioni, settimane.', [

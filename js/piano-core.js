@@ -1059,7 +1059,7 @@ function _pianoTurniReparto() {
   return pianoTurniCache.filter((t) => t.attivo !== false && _repartoDi(t) === _pianoReparto());
 }
 // SETTORE DEL TURNO di una cella: la sigla dice di quale settore e il posto
-// coperto, qualunque foglio l abbia scritta (Balliu e Papa al Valet con R22/R23,
+// coperto, qualunque foglio l abbia scritta (Baldoni e Papa al Valet con R22/R23,
 // che sono turni della Reception Slots). Stessa regola del briefing: se la sigla
 // esiste nel settore della riga vale quello (es. "9" in Slots e in Tavoli),
 // altrimenti il settore aperto se la conosce, altrimenti l unico che la conosce.
@@ -1067,7 +1067,7 @@ function _pianoTurniReparto() {
 // TURNO DISATTIVATO (controllo 23/10/2026, D5): una sigla del settore della riga resta di
 // quel settore anche dopo che il turno e stato disattivato. Prima si cercavano solo i turni
 // attivi: disattivato il «9» delle Slots (06-14), le celle «9» gia scritte diventavano il 9
-// dei Tavoli (21-05), con ore, riposi e settore sbagliati (Brandolisio novembre 92,5 -> 96,7 h)
+// dei Tavoli (21-05), con ore, riposi e settore sbagliati (Brandolini novembre 92,5 -> 96,7 h)
 // CHI NON LAVORA IN UN SETTORE (richiesta del titolare 25/12/2026): R30 scritto a chi e del
 // Valet e non copre le Slot e solo un orario; la persona resta nel suo settore, nel briefing,
 // nel calendario e nei conti. Vale per chi e in anagrafica attivo; il settore e il suo, o lo copre
@@ -1299,10 +1299,11 @@ function _pianoTurnoDelGiorno(t, dstr) {
 //    orologio, MAI con il 10% notturno); un riposo (C) vale 0 ore (MC) ma conta
 //    come giorno; una vacanza (V) vale le ore della V e la vacanza torna da
 //    recuperare; senza la sigla coperta si usa il valore del codice M;
-//  - dal 15. giorno: 41 ore settimanali / 7 = 5.857 ore per OGNI giorno di
+//  - dal 15. giorno: ore settimanali / 7 (41 / 7 = 5.857 ore) per OGNI giorno di
 //    calendario, che lavorasse o no (per la percentuale se il codice M la usa).
 const PIANO_MALATTIA_GIORNI_TURNO = 14;
-const PIANO_MALATTIA_ORE_GIORNO = 41 / 7;
+// ore settimanali del contratto (Piano > Impostazioni), non sempre 41
+const _pianoMalattiaOreGiorno = () => (parseFloat(_pianoOreSett) || 41) / 7;
 let _pianoMalMemo = { t: 0, giorni: {} };
 // M del piano di tutto l anno del settore (anche i mesi non aperti e le M importate
 // dall Excel senza registrazione nel Diario): 'nome minuscolo' -> Set di date
@@ -1366,7 +1367,7 @@ function _pianoOreMalattiaLunga(info) {
   const cs = _pianoCodiceInfo('M');
   const jolly = !!(info && (info.is_jolly || info.impiego === 'jolly'));
   const pct = cs && cs.scala_percentuale && !jolly ? parseFloat(info && info.percentuale) || 1 : 1;
-  return Math.round(PIANO_MALATTIA_ORE_GIORNO * pct * 1000) / 1000;
+  return Math.round(_pianoMalattiaOreGiorno() * pct * 1000) / 1000;
 }
 // COM ERA LA CELLA SOTTO LA MALATTIA (colonna prima_malattia, migrazione 20260912): chi
 // scrive la M conserva sigla, protetto, generato, nota e blocco della cella; togliendo la
@@ -3408,13 +3409,13 @@ async function _pianoCaricaMeseSettore(da, a, rep) {
   const dalB = dataLocaleISO(l) < da ? dataLocaleISO(l) : da;
   const alB = dataLocaleISO(dm) > a ? dataLocaleISO(dm) : a;
   // CELLE DEGLI ALTRI SETTORI di chi lavora anche altrove: sia chi viene a coprire
-  // da un altro settore, sia chi e di questo settore ma ne ha altri (es. Balliu,
+  // da un altro settore, sia chi e di questo settore ma ne ha altri (es. Baldoni,
   // Slots con anche Valet). Prima il secondo caso non si leggeva: nel settore di
   // casa i giorni passati al Valet sembravano vuoti, la bozza ci metteva turni
   // (che il database poi scartava in silenzio) e riposi e ore della settimana
   // non li contavano. Si leggono anche i giorni del bordo (riposi a cavallo).
   // tutti i collaboratori del settore, anche chi e solo di questo settore: puo avere
-  // celle scritte nel piano di un altro (Tonati con R23 nel foglio Valet)
+  // celle scritte nel piano di un altro (Tonelli con R23 nel foglio Valet)
   const altrove = collaboratoriCache
     .filter((c) => c.attivo !== false && _pianoAppartieneAlReparto(c, rep))
     .map((c) => c.nome);

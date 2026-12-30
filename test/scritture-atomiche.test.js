@@ -199,8 +199,8 @@ async function provaCopia(risposta) {
 
   console.log('\nUnisci schede · anteprima');
   const a = {
-    tieni: { id: 1, nome: 'Tonati Edoardo' },
-    togli: { id: 2, nome: 'Tonati' },
+    tieni: { id: 1, nome: 'Tonelli Edoardo' },
+    togli: { id: 2, nome: 'Tonelli' },
     tabelle: {
       piano: { gruppo: 'piano', righe: 181, doppie: 181 },
       piano_vacanze: { gruppo: 'piano', righe: 5, doppie: 5 },

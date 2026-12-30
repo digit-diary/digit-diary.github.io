@@ -3271,7 +3271,7 @@ async function _applicaVacanzeMese(interattivo, opz) {
   // solo chi ha QUESTO come settore principale: le vacanze di chi lavora in due settori
   // le applica il suo settore (la cella e una sola e si vede in entrambi). Prima il
   // settore extra le riapplicava e sovrascriveva i turni dell altro settore con WD e
-  // ne cambiava il settore (prova 08/10: Balliu, R22 C23 C0 delle Slot -> WD dal Valet)
+  // ne cambiava il settore (prova 08/10: Baldoni, R22 C23 C0 delle Slot -> WD dal Valet)
   const nomiRep = collaboratoriCache
     .filter((c) => c.attivo !== false && (c.reparto_dip || 'slots') === _pianoReparto())
     .map((c) => c.nome);
@@ -3295,7 +3295,7 @@ async function _applicaVacanzeMese(interattivo, opz) {
   // di vacanza diventa M protetta con la nota "Ex V", come quando la malattia si registra
   // sopra una V gia scritta: le ore restano quelle della vacanza e, tolta la malattia, la
   // V torna (sincronizzaMalattiaPiano). Prima una malattia del Diario sui giorni senza
-  // cella (la M si vede in automatico) veniva coperta: prova 08/10, Bonavetti malata
+  // cella (la M si vede in automatico) veniva coperta: prova 08/10, Bonaveri malata
   // 2-21.11 con vacanza 9-15.11 -> V 9-15, C 8 e 16, WD 7 e 17, C 4-6
   const malato = {}; // 'nome minuscolo|giorno' -> true
   Object.keys(_pianoMalattieMese(ym)).forEach((k) => {
@@ -4197,7 +4197,7 @@ async function _applicaVacanzePianoEsegui() {
 }
 
 // Abbinamento del nome scritto nel file HR con l'anagrafica: tollera refusi
-// (Blader/Bledar), nomi invertiti, abbreviazioni (AZEVEDO M. / MARCO P.) e
+// (Blader/Blerim), nomi invertiti, abbreviazioni (AZEREDO M. / MARCO P.) e
 // cerca prima nel settore, poi in tutta l'anagrafica, perche' chi copre altri
 // reparti compare anche nei loro fogli vacanze.
 function _vacNorm(s) {
@@ -4595,7 +4595,7 @@ async function importaVacanzePiano(input) {
     // CONFRONTO con l'archivio, persona per persona: si cambia solo cio che e diverso.
     // Le settimane uguali restano come sono (anche Provvisoria).
     // le vacanze di OGNI persona del file, di qualsiasi settore: chi lavora in due settori
-    // (es. Papa Giacomo Aldo, Valet, nel file degli Slots) ha le settimane gia registrate
+    // (es. Pala Giacomo Aldo, Valet, nel file degli Slots) ha le settimane gia registrate
     // dall altro file. Prima si guardava solo il settore aperto: la settimana risultava
     // nuova, il database rifiutava il doppione e l import si fermava a meta (05.10)
     const archivio =

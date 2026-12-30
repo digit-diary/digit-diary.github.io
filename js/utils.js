@@ -840,7 +840,7 @@ function pwdModalAnnulla() {
 // Infinity = da non proporre. Errori di battitura ammessi in proporzione alla lunghezza
 // (parola di 3 lettere: nessuno; 4-6: uno; 7 e oltre: due). Con piu parole scritte devono
 // somigliare TUTTE (a parole diverse del nome): una sola parola uguale non basta. Prima
-// "Kaya Sevina" proponeva "Bujic Nada" (Kaya/Nada, 2 errori su 4 lettere).
+// "Kara Selina" proponeva "Buric Nada" (Kara/Nada, 2 errori su 4 lettere).
 function _nomeSimileSoglia(len) {
   return len >= 7 ? 2 : len >= 4 ? 1 : 0;
 }
@@ -914,7 +914,7 @@ async function _verificaNome(nome, annullabile) {
   if (typeof _aiSenzaTitolo === 'function') nome = _aiSenzaTitolo(nome) || nome;
   const nl = nome.toLowerCase();
   // Esiste esattamente? Vale il nome dell anagrafica, non quello scritto: capitalizzaNome
-  // trasformava «QA-A Rossi» in «Qa-A Rossi» e «De Andrade» in «de Andrade», e la
+  // trasformava «QA-A Rossi» in «Qa-A Rossi» e «De Andrada» in «de Andrada», e la
   // registrazione (e la malattia nel Piano, che cerca il nome esatto) restava staccata (A18)
   const _esatto = getCollaboratoriReparto().find((c) => c.nome.toLowerCase() === nl);
   if (_esatto) return _esatto.nome;

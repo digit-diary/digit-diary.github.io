@@ -2937,7 +2937,7 @@ function _pianoApplicaNascosti() {
     tr.style.display = o.nomi.includes(tr.dataset.nome) ? 'none' : '';
   });
   // confine visibile come Excel: linea marcata + chip a sinistra del nome
-  // che al passaggio dice chi c'è sotto ("Mostra: Andrade...") e al click li rimostra
+  // che al passaggio dice chi c'è sotto ("Mostra: Andrada...") e al click li rimostra
   document.querySelectorAll('.chip-nascoste').forEach((c) => c.remove());
   document.querySelectorAll('.riga-dopo-nascoste').forEach((r) => r.classList.remove('riga-dopo-nascoste'));
   document.querySelectorAll('.riga-prima-nascoste').forEach((r) => r.classList.remove('riga-prima-nascoste'));

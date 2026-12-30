@@ -123,7 +123,7 @@ function modificaNotaCollega(id) {
   // abortiamo con warning invece di sovrascrivere ciecamente.
   // i segni interni in testa al messaggio (risposta «[REPLY:..]», nome del gruppo «[GNAME:..]»)
   // non si mostrano nel campo e si rimettono uguali salvando: prima il campo mostrava
-  // «[REPLY:3:Camponovo Andrea:...]» (A30)
+  // «[REPLY:3:Campiglio Andrea:...]» (A30)
   const _tag = (String(n.messaggio || '').match(/^(?:\[(?:REPLY:\d+:[^:]*:[^\]]*|GNAME:[^\]]*)\])+/) || [''])[0];
   window._editNoteSnapshot = {
     id: id,
@@ -355,7 +355,7 @@ function renderNoteCollega() {
   }
 }
 function _nomeBreve(nome) {
-  // "Pisano Pamela" → "Pamela P." / "Rondinella Alessio" → "Alessio R."
+  // "Pisani Pamela" → "Pamela P." / "Rondini Alessio" → "Alessio R."
   const parts = (nome || '').trim().split(/\s+/);
   if (parts.length < 2) return nome;
   // Cognome = primo, Nome = secondo (convenzione casino)
@@ -1894,7 +1894,7 @@ function filtraConversazioni() {
   document.querySelectorAll('.conv-item').forEach((el) => {
     const name = el.getAttribute('data-conv-name') || '';
     // FIX BUG #11: prima usava name.split(' ')[0] che prendeva solo il primo cognome,
-    // mancando match per nomi composti tipo "Pisano Pamela". Ora controlla se uno
+    // mancando match per nomi composti tipo "Pisani Pamela". Ora controlla se uno
     // qualsiasi dei partner con match e' contenuto in name.
     let show = name.includes(ql);
     if (!show)
@@ -4132,7 +4132,7 @@ function apriConfrontoScheda(nomeIniziale) {
   var nomi = getNomiLista();
   var mc = document.getElementById('pwd-modal-content');
   // "selected" solo nella prima casella (23/10/2026): prima tutte e tre proponevano la persona
-  // aperta e "Confronta" usciva "De Lima vs De Lima vs De Lima"
+  // aperta e "Confronta" usciva "De Lira vs De Lira vs De Lira"
   var opzioni = function (scelto) {
     return nomi
       .map(function (n) {

@@ -148,7 +148,7 @@
   // caso le regole a giorni non si applicano). Ritorna il motivo o null.
   // SCELTO PER NOME per questo turno (regola turni_solo_collaboratori): la scelta fatta per
   // nome vale piu delle regole generali sulla funzione (decisione del titolare 08/10/2026:
-  // Sapio e Supervisor ma fa anche l accoglienza). Le preferenze personali restano.
+  // Savio e Supervisor ma fa anche l accoglienza). Le preferenze personali restano.
   function sceltoPerTurno(info, turno, regole) {
     if (!turno || !turno.codice || !Array.isArray(regole)) return false;
     const cod = String(turno.codice).toUpperCase();
@@ -753,7 +753,7 @@
     const parteBase = (base1 / 12) * mesiBase1 + (base2 / 12) * mesiBase2;
     // bonus: SOLO NELL'ANNO DELL'ANNIVERSARIO (10, 15, 20, 25 anni) e per intero;
     // gli altri anni niente. Prima restava per sempre dallo scaglione raggiunto
-    // (Giannace, 20 anni nel 2025, aveva 38 anche nel 2026: deve avere 35).
+    // (Giannelli, 20 anni nel 2025, aveva 38 anche nel 2026: deve avere 35).
     const fineAnno = new Date(anno, 11, 31, 12);
     const voci = [];
     let totBonus = 0;

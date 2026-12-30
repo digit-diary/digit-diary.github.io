@@ -1901,7 +1901,7 @@ function candidatiCollaboratore(testo) {
     if (pref.length) return solo(pref);
   }
   // errore di battitura: tutti quelli alla distanza minima. Al massimo 1 lettera
-  // sotto le 6 (con 2 "Rossi" diventava "Sassi"), 2 per le parole piu lunghe
+  // sotto le 6 (con 2 "Rossi" diventava "Salvi"), 2 per le parole piu lunghe
   if (t.length >= 3) {
     const maxD = t.length < 6 ? 1 : 2;
     let min = maxD + 1;
@@ -2014,7 +2014,7 @@ function nominatiInFrase(frase) {
         String(c.nome || '')
           .toLowerCase()
           .split(/\s+/)
-          // le particelle («del», «della») non sono un nome: «malato del turno» non nomina Del Prete
+          // le particelle («del», «della») non sono un nome: «malato del turno» non nomina Del Prato
           .filter((w) => w.length >= 3 && !(typeof _NOMI_PARTICELLE !== 'undefined' && _NOMI_PARTICELLE.includes(w))),
       ),
     ];

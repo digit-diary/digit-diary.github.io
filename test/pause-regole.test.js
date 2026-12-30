@@ -221,34 +221,34 @@ ok(
 console.log('\n== formazione: chi e in formazione va con il collega dello stesso turno ==');
 {
   const r = (nome, turno, fm) => ({ nome, turno, fm: fm || undefined });
-  let f = ctx._pcFormazione([r('ROSSI', 'R22', true), r('GRASSO', 'R22'), r('BUJIC', 'S1')]);
+  let f = ctx._pcFormazione([r('ROSSI', 'R22', true), r('GRASSO', 'R22'), r('BURIC', 'S1')]);
   eq(
     f.righe.map((x) => x.nome),
-    ['GRASSO', 'BUJIC'],
+    ['GRASSO', 'BURIC'],
     'R22 in formazione non conta come persona a se',
   );
   eq(f.affiancati, [{ nome: 'ROSSI', turno: 'R22', con: 'GRASSO' }], 'va con GRASSO (R22)');
-  f = ctx._pcFormazione([r('GIANOTTI', 'R23', true), r('PAROLO', 'R23', true)]);
+  f = ctx._pcFormazione([r('GIANELLI', 'R23', true), r('PAROLI', 'R23', true)]);
   eq(
     f.righe.map((x) => x.nome),
-    ['GIANOTTI'],
+    ['GIANELLI'],
     'tutti e due con la scritta formazione: contano come una persona',
   );
-  // 02.10.2026: TEPELUS e LETIZIA (R22) con FORMAZIONE REC, MUMINOVIC R22 senza
-  f = ctx._pcFormazione([r('MUMINOVIC', 'R22'), r('TEPELUS', 'R22', true), r('LETIZIA', 'R22', true)]);
+  // 02.10.2026: TEPESCU e LETIZIA (R22) con FORMAZIONE REC, MURATOVIC R22 senza
+  f = ctx._pcFormazione([r('MURATOVIC', 'R22'), r('TEPESCU', 'R22', true), r('LETIZIA', 'R22', true)]);
   eq(
     f.affiancati.map((x) => x.nome + '>' + x.con),
-    ['LETIZIA>TEPELUS'],
+    ['LETIZIA>TEPESCU'],
     'due con la scritta formazione sono la coppia (non con il terzo R22)',
   );
   eq(
     f.righe.map((x) => x.nome),
-    ['MUMINOVIC', 'TEPELUS'],
-    'restano due persone: MUMINOVIC e la coppia',
+    ['MURATOVIC', 'TEPESCU'],
+    'restano due persone: MURATOVIC e la coppia',
   );
   eq(
     ctx._pcFormazione(f.righe).righe.map((x) => x.nome),
-    ['MUMINOVIC', 'TEPELUS'],
+    ['MURATOVIC', 'TEPESCU'],
     'applicata di nuovo allo stesso elenco non rifa le coppie',
   );
   f = ctx._pcFormazione([r('A', 'S22', true), r('T1', 'S22'), r('B', 'C0', true), r('T2', 'C0')]);
@@ -259,7 +259,7 @@ console.log('\n== formazione: chi e in formazione va con il collega dello stesso
   );
   f = ctx._pcFormazione([r('SOLO', 'C23', true), r('ALTRO', 'C0')]);
   eq(f.righe.length, 2, 'in formazione ma solo sul suo turno: persona normale');
-  f = ctx._pcFormazione([r('BALLIU', 'C0', true), r('DACOSTA', 'C0')]);
+  f = ctx._pcFormazione([r('BALDONI', 'C0', true), r('DACOSTA', 'C0')]);
   eq(
     f.righe.map((x) => x.nome),
     ['DACOSTA'],
@@ -273,16 +273,16 @@ console.log('\n== sistemazione automatica: attese troppo lunghe senza pausa ==')
   ctx._briefPauseCfgObj = {};
   eq(ctx._peOttimizzaCfg(), { attivo: true, attesaMax: 180 }, 'di base attiva, massimo 3h senza pausa');
   // S5 17.00-02.00 con pause 19.30, 23.00 e 24.45 (come il 02.10 prima della v316)
-  const p = { nome: 'PINCHERA', turno: 'S5', ini: 1020, fin: 1560, attese: [30, 15, 15] };
+  const p = { nome: 'PINCELLI', turno: 'S5', ini: 1020, fin: 1560, attese: [30, 15, 15] };
   const c = {
     celle: {},
     nR: 0,
     biglietti: [
       {
         righe: [
-          { pos: 'PAUSA', nome: 'PINCHERA', ini: 1170, fin: 1200 },
-          { pos: 'PAUSA', nome: 'PINCHERA', ini: 1380, fin: 1395 },
-          { pos: 'PAUSA', nome: 'PINCHERA', ini: 1485, fin: 1500 },
+          { pos: 'PAUSA', nome: 'PINCELLI', ini: 1170, fin: 1200 },
+          { pos: 'PAUSA', nome: 'PINCELLI', ini: 1380, fin: 1395 },
+          { pos: 'PAUSA', nome: 'PINCELLI', ini: 1485, fin: 1500 },
         ],
       },
     ],
@@ -290,8 +290,8 @@ console.log('\n== sistemazione automatica: attese troppo lunghe senza pausa ==')
   eq(ctx._pcPunteggio(c, [p], true).attesa, 0, '20.00-23.00 sono 3h: dentro il massimo');
   ctx._briefPauseCfgObj = { ottimizza: { attesaMax: 150 } };
   eq(ctx._pcPunteggio(c, [p], true).attesa, 30, 'con massimo 2h30: 30 minuti di troppo');
-  c.biglietti[0].righe[1] = { pos: 'PAUSA', nome: 'PINCHERA', ini: 1290, fin: 1305 };
-  c.biglietti[0].righe[2] = { pos: 'PAUSA', nome: 'PINCHERA', ini: 1425, fin: 1440 };
+  c.biglietti[0].righe[1] = { pos: 'PAUSA', nome: 'PINCELLI', ini: 1290, fin: 1305 };
+  c.biglietti[0].righe[2] = { pos: 'PAUSA', nome: 'PINCELLI', ini: 1425, fin: 1440 };
   eq(
     ctx._pcPunteggio(c, [p], true).attesa,
     0,
@@ -315,21 +315,21 @@ console.log('\n== JG (Jolly Giornata): reparto e orario scelti per il giorno =='
   eq(PC.reparto(jgC, null, [], 900), 'C', 'JG in cassa: reparto cassa');
   ctx._briefState = {
     righe: [],
-    pianoRighe: [{ codice: 'JG', collaboratore: 'Ferdinando Peraino', ora_inizio: '14:00:00', ora_fine: '22:00:00' }],
+    pianoRighe: [{ codice: 'JG', collaboratore: 'Ferdinando Peralta', ora_inizio: '14:00:00', ora_fine: '22:00:00' }],
   };
   eq(
-    ctx._peJgOrario({ nome: 'FERDINANDO', nomeFull: 'Ferdinando Peraino', oi: '', of: '' }),
+    ctx._peJgOrario({ nome: 'FERDINANDO', nomeFull: 'Ferdinando Peralta', oi: '', of: '' }),
     { ini: 840, fin: 1320 },
     'orario del JG preso dalla cella del Piano',
   );
   ctx.window._peJg = { FERDINANDO: 'corso' };
   eq(
-    ctx._pcPersone([{ nome: 'FERDINANDO', nomeFull: 'Ferdinando Peraino', turno: 'JG' }], '2026-03-31').length,
+    ctx._pcPersone([{ nome: 'FERDINANDO', nomeFull: 'Ferdinando Peralta', turno: 'JG' }], '2026-03-31').length,
     0,
     'JG al corso: non conta',
   );
   ctx.window._peJg = { FERDINANDO: 'S' };
-  const pj = ctx._pcPersone([{ nome: 'FERDINANDO', nomeFull: 'Ferdinando Peraino', turno: 'JG' }], '2026-03-31');
+  const pj = ctx._pcPersone([{ nome: 'FERDINANDO', nomeFull: 'Ferdinando Peralta', turno: 'JG' }], '2026-03-31');
   eq(
     pj.map((x) => [x.sett, x.ini, x.fin, x.attese.length]),
     [['S', 840, 1320, 3]],

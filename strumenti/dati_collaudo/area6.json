@@ -540,7 +540,7 @@
      "ruolo": "tutti"
     },
     {
-     "azione": "Sposta con le frecce la pausa S3 di Sassi collegata al cambio S3 di Nicole",
+     "azione": "Sposta con le frecce la pausa S3 di Salvi collegata al cambio S3 di Nicole",
      "atteso": "Si sposta anche il cambio; dove c era torna SALA; compare un avviso con Annulla",
      "ruolo": "tutti"
     },
@@ -551,7 +551,7 @@
     },
     {
      "azione": "Sposta il cambio S3 di Nicole invece della pausa",
-     "atteso": "Si sposta anche la pausa di Sassi, se basta uno scambio con la riga vicina",
+     "atteso": "Si sposta anche la pausa di Salvi, se basta uno scambio con la riga vicina",
      "ruolo": "tutti"
     },
     {

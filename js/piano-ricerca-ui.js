@@ -188,7 +188,7 @@ function _ricercaVincoli() {
 }
 // DOMENICHE LIBERE MANCANTI in una segnalazione (attese - avute; 0 se non e una domenica
 // libera): chi e gia indietro e ne perde un altra peggiora. Prima contava solo SE una persona
-// era indietro: Migliora toglieva una domenica libera a chi era gia sotto (Andrea Molinari da
+// era indietro: Migliora toglieva una domenica libera a chi era gia sotto (Andrea Morandini da
 // 2 a 1) senza che ne il punteggio ne il controllo finale lo vedessero.
 function _ricercaDomMancanti(msg) {
   const m = /domenica libera: (\d+) nell anno su (\d+) attese/.exec(String(msg || ''));

@@ -1,0 +1,23 @@
+DIARIO COLLABORATORI · COMPONENTI DI TERZI
+
+La LICENZA del programma non riguarda i componenti qui sotto, che restano dei loro autori e
+con le loro licenze.
+
+libs/parole-it.json
+  File derivato (parole ridotte alla radice, dimensioni ridotte) dai vettori di parole
+  italiani di fastText, "Learning Word Vectors for 157 Languages", E. Grave, P. Bojanowski,
+  P. Gupta, A. Joulin, T. Mikolov, 2018 - https://fasttext.cc/docs/en/crawl-vectors.html
+  Licenza: Creative Commons Attribution-ShareAlike 3.0
+  (https://creativecommons.org/licenses/by-sa/3.0/). Anche questo file derivato e
+  distribuito con la stessa licenza.
+
+libs/fonts                          SIL Open Font License 1.1 (testo nella cartella)
+libs/chart.umd.min.js               Chart.js, licenza MIT
+libs/flatpickr*                     flatpickr, licenza MIT
+libs/jspdf*                         jsPDF e jsPDF-AutoTable, licenza MIT
+libs/mammoth.browser.min.js         mammoth.js, licenza BSD 2-Clause
+libs/pdf*.js                        PDF.js (Mozilla), licenza Apache 2.0
+libs/qrcode.min.js                  generatore di codici QR, licenza MIT
+libs/supabase.min.js                supabase-js, licenza MIT
+libs/xlsx.full.min.js               SheetJS Community Edition, licenza Apache 2.0
+libs/xlsx-style.min.js              xlsx-style, licenza Apache 2.0

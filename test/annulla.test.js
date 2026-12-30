@@ -325,7 +325,7 @@ function canaleSicuro(c, A) {
     const c = canaleFinto();
     const A = creaAnnulla(c);
     const S = canaleSicuro(c, A);
-    c.db.moduli.push({ id: 5, tipo: 'allineamento', collaboratore: 'Aricci Alessandro', eliminato: false });
+    c.db.moduli.push({ id: 5, tipo: 'allineamento', collaboratore: 'Arizzi Alessandro', eliminato: false });
     await S.patch('moduli', 'id=eq.5', {
       eliminato: true,
       eliminato_da: 'Tester',

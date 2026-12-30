@@ -5,20 +5,20 @@
 // mai niente da solo.
 //  1) M (o M1) e ASS nel piano senza la registrazione nel Diario (Malattia, Assenza): si
 //     propone di registrarle nel Diario (_pianoMalattiaNelDiario, la stessa strada di una M
-//     scritta nel calendario). Prova sui dati veri: Troncao 2-4.10, Della Pace, Perozziello,
-//     Blancato (F2);
+//     scritta nel calendario). Prova sui dati veri: Trincado 2-4.10, Della Pica, Perozzi,
+//     Blandini (F2);
 //  2) malattie e assenze del Diario che non sono nel piano (sulla cella c e un turno o un
 //     altra sigla): si propone di riallineare il piano alla registrazione
 //     (sincronizzaMalattiaPiano, la stessa strada della correzione nel Diario), F1;
 //  3) cognomi del foglio (briefing, pause, bigliettini): nomi che sembrano scritti al
-//     contrario (Nicole Marchitelli) e nomi di tre o piu parole. Si sceglie il cognome da
+//     contrario (Nicole Marchionni) e nomi di tre o piu parole. Si sceglie il cognome da
 //     stampare; resta nell impostazione cognomi_foglio (il nome della scheda non cambia), F5.
 // Si guarda dall inizio della finestra del Diario in memoria (datiCache) in poi.
 // ================================================================
 
 // nomi propri comuni (oltre a quelli che compaiono come nome nell anagrafica)
 const COERENZA_NOMI_PROPRI =
-  'alessandro andrea angelo anna antonio carla carlo chiara claudia cristina daniele davide elena elisa emma federica federico ferdinando francesca francesco gabriele giacomo gianluca giorgio giovanni giulia giuseppe giusy ilaria laura lorenzo luca lucia luigi marco maria mario marta massimo matteo michele monica nicola nicole paola paolo pietro roberta roberto rosa salvatore sara serena silvia simone sofia stefania stefano valentina valerio vincenzo carlajoy dejvi tamer joy jessica kevin mohamed ahmed ali fatima ana jose juan';
+  'alessandro andrea angelo anna antonio carla carlo chiara claudia cristina daniele davide elena elisa emma federica federico ferdinando francesca francesco gabriele giacomo gianluca giorgio giovanni giulia giuseppe giusy ilaria laura lorenzo luca lucia luigi marco maria mario marta massimo matteo michele monica nicola nicole paola paolo pietro roberta roberto rosa salvatore sara serena silvia simone sofia stefania stefano valentina valerio vincenzo carlamay dejvi tamer joy jessica kevin mohamed ahmed ali fatima ana jose juan';
 
 // Funzione pura (test/piano-controllo-d.test.js).
 // righe: celle del piano [{collaboratore,data,codice}]; reg: registrazioni [{id,nome,tipo,testo,data}]
@@ -136,14 +136,14 @@ function _coerenzaCognomi(nomi, cognomeDi, fatti, nomiPropriExtra) {
     const nc = oggi.split(/\s+/).length;
     const primo = p[0].toLowerCase();
     const ultimo = p[p.length - 1].toLowerCase();
-    // al contrario: la prima parola e un nome proprio e l ultima no (Nicole Marchitelli)
+    // al contrario: la prima parola e un nome proprio e l ultima no (Nicole Marchionni)
     if (p.length === 2 && propri.has(primo, n) && !propri.has(ultimo, n)) {
       out.push({ nome: n, oggi: oggi, proposte: [p[1], p[0]], motivo: 'sembra scritto Nome Cognome' });
       return;
     }
-    // tre o piu parole: cognome doppio o nomi doppi? (Azevedo Morais Marco Paulo)
-    // (solo se dopo il cognome restano parole che non sono tutte nomi propri noti: Di Tullio
-    // Ivano e Cerrato Lorenzo Mattia sono chiari)
+    // tre o piu parole: cognome doppio o nomi doppi? (Azeredo Morals Marco Paulo)
+    // (solo se dopo il cognome restano parole che non sono tutte nomi propri noti: Di Tulio
+    // Ivano e Cerruti Lorenzo Mattia sono chiari)
     const dopoCog = p.slice(nc).filter((w) => !/\.$/.test(w));
     if (p.length >= 3 && dopoCog.length >= 2 && !dopoCog.every((w) => propri.has(w.toLowerCase(), n))) {
       const prop = [];
@@ -156,7 +156,7 @@ function _coerenzaCognomi(nomi, cognomeDi, fatti, nomiPropriExtra) {
   return out.sort((a, b) => a.nome.localeCompare(b.nome));
 }
 
-// EX COLLABORATORI SENZA FINE RAPPORTO (decisione del titolare 23/10/2026: «Tonati» e un ex
+// EX COLLABORATORI SENZA FINE RAPPORTO (decisione del titolare 23/10/2026: «Tonelli» e un ex
 // collaboratore vero, non si cancella; se manca la data di fine rapporto si segnala).
 // Funzione pura: inattivi [{id,nome,data_fine_rapporto}], ultimo { nome: 'YYYY-MM-DD' ultimo
 // giorno con una cella, n } -> [{ id, nome, ultimo, n, gemello }] solo chi ha celle nel piano
@@ -165,7 +165,7 @@ function _coerenzaExSenzaFine(inattivi, ultimo) {
   return lista
     .map((c) => {
       const cog = String(c.nome).split(/\s+/)[0].toLowerCase();
-      // due schede della stessa persona? (Tonati e Tonati Edoardo: stesso cognome, stessi giorni)
+      // due schede della stessa persona? (Tonelli e Tonelli Edoardo: stesso cognome, stessi giorni)
       const g = lista.find(
         (x) =>
           x.nome !== c.nome &&
@@ -599,7 +599,7 @@ async function _coerenzaCorreggiEsegui(chiave) {
 }
 
 // ---------------------------------------------------------------- unisci due schede
-// UNISCI SCHEDE (23/10/2026, richiesta del titolare: «Tonati» e «Tonati Edoardo» sono la stessa
+// UNISCI SCHEDE (23/10/2026, richiesta del titolare: «Tonelli» e «Tonelli Edoardo» sono la stessa
 // persona). Solo amministratore: si sceglie la scheda da tenere e quella da togliere, si guarda
 // l anteprima di cosa si sposta e delle righe doppie, poi UNA operazione nel database
 // (collaboratori_unisci, migrazione 20260930_c): tutto o niente, una riga nel Registro. Le righe

@@ -172,10 +172,10 @@ const vecchia = (commento, gruppoTurno) => {
   'FORMAZIONE S22',
   'FORMAZIONE REC GRASSO VALENTINA',
   'formazione cassa',
-  'FORMAZIONE CON PERAINO',
-  'formazione rec con raineri r23',
+  'FORMAZIONE CON PERALTA',
+  'formazione rec con rainaldi r23',
   'FORMAZIONE INIZIO ORE 10:00 FINO ALLE 20:00',
-  'formazione rec FUSETTI INIZIO 09:45 R22',
+  'formazione rec FUSARO INIZIO 09:45 R22',
   'FORMAZIONE  S31 CON MATTIA fino ore 23.00',
   'NON TOCCARE DIRETTIVA DI LARA PER FORMAZIONE',
   'X2 FORMAZIONI',
@@ -188,7 +188,7 @@ const vecchia = (commento, gruppoTurno) => {
   'formazione accoglienza',
   'formazione sala rec',
   'FORMAZIONE SLOT',
-  'formazione slot con sapio',
+  'formazione slot con savio',
 ].forEach((c) => {
   ['SALA', 'REC', 'CASSA'].forEach((g) =>
     eq(F._pianoSettoreDaCommento(c, g, 'slots'), vecchia(c, g), 'Slots come prima: "' + c + '" su ' + g),

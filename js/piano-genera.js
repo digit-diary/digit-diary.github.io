@@ -2859,7 +2859,7 @@ async function pianoProponiCorrezioniImport(ym, errori) {
     scoperti: res.prima.scoperti + '>' + res.dopo.scoperti,
   };
   // NESSUNA VIOLAZIONE NUOVA del programma per le persone toccate (controllo 05.10: la
-  // proposta Rondinella 9 -> S7 toglieva un riposo corto ma creava 45.6 ore nella
+  // proposta Rondini 9 -> S7 toglieva un riposo corto ma creava 45.6 ore nella
   // settimana, e la finestra diceva "Nessuna altra regola peggiora"): per ogni persona
   // cambiata si confrontano le violazioni per tipo prima e dopo
   const tipoDi = (msg) => {
@@ -4857,7 +4857,7 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
   // ===== PASSATA FINALE: POSTI ANCORA SCOPERTI (controllo del 08/10/2026) =====
   // La riparazione, i riposi attorno alla domenica e i WD tolgono o spostano turni: chi
   // durante il giro principale era "pieno" (ore della settimana, giorni di fila...) a
-  // fine bozza puo coprire. Prima nessuno riprovava: nella prova di novembre Zanotti
+  // fine bozza puo coprire. Prima nessuno riprovava: nella prova di novembre Zanella
   // (fisso sotto le sue ore) restava libero la domenica 22 con C0, C23 e C4 scoperti.
   // Si riprova ogni posto scoperto con TUTTE le regole (candidatoOk) e lo stesso ordine
   // del giro principale: chi deve lavorare (WD), fissi sotto il loro obiettivo, jolly

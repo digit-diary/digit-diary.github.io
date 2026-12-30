@@ -138,8 +138,8 @@ console.log('D2 operazioni lunghe una alla volta');
 
   console.log('D4 ASS come assenza del Diario');
   const righe = [
-    { collaboratore: 'Balliu Bledar', data: '2027-06-16', codice: 'ASS', protetto: true },
-    { collaboratore: 'Balliu Bledar', data: '2027-06-17', codice: 'S3', protetto: false, generato: true },
+    { collaboratore: 'Baldoni Blerim', data: '2027-06-16', codice: 'ASS', protetto: true },
+    { collaboratore: 'Baldoni Blerim', data: '2027-06-17', codice: 'S3', protetto: false, generato: true },
     { collaboratore: 'Rossi Anna', data: '2027-06-16', codice: 'M', protetto: true },
   ];
   const sv = T._pianoSvuotaCalcola(righe, '2027-06', 30, () => false);
@@ -148,17 +148,17 @@ console.log('D2 operazioni lunghe una alla volta');
     'Svuota TUTTE: la ASS resta (prima spariva e la registrazione restava)',
   );
   const v = T._pianoVersioneCalcola(
-    [{ collaboratore: 'Balliu Bledar', data: '2027-06-16', codice: 'S3', protetto: false }],
+    [{ collaboratore: 'Baldoni Blerim', data: '2027-06-16', codice: 'S3', protetto: false }],
     [righe[0]],
-    { malattie: { 'Balliu Bledar|2027-06-16': true } },
+    { malattie: { 'Baldoni Blerim|2027-06-16': true } },
   );
   ok(
-    v.malattia.includes('Balliu Bledar|2027-06-16') && !v.rimetti.includes('Balliu Bledar|2027-06-16'),
+    v.malattia.includes('Baldoni Blerim|2027-06-16') && !v.rimetti.includes('Baldoni Blerim|2027-06-16'),
     'Versioni: la ASS registrata nel Diario resta (prima tornava S3)',
   );
   const v2 = T._pianoVersioneCalcola(
-    [{ collaboratore: 'Balliu Bledar', data: '2027-06-16', codice: 'ASS', protetto: true }],
-    [{ collaboratore: 'Balliu Bledar', data: '2027-06-16', codice: 'S3', protetto: false }],
+    [{ collaboratore: 'Baldoni Blerim', data: '2027-06-16', codice: 'ASS', protetto: true }],
+    [{ collaboratore: 'Baldoni Blerim', data: '2027-06-16', codice: 'S3', protetto: false }],
     { malattie: {} },
   );
   ok(v2.malattia.length === 1 && !v2.rimetti.length, 'Versioni: una ASS di allora non torna se il Diario non la ha');
@@ -204,19 +204,19 @@ console.log('D2 operazioni lunghe una alla volta');
   const giorniDi = (e) => e.giorni;
   const conf = T._coerenzaConfronta(
     [
-      { collaboratore: 'Troncao Camilo', data: '2026-10-02', codice: 'M' },
-      { collaboratore: 'Troncao Camilo', data: '2026-10-03', codice: 'M' },
-      { collaboratore: 'Troncao Camilo', data: '2026-10-04', codice: 'M' },
+      { collaboratore: 'Trincado Carlos', data: '2026-10-02', codice: 'M' },
+      { collaboratore: 'Trincado Carlos', data: '2026-10-03', codice: 'M' },
+      { collaboratore: 'Trincado Carlos', data: '2026-10-04', codice: 'M' },
       { collaboratore: 'Rossi Anna', data: '2026-10-05', codice: 'M' }, // registrata: coerente
-      { collaboratore: 'Timonina Anna', data: '2026-10-14', codice: 'M' },
-      { collaboratore: 'Timonina Anna', data: '2026-10-15', codice: 'C' }, // Diario malattia, piano C
+      { collaboratore: 'Timonova Anna', data: '2026-10-14', codice: 'M' },
+      { collaboratore: 'Timonova Anna', data: '2026-10-15', codice: 'C' }, // Diario malattia, piano C
       { collaboratore: 'Bianchi Ugo', data: '2026-10-20', codice: 'S3' }, // assenza sopra un turno
       { collaboratore: 'Bianchi Ugo', data: '2026-10-21', codice: 'C' }, // assenza su un riposo: ok
       { collaboratore: 'Verdi Ada', data: '2026-10-08', codice: 'ASS' }, // ASS senza registrazione
     ],
     [
       { id: 1, nome: 'Rossi Anna', tipo: 'Malattia', giorni: ['2026-10-05'] },
-      { id: 2, nome: 'Timonina Anna', tipo: 'Malattia', giorni: ['2026-10-14', '2026-10-15'] },
+      { id: 2, nome: 'Timonova Anna', tipo: 'Malattia', giorni: ['2026-10-14', '2026-10-15'] },
       { id: 3, nome: 'Bianchi Ugo', tipo: 'Assenza', giorni: ['2026-10-20', '2026-10-21'] },
       { id: 4, nome: 'Neri Eva', tipo: 'Malattia', giorni: ['2026-12-03'] }, // mese non pianificato: no
       { id: 5, nome: 'Rossi Anna', tipo: 'Malattia', giorni: ['2026-10-06'], eliminato: true },
@@ -225,47 +225,47 @@ console.log('D2 operazioni lunghe una alla volta');
   );
   ok(
     conf.senzaDiario.length === 2 &&
-      conf.senzaDiario[0].nome === 'Troncao Camilo' &&
+      conf.senzaDiario[0].nome === 'Trincado Carlos' &&
       conf.senzaDiario[0].dal === '2026-10-02' &&
       conf.senzaDiario[0].al === '2026-10-04',
-    'M senza registrazione: Troncao 2-4.10 in UN periodo, piu la ASS senza registrazione',
+    'M senza registrazione: Trincado 2-4.10 in UN periodo, piu la ASS senza registrazione',
   );
   ok(
     conf.senzaPiano.length === 2 &&
-      conf.senzaPiano.some((x) => x.nome === 'Timonina Anna' && x.giorni.length === 1 && x.giorni[0].cella === 'C') &&
+      conf.senzaPiano.some((x) => x.nome === 'Timonova Anna' && x.giorni.length === 1 && x.giorni[0].cella === 'C') &&
       conf.senzaPiano.some((x) => x.nome === 'Bianchi Ugo' && x.ass && x.giorni.length === 1),
-    'Diario senza piano: Timonina 15.10 (C), assenza di Bianchi solo sopra il turno; mese non pianificato no',
+    'Diario senza piano: Timonova 15.10 (C), assenza di Bianchi solo sopra il turno; mese non pianificato no',
   );
   const cog = T._coerenzaCognomi(
-    ['Nicole Marchitelli', 'Fusetti Nicoletta', 'Rossi Nicole', 'Azevedo Morais Marco Paulo', 'Di Tullio Ivano'],
+    ['Nicole Marchionni', 'Fusaro Nicoletta', 'Rossi Nicole', 'Azeredo Morals Marco Paulo', 'Di Tulio Ivano'],
     (n) => (n.startsWith('Di ') ? n.split(' ').slice(0, 2).join(' ') : n.split(' ')[0]),
-    { 'Azevedo Morais Marco Paulo': 'Azevedo Morais' },
+    { 'Azeredo Morals Marco Paulo': 'Azeredo Morals' },
   );
   ok(
-    cog.length === 1 && cog[0].nome === 'Nicole Marchitelli' && cog[0].proposte[0] === 'Marchitelli',
-    'cognomi: Nicole Marchitelli al contrario (proposta MARCHITELLI); quelli gia decisi no',
+    cog.length === 1 && cog[0].nome === 'Nicole Marchionni' && cog[0].proposte[0] === 'Marchionni',
+    'cognomi: Nicole Marchionni al contrario (proposta MARCHIONNI); quelli gia decisi no',
   );
-  const cog2 = T._coerenzaCognomi(['Troncao Camilo Hugo Miguel'], (n) => n.split(' ')[0], {});
+  const cog2 = T._coerenzaCognomi(['Trincado Carlos Hugo Miguel'], (n) => n.split(' ')[0], {});
   ok(
-    cog2.length === 1 && cog2[0].proposte[0] === 'Troncao' && cog2[0].proposte.length === 3,
+    cog2.length === 1 && cog2[0].proposte[0] === 'Trincado' && cog2[0].proposte.length === 3,
     'nome di 4 parole: si sceglie',
   );
   const ex = T._coerenzaExSenzaFine(
     [
-      { id: 55, nome: 'Tonati Edoardo' },
-      { id: 43, nome: 'Tonati' },
+      { id: 55, nome: 'Tonelli Edoardo' },
+      { id: 43, nome: 'Tonelli' },
       { id: 9, nome: 'Senza Celle' },
       { id: 7, nome: 'Con Fine', data_fine_rapporto: '2026-05-31' },
     ],
     {
-      'Tonati Edoardo': { ultimo: '2026-06-30', n: 181 },
-      Tonati: { ultimo: '2026-06-30', n: 181 },
+      'Tonelli Edoardo': { ultimo: '2026-06-30', n: 181 },
+      Tonelli: { ultimo: '2026-06-30', n: 181 },
       'Con Fine': { ultimo: '2026-05-31', n: 3 },
     },
   );
   ok(
     ex.length === 2 && ex.every((x) => x.gemello) && ex[0].ultimo === '2026-06-30',
-    'ex collaboratori: Tonati e Tonati Edoardo senza fine rapporto, segnalati come forse la stessa persona',
+    'ex collaboratori: Tonelli e Tonelli Edoardo senza fine rapporto, segnalati come forse la stessa persona',
   );
 
   console.log('\n' + passati + ' passati, ' + falliti + ' falliti');

@@ -1894,8 +1894,8 @@ function _xlsNormaNome(s) {
 // cognome; vale sempre il nome scritto in Gestione collaboratori (l import non
 // rinomina mai nessuno). Dal riscontro piu sicuro al piu largo:
 // 1. uguale; 2. stesse parole in altro ordine (Mario Rossi = Rossi Mario);
-// 3. tutte le parole del file sono parole intere del nome (Marco Azevedo =
-//    Azevedo Morais Marco Paulo); 4. come prima: parole contenute nel nome.
+// 3. tutte le parole del file sono parole intere del nome (Marco Azeredo =
+//    Azeredo Morals Marco Paulo); 4. come prima: parole contenute nel nome.
 // A parita si preferisce un collaboratore attivo.
 function _xlsTrovaCollab(nome, lista) {
   const n = _xlsNormaNome(nome).toLowerCase();
@@ -3137,7 +3137,7 @@ async function _importaPianoDaWb(wb, ym, opz) {
     // M E ASS DEL FILE ANCHE NEL DIARIO (controllo 23/10 D28): come una M scritta a mano nel
     // calendario, la malattia (o l assenza in attesa di certificato) arrivata con l import
     // si registra nel Rapporto e nel Diario, un periodo di giorni di fila per persona. Prima
-    // restava solo nel piano (Troncao 2-4.10 e altri: M senza registrazione)
+    // restava solo nel piano (Trincado 2-4.10 e altri: M senza registrazione)
     if (typeof _pianoMalattiaNelDiario === 'function') {
       const MD = { M: 'M', M1: 'M', ASS: 'ASS' };
       const nuoveM = nuoveCelle

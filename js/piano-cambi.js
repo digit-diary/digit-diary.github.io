@@ -1015,7 +1015,7 @@ async function apriScambioTurno() {
   // celle per DATA, anche fuori dal mese (i giorni attorno letti con il mese,
   // _pianoRigheBordo): lo scambio del 1. guarda il turno del 31 del mese prima e quello
   // del 31 il turno del 1. dopo (prima l elenco diceva «regole rispettate» e solo la
-  // conferma trovava il riposo corto: controllo 23/10, Pistocchi Z8 31.03 -> Z0 01.04)
+  // conferma trovava il riposo corto: controllo 23/10, Pastorini Z8 31.03 -> Z0 01.04)
   const cellaMese = {};
   const _isoG = (n) => {
     const d = new Date(sel.data + 'T12:00:00');
