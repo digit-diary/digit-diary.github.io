@@ -922,11 +922,15 @@ async function _renderPianoBriefingTab() {
         '</span></button>' +
         '<button class="btn-export brief-btn brief-btn-col" style="padding-left:7px;padding-right:7px" title="Scegli colore o formato" onclick="event.stopPropagation();briefColoriToggle()">&#9662;</button>' +
         '<div id="brief-colori-bar" style="display:none;position:absolute;top:110%;left:0;z-index:1000;background:var(--paper);border:1px solid var(--line);border-radius:4px;padding:8px;box-shadow:0 4px 14px rgba(0,0,0,.25);white-space:nowrap">' +
-        PIANO_COLORI_CELLA.concat(_briefColoriUsati(righe))
+        // il bianco per primo: copre il colore della sigla (es. il verde delle casse); «Nessuno» lo rimette
+        ['#FFFFFF']
+          .concat(PIANO_COLORI_CELLA, _briefColoriUsati(righe))
           .map(
             (c) =>
               '<span data-c="' +
               c +
+              '" title="' +
+              (c === '#FFFFFF' ? 'Bianco' : PIANO_COLORI_NOMI[c] || '') +
               '" onclick="briefColoreApplica(\'' +
               c +
               '\')" style="display:inline-block;width:22px;height:22px;background:' +
@@ -934,7 +938,7 @@ async function _renderPianoBriefingTab() {
               ';border:1px solid #999;border-radius:3px;margin:2px;cursor:pointer;vertical-align:middle"></span>',
           )
           .join('') +
-        '<button data-c="" class="btn-export" style="font-size:var(--fs-sm,.8125rem);padding:2px 8px;margin-left:6px;vertical-align:middle" onclick="briefColoreApplica(null)">Nessuno</button>' +
+        '<button data-c="" class="btn-export" style="font-size:var(--fs-sm,.8125rem);padding:2px 8px;margin-left:6px;vertical-align:middle" title="Toglie il colore scelto a mano: torna quello della sigla" onclick="briefColoreApplica(null)">Nessuno</button>' +
         '<span style="display:inline-block;width:1px;height:20px;background:var(--line);margin:0 8px;vertical-align:middle"></span>' +
         '<button class="btn-export" style="font-size:var(--fs-sm,.8125rem);font-weight:700;padding:2px 10px;vertical-align:middle" title="Grassetto sulle celle o righe marcate (vista e stampa)" onclick="briefFormatoApplica(\'b\')">G</button> ' +
         '<button class="btn-export" style="font-size:var(--fs-sm,.8125rem);font-style:italic;padding:2px 10px;vertical-align:middle" title="Corsivo sulle celle o righe marcate (vista e stampa)" onclick="briefFormatoApplica(\'i\')">C</button>' +
@@ -1052,7 +1056,7 @@ async function _renderPianoBriefingTab() {
         (campo === 'turno' || campo === 'cd' ? ';text-align:center' : '') +
         (stC.b || r.bold || fwDef ? ';font-weight:700' : '') +
         (stC.i || r.ital ? ';font-style:italic' : '') +
-        (stC.t || r.colT ? ';color:' + (stC.t || r.colT) : '') +
+        (stC.t || r.colT ? ';color:' + (stC.t || r.colT) : stC.c ? ';color:' + _briefTestoSu(stC.c) : '') +
         '"></td>'
       );
     };

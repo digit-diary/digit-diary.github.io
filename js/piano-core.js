@@ -3534,6 +3534,50 @@ function _pianoRigaAlLavoro(giorni, ym) {
   }
   return h + '<td class="piano-tot piano-sep-left" colspan="7"></td></tr></tfoot>';
 }
+// TOTALI DEL GIORNO in fondo a Pianificazione, Differenze ed Effettivi (richiesta del titolare
+// 30/12/2026), in tutti i settori: somma delle righe che si vedono sopra. Le differenze hanno due
+// righe, chi manca e chi e in piu: sommate insieme si annullerebbero e il giorno sembrerebbe a posto
+function _pianoTotaliGiorno(codici, assMap, fabbMap, fabbXMap, nGiorni) {
+  const out = [];
+  for (let g = 1; g <= nGiorni; g++) {
+    const o = { ass: 0, req: 0, extra: 0, manca: 0, piu: 0, mancano: [], inPiu: [] };
+    codici.forEach((c) => {
+      const a = parseInt((assMap[c] || {})[g]) || 0;
+      const q = parseInt((fabbMap[c] || {})[g]) || 0;
+      const d = a - q;
+      o.ass += a;
+      o.req += q;
+      o.extra += parseInt((fabbXMap[c] || {})[g]) || 0;
+      if (d < 0) {
+        o.manca -= d;
+        o.mancano.push((d < -1 ? -d + ' ' : '') + c);
+      } else if (d > 0) {
+        o.piu += d;
+        o.inPiu.push((d > 1 ? d + ' ' : '') + c);
+      }
+    });
+    out[g] = o;
+  }
+  return out;
+}
+// una riga di totali: cella(o) = { testo, titolo, cls }
+function _pianoRigaTotali(etichetta, aiuto, totali, ym, cella, fine) {
+  let h = '<tr class="piano-al-lavoro"><td class="piano-nome" title="' + escP(aiuto) + '">' + escP(etichetta) + '</td>';
+  for (let g = 1; g < totali.length; g++) {
+    const c = cella(totali[g]);
+    h +=
+      '<td class="' +
+      (g === 1 ? 'piano-sep-left ' : '') +
+      (ym + '-' + String(g).padStart(2, '0') === oggiLocale() ? 'piano-oggi ' : '') +
+      (c.cls || '') +
+      '"' +
+      (c.testo !== '' && c.titolo ? ' title="' + escP(c.titolo) + '"' : '') +
+      '>' +
+      c.testo +
+      '</td>';
+  }
+  return h + (fine || '') + '</tr>';
+}
 // RIDISEGNI IN FILA: se ne arriva uno mentre un altro e in corso, si accoda e
 // alla fine se ne fa UNO solo con lo stato piu recente. Prima due ridisegni
 // sovrapposti potevano finire nell ordine sbagliato: il piu vecchio riscriveva
@@ -4358,6 +4402,13 @@ async function _renderPianoCore() {
           (assMap[r.codice] = assMap[r.codice] || {})[g] =
             (assMap[r.codice] && assMap[r.codice][g] ? assMap[r.codice][g] : 0) + 1;
         });
+        const totG = _pianoTotaliGiorno(
+          turniRep.map((t) => t.codice),
+          assMap,
+          fabbMap,
+          fabbXMap,
+          nGiorni,
+        );
         let hFabb = '';
         hFabb +=
           '<div class="main-card" style="margin-top:16px"><div class="card-header" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">Pianificazione (fabbisogno) vs assegnati · ' +
@@ -4497,7 +4548,27 @@ async function _renderPianoCore() {
             }
             hFabb += '</tr>';
           });
-        hFabb += '</tbody></table></div>';
+        hFabb +=
+          '</tbody><tfoot>' +
+          _pianoRigaTotali(
+            'Totale',
+            'Persone assegnate / persone richieste, tutti i turni insieme. In rosso se manca qualcuno in un turno',
+            totG,
+            ym,
+            (o) => ({
+              testo: o.req || o.extra ? o.ass + '/' + o.req : '',
+              titolo:
+                o.ass +
+                ' assegnati su ' +
+                o.req +
+                ' richiesti' +
+                (o.extra ? ' (più ' + o.extra + ' se possibile)' : '') +
+                (o.manca ? ' · mancano: ' + o.mancano.join(', ') : '') +
+                (o.piu ? ' · in più: ' + o.inPiu.join(', ') : ''),
+              cls: o.manca ? 'piano-manca' : 'piano-stretta',
+            }),
+          ) +
+          '</tfoot></table></div>';
         hFabb +=
           '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);padding:8px 14px">assegnati/richiesti · celle gialle (weekend verdi) come la PIANIFICAZIONE dell&#39;Excel; numero <span style="color:var(--c-rosso,#c0392b);font-weight:700">rosso</span> = carenza. «+2» = posti se possibile (si scrive 8+2: 8 obbligatori e 2 in più a chi è sotto le sue ore). Il fabbisogno guida "Prepara il mese".</p></div>';
 
@@ -4562,7 +4633,19 @@ async function _renderPianoCore() {
           }
           h += '</tr>';
         });
-        h += '</tbody></table></div></div>';
+        h +=
+          '</tbody><tfoot>' +
+          _pianoRigaTotali('Mancano', 'Posti scoperti del giorno, turno per turno', totG, ym, (o) => ({
+            testo: o.manca ? '-' + o.manca : '',
+            titolo: 'Mancano: ' + o.mancano.join(', '),
+            cls: 'piano-tot-manca',
+          })) +
+          _pianoRigaTotali('In più', 'Persone in più del fabbisogno, turno per turno', totG, ym, (o) => ({
+            testo: o.piu ? '+' + o.piu : '',
+            titolo: 'In più: ' + o.inPiu.join(', '),
+            cls: 'piano-tot-piu',
+          })) +
+          '</tfoot></table></div></div>';
 
         h +=
           '<div class="main-card" style="margin-top:16px"><div class="card-header">Effettivi · ' +
@@ -4597,7 +4680,17 @@ async function _renderPianoCore() {
           }
           h += '<td><strong>' + tot + '</strong></td></tr>';
         });
-        h += '</tbody></table></div></div>';
+        h +=
+          '</tbody><tfoot>' +
+          _pianoRigaTotali(
+            'Totale',
+            'Persone assegnate ogni giorno, tutti i turni insieme',
+            totG,
+            ym,
+            (o) => ({ testo: o.ass ? String(o.ass) : '', titolo: o.ass + (o.ass === 1 ? ' persona' : ' persone') }),
+            '<td title="Totale del mese">' + totG.reduce((s, o) => s + o.ass, 0) + '</td>',
+          ) +
+          '</tfoot></table></div></div>';
         // ordine come nell'Excel: DIFFERENZE, EFFETTIVI, poi PIANIFICAZIONE
         h += hFabb;
       }

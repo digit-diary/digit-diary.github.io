@@ -10977,6 +10977,19 @@ body.piano-lunga [onclick*='pianoStoricoRiporta'] {
   color: var(--c-rosso, #c0392b);
   font-size: 0.72rem;
 }
+/* totali di Pianificazione, Differenze ed Effettivi */
+.piano-table tfoot .piano-al-lavoro td.piano-stretta {
+  font-size: 0.72rem;
+}
+.piano-table tfoot .piano-al-lavoro td.piano-tot-manca {
+  color: var(--c-rosso, #c0392b);
+}
+.piano-table tfoot .piano-al-lavoro td.piano-tot-piu {
+  color: var(--c-blu, #1a4a7a);
+}
+.piano-table tfoot .piano-al-lavoro + .piano-al-lavoro td {
+  border-top: 1px solid var(--line);
+}
 /* =====================================================================
    CONTROLLO DI ASPETTO E USO (22/12/2026)
    ===================================================================== */

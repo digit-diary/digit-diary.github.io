@@ -51,5 +51,19 @@ const x = calcola(
   },
 );
 eq([x[1].persone.size, x[1].mancano], [1, ['S1']], 'malato nel Diario con il turno ancora nella cella: non lavora');
+// totali sotto Pianificazione, Differenze ed Effettivi: mancanti e in piu non si annullano
+const j = src.indexOf('function _pianoTotaliGiorno(');
+const tot = new Function(src.slice(j, src.indexOf('\n}\n', j) + 3) + 'return _pianoTotaliGiorno;')();
+const T = tot(
+  ['S1', 'S8', 'C4'],
+  { S1: { 1: 3, 2: 1 }, C4: { 2: 2 } },
+  { S1: { 1: 1, 2: 1 }, S8: { 1: 2 } },
+  { S8: { 1: 1 } },
+  3,
+);
+eq([T[1].ass, T[1].req, T[1].extra, T[1].manca, T[1].piu], [3, 3, 1, 2, 2], 'pari nel totale ma 2 mancano e 2 in piu');
+eq([T[1].mancano, T[1].inPiu], [['2 S8'], ['2 S1']], 'in quali turni');
+eq([T[2].ass, T[2].manca, T[2].piu], [3, 0, 2], 'turno senza fabbisogno: in piu');
+eq([T[3].ass, T[3].req, T[3].manca, T[3].piu], [0, 0, 0, 0], 'giorno vuoto');
 console.log(ok + ' passati, ' + ko + ' falliti');
 process.exit(ko ? 1 : 0);
