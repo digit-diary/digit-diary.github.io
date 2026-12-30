@@ -456,14 +456,16 @@ function _renderPianoCompetenzeSez() {
         escP(k.label) +
         '</span><select onchange="salvaCompetenzaGruppo(\'' +
         escP(k.key) +
-        '\',this.value)"><option value="">nessuna area</option>' +
+        '\',this.value)"><option value="">nessuna area</option><option value="-"' +
+        (mappaCG[k.key] === '-' ? ' selected' : '') +
+        '>nessun turno dedicato</option>' +
         gruppiDisp
           .map(
             (g) => '<option' + ((mappaCG[k.key] || '').toUpperCase() === g ? ' selected' : '') + '>' + g + '</option>',
           )
           .join('') +
         // collegamento salvato a un gruppo che qui non esiste: si vede (e non vale)
-        (mappaCG[k.key] && !gruppiDisp.includes(String(mappaCG[k.key]).toUpperCase())
+        (mappaCG[k.key] && mappaCG[k.key] !== '-' && !gruppiDisp.includes(String(mappaCG[k.key]).toUpperCase())
           ? '<option selected value="' +
             escP(mappaCG[k.key]) +
             '">' +

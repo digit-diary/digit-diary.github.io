@@ -7761,6 +7761,147 @@ body.dark-theme .fz-lv {
   color: var(--muted);
   font-size: var(--fs-md);
 }
+/* Formazione a schede: competenze, formazione, punti e premi, riservato HR */
+.fz-schede {
+  display: flex;
+  gap: 4px;
+  margin: 0 0 var(--sp-4);
+  padding: 4px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--r-2);
+  overflow-x: auto;
+}
+.fz-schede button {
+  flex: 1 0 auto;
+  padding: 10px 18px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: var(--r-1);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.fz-schede button:hover {
+  background: var(--hover);
+}
+.fz-schede button[aria-selected='true'] {
+  background: var(--paper2);
+  border-bottom-color: var(--accent);
+}
+.fz-schede button:focus-visible {
+  outline: none;
+  box-shadow: var(--fuoco);
+}
+.filters.fz-barra {
+  padding: 10px 16px;
+}
+.filters.fz-barra .export-btns {
+  margin-left: 0;
+}
+.fz-lv-tel {
+  display: none;
+}
+.fz-nowrap {
+  white-space: nowrap;
+}
+.fz-link {
+  color: var(--accent2);
+}
+.fz-rimando {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2) var(--sp-4);
+  padding: 14px 16px;
+}
+.fz-rimando span {
+  flex: 1 1 320px;
+  color: var(--muted);
+}
+.fz-report {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: 'Source Sans 3', sans-serif;
+  font-size: var(--fs-sm);
+  font-weight: 400;
+}
+/* premi: colonne uguali per tutti, le barre cominciano nello stesso punto */
+.fz-premio {
+  display: grid;
+  grid-template-columns: minmax(150px, 1.2fr) minmax(130px, 1fr) 80px minmax(100px, 1.5fr) minmax(170px, 1.6fr);
+  align-items: center;
+  gap: 4px 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.fz-premio .budget-bar {
+  height: 6px;
+  margin: 0;
+}
+.fz-premio-punti {
+  font-weight: 700;
+  color: var(--accent2);
+  white-space: nowrap;
+}
+.fz-premio-esito {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.fz-premio-esito b {
+  color: var(--c-verde);
+}
+.fz-gradino-riga:has(.fz-comp-modifica[open]) {
+  align-items: flex-start;
+}
+/* finestra dei livelli: i comandi meno usati stanno sotto «Modifica» */
+.fz-comp-modifica {
+  margin-left: auto;
+}
+.fz-comp-modifica > summary {
+  width: max-content;
+  margin-left: auto;
+  padding: 4px 10px;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--accent2);
+  cursor: pointer;
+}
+.fz-comp-modifica > .fz-comp-comandi {
+  margin-top: 6px;
+}
+/* tema scuro: le caselle vuote non devono risaltare piu di quelle spuntate */
+body.dark-theme .fz-matrice input[type='checkbox'] {
+  color-scheme: dark;
+}
+@media (max-width: 700px) {
+  .fz-schede {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .fz-schede button {
+    padding: 10px 8px;
+  }
+  .fz-lv-tel {
+    display: block;
+    margin-top: 4px;
+  }
+  .fz-matrice .fz-col-livello {
+    display: none;
+  }
+  .fz-premio {
+    grid-template-columns: 1fr auto;
+  }
+  .fz-premio .budget-bar,
+  .fz-premio-esito {
+    grid-column: 1 / -1;
+  }
+}
 /* matrice: scala e specialita distinte, totali in fondo */
 .fz-matrice-scroll {
   padding: 0 16px 16px;

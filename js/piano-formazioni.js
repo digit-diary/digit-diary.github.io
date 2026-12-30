@@ -2643,16 +2643,19 @@ async function formazioneSegnaSvolta(id, automatica) {
   try {
     if (typeof _insertHrEvento === 'function')
       await _insertHrEvento(d.allievo, 'formazione', testo, ((d.giorni || []).slice(-1)[0] || {}).data);
-    const certificata = puoCert ? await _formCertificaCompetenza(f, periodo) : false;
+    const certificata = puoCert ? !!(await _formCertificaCompetenza(f, periodo, automatica)) : false;
     if (puoPunti && typeof incentiviAttivi === 'function' && typeof _insertPuntiEvento === 'function') {
       const cfgP = getPuntiConfig();
+      const ultimo = ((d.giorni || []).slice(-1)[0] || {}).data;
       const azF = cfgP.azioni.find((a) => a.key === 'formatore');
       if (incentiviAttivi('formatore') && azF && azF.punti)
         for (const fm of formatori)
-          await _insertPuntiEvento(fm, azF.punti, 'formatore', 'Formatore: ' + testo + ' a ' + d.allievo);
+          await _insertPuntiEvento(fm, azF.punti, 'formatore', 'Formatore: ' + testo + ' a ' + d.allievo, {
+            dataEvento: ultimo,
+          });
       const azA = cfgP.azioni.find((a) => a.key === 'sessione_formativa');
       if (incentiviAttivi('sessione_formativa') && azA && azA.punti)
-        await _insertPuntiEvento(d.allievo, azA.punti, 'sessione_formativa', testo);
+        await _insertPuntiEvento(d.allievo, azA.punti, 'sessione_formativa', testo, { dataEvento: ultimo });
     }
     const nuovi = Object.assign({}, d, {
       stato: 'svolta',
@@ -2676,20 +2679,30 @@ async function formazioneSegnaSvolta(id, automatica) {
   }
 }
 // competenza della formazione certificata nella scheda dell allievo (livelli sotto compresi)
-async function _formCertificaCompetenza(f, periodo) {
+async function _formCertificaCompetenza(f, periodo, automatica) {
   const d = f.dati || {};
   const c = collaboratoriCache.find((x) => x.nome === d.allievo);
   if (!c || !d.comp || !d.comp.key) return false;
   const nuove = Object.assign({}, c.competenze || {});
   nuove[d.comp.key] = true;
-  // un livello implica quelli sotto, come nella matrice della scheda Formazione
+  // livelli sotto ancora vuoti: si chiede, come nella tabella di Formazione. Quando la formazione si
+  // chiude da sola non c e nessuno a cui chiedere: si spunta solo la competenza fatta davvero
   // competenze del settore della formazione (non quello aperto nell app)
   const comps = _formCompetenzeSettore(f.reparto_dip || 'slots');
   const lv = parseInt((comps.find((k) => k.key === d.comp.key) || {}).livello) || 0;
-  comps.forEach((k) => {
+  const sotto = comps.filter((k) => {
     const l = parseInt(k.livello) || 0;
-    if (l > 0 && l < lv) nuove[k.key] = true;
+    return l > 0 && l < lv && nuove[k.key] !== true;
   });
+  if (sotto.length && !automatica) {
+    const risp = await _fzChiediGradiniSotto(
+      d.allievo,
+      d.comp.label,
+      sotto.map((k) => k.label),
+    );
+    if (!risp) return null;
+    if (risp === 'si') sotto.forEach((k) => (nuove[k.key] = true));
+  }
   await secPatch('collaboratori', 'id=eq.' + c.id, { competenze: nuove });
   c.competenze = nuove;
   logAzione('Competenza certificata', d.allievo + ' · ' + d.comp.label + ' (formazione ' + periodo + ')');
@@ -2713,7 +2726,9 @@ async function formazioneCertifica(id) {
   )
     return;
   try {
-    if (!(await _formCertificaCompetenza(f, _formPeriodo(f)))) {
+    const fatta = await _formCertificaCompetenza(f, _formPeriodo(f));
+    if (fatta === null) return; // annullato alla domanda sui livelli sotto
+    if (!fatta) {
       toastErrore('Allievo o competenza non trovati');
       return;
     }

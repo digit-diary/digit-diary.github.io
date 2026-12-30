@@ -638,8 +638,10 @@ function _pianoCompetenzeGruppiGrezze() {
 function _pianoCompetenzeScollegate(rep) {
   const tutte = typeof getCompetenzeConfigAll === 'function' ? getCompetenzeConfigAll() : {};
   const mappa = _pianoCompetenzeGruppi();
+  // '-' = «Nessun turno dedicato: va bene cosi», scelto a mano: niente avviso
+  const grezze = _pianoCompetenzeGruppiGrezze();
   return ((tutte || {})[rep] || [])
-    .filter((k) => k && k.key && (parseInt(k.livello) || 0) >= 1 && !mappa[k.key])
+    .filter((k) => k && k.key && (parseInt(k.livello) || 0) >= 1 && !mappa[k.key] && grezze[k.key] !== '-')
     .map((k) => ({ key: k.key, label: k.label || k.key }));
 }
 // Un collegamento vale solo se il gruppo esiste fra i turni del settore a cui la
@@ -651,7 +653,9 @@ function _pianoCollegamentoValido(chiave, gruppo) {
   if (!g) return false;
   const tutte = typeof getCompetenzeConfigAll === 'function' ? getCompetenzeConfigAll() : {};
   const reps = Object.keys(tutte).filter((r) => (tutte[r] || []).some((k) => k.key === chiave));
-  if (!reps.length) return true; // competenza non configurata: si lascia com e
+  // tolta da Formazione: le spunte restano salvate ma non aprono piu turni (prima il Piano la usava
+  // ancora). Senza la configurazione letta non si decide niente
+  if (!reps.length) return !(typeof competenzeConfig !== 'undefined' && competenzeConfig);
   return pianoTurniCache.some(
     (t) => t.attivo !== false && reps.includes(_repartoDi(t)) && (t.gruppo || '').toUpperCase() === g,
   );

@@ -411,7 +411,7 @@ function livelloEffettivoDi(c, rep) {
   return s ? s.effettivo : 0;
 }
 // UNICA FORMATTAZIONE del livello in tutte le schermate: badge "L3 · Cassa" e, se mancano
-// gradini sotto, "parziale — manca Sala, Reception" (opz.compatto: solo "parziale", il
+// gradini sotto, "manca Sala, Reception" (opz.compatto: solo "incompleto", il
 // resto nel title, per gli elenchi stretti). Al passaggio del mouse l elenco delle
 // competenze comprese. opz.rep: settore (default quello aperto); opz.vuoto: cosa
 // mostrare se il settore non ha scala (default niente).
@@ -429,27 +429,24 @@ function livelloEtichettaHtml(c, opz) {
     Math.max(_lvMaxReale(rep), s.effettivo) +
     ' della scala. Comprende: ' +
     s.comprese.map((k) => k.label + (k.certificata ? '' : ' (manca)')).join(', ') +
-    (s.parziale ? '. Scala parziale: per il Piano vale comunque questo livello.' : '');
+    (s.parziale ? '. Per il Piano vale comunque questo livello.' : '');
   let h = _lvBadge(s.effettivo, rep, titolo);
   if (s.parziale)
     h +=
       ' <span class="fz-lv-parz" title="' +
       _escAttr('Manca ' + manca + '. Per il Piano vale comunque ' + _lvSigla(s.effettivo, rep) + '.') +
-      '">parziale' +
-      (o.compatto ? '' : ' — manca ' + escP(manca)) +
+      '">' +
+      (o.compatto ? 'incompleto' : 'manca ' + escP(manca)) +
       '</span>';
   return h;
 }
-// stesso testo senza HTML (PDF, CSV): "L3 · Cassa · parziale (manca Sala, Reception)"
+// stesso testo senza HTML (PDF, CSV): "L3 · Cassa · manca Sala, Reception"
 function livelloEtichettaTesto(c, rep) {
   const r = rep || currentReparto;
   const s = livelloScalaDi(c, r);
   if (!s) return '-';
   if (!s.effettivo) return 'Senza livello';
-  return (
-    _lvSigla(s.effettivo, r) +
-    (s.parziale ? ' · parziale (manca ' + s.mancanti.map((k) => k.label).join(', ') + ')' : '')
-  );
+  return _lvSigla(s.effettivo, r) + (s.parziale ? ' · manca ' + s.mancanti.map((k) => k.label).join(', ') : '');
 }
 function puntiTotali(nome, anno) {
   const a = anno || new Date().getFullYear();
@@ -657,9 +654,9 @@ function _renderProtocolliCard() {
   const chiavi = Object.keys(prot);
   const comps = getCompetenzeReparto();
   let h =
-    '<div class="main-card"><div class="card-header">Protocolli di formazione (formulari ufficiali)</div><div style="padding:10px 16px">';
+    '<div class="main-card"><div class="card-header">Schede di formazione da stampare</div><div style="padding:10px 16px">';
   h +=
-    '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-bottom:8px">I protocolli sono i documenti Word originali di <b>Piano &gt; Formulari</b> (cartella <b>Formazione</b>): si aprono identici, si stampano e il formatore li compila e li firma con l\'allievo. Un formulario caricato o sostituito in quella cartella compare subito anche qui. Il foglio firmato si allega alla scheda del collaboratore (Allegati HR).</p>';
+    '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-bottom:8px">Sono i documenti Word originali di <b>Piano &gt; Formulari</b> (cartella <b>Formazione</b>): si aprono identici, si stampano e il formatore li compila e li firma con l\'allievo. Un formulario caricato o sostituito in quella cartella compare subito anche qui. Il foglio firmato si allega alla scheda del collaboratore (Allegati HR).</p>';
   // riempito dopo il disegno: i formulari si leggono dal database
   h += '<div id="prot-formulari" style="font-size:var(--fs-md,.875rem);color:var(--muted)">Carico i formulari...</div>';
   if (chiavi.length) {
@@ -717,7 +714,7 @@ async function _protCaricaFormulari() {
     });
   if (!lista.length) {
     box.innerHTML =
-      'Nella cartella <b>Formazione</b> di Piano &gt; Formulari non ci sono ancora protocolli: caricali da li (Carica formulario, cartella Formazione).';
+      'Nella cartella <b>Formazione</b> di Piano &gt; Formulari non ci sono ancora schede: caricale da lì (Carica formulario, cartella Formazione).';
     return;
   }
   const apri = (f) =>
@@ -748,7 +745,12 @@ async function _protCaricaFormulari() {
           trovati
             .slice(1)
             .map(
-              (f) => '<a href="#" onclick="apriFormulario(' + Number(f.id) + ');return false">' + escP(f.nome) + '</a>',
+              (f) =>
+                '<a href="#" class="fz-link" onclick="apriFormulario(' +
+                Number(f.id) +
+                ');return false">' +
+                escP(f.nome) +
+                '</a>',
             )
             .join(', ') +
           '</span>'
@@ -824,6 +826,24 @@ async function scaricaProtocolloExcel(compKey) {
   XLSX.writeFile(wb, 'Protocollo_' + (c ? c.label.replace(/[^A-Za-z0-9]+/g, '_') : compKey) + '.xlsx');
   logAzione('Protocollo scaricato', compKey);
 }
+// ALLIEVO del registro Excel: nome uguale (anche al contrario), altrimenti chi lo contiene. Con piu
+// persone possibili si chiede (prima prendeva la prima dell elenco). undefined = nessuno, null = annullato
+async function _protTrovaAllievo(allievo) {
+  const parole = (t) => _compNomeNorm(t).split(' ').filter(Boolean);
+  const cerca = parole(allievo);
+  if (!cerca.length) return undefined;
+  const attivi = (collaboratoriCache || []).filter((c) => c.attivo !== false);
+  const uguali = attivi.filter((c) => parole(c.nome).sort().join(' ') === cerca.slice().sort().join(' '));
+  let l = uguali.length ? uguali : attivi.filter((c) => cerca.every((p) => parole(c.nome).includes(p)));
+  if (!l.length) l = attivi.filter((c) => cerca.every((p) => _compNomeNorm(c.nome).includes(p)));
+  if (l.length < 2) return l[0];
+  const scelta = await chiediScelta(
+    'Nel registro c’è scritto «' + allievo + '». Chi è?',
+    l.map((c) => ({ valore: String(c.id), etichetta: c.nome + ' · ' + repartoLabel(c.reparto_dip || 'slots') })),
+    { titolo: 'Quale collaboratore?' },
+  );
+  return scelta ? l.find((c) => String(c.id) === scelta) : null;
+}
 async function importaProtocolloExcel(compKey, input) {
   if (!(await assicuraLibreria('xlsx'))) return;
   if (typeof puoModificare === 'function' && !puoModificare('gestione_competenze')) {
@@ -848,18 +868,10 @@ async function importaProtocolloExcel(compKey, input) {
       if (et.startsWith('FORMATORE')) formatore = String(r[1] || '').trim();
       if (et.startsWith('FORMAZIONE TERMINATA')) fine = String(r[1] || '').trim();
     });
-    const collab = collaboratoriCache.find(
-      (c) =>
-        c.attivo !== false &&
-        (c.nome.toLowerCase() === allievo.toLowerCase() ||
-          (allievo &&
-            allievo
-              .toLowerCase()
-              .split(/\s+/)
-              .every((p2) => c.nome.toLowerCase().includes(p2)))),
-    );
-    if (!allievo || !collab) {
-      toast('Allievo non riconosciuto: scrivi il nome nella cella accanto ad ALLIEVO');
+    const collab = await _protTrovaAllievo(allievo);
+    if (collab === null) return;
+    if (!collab) {
+      toast('Allievo non riconosciuto: scrivi cognome e nome nella cella accanto ad ALLIEVO');
       return;
     }
     // punti svolti: righe dopo la testata N|FASE|...
@@ -939,27 +951,8 @@ async function importaProtocolloExcel(compKey, input) {
             '? (lo abilita anche nel Piano di lavoro)',
         )
       ) {
-        const nuove = Object.assign({}, collab.competenze || {});
-        nuove[compKey] = true;
-        // scala dei livelli: il livello certificato implica quelli inferiori
-        const compsRep2 = getCompetenzeReparto();
-        const lvQ = parseInt((compsRep2.find((k) => k.key === compKey) || {}).livello) || 0;
-        if (lvQ > 1)
-          compsRep2.forEach((k) => {
-            const lvK = parseInt(k.livello) || 0;
-            if (lvK > 0 && lvK < lvQ) nuove[k.key] = true;
-          });
-        await secPatch('collaboratori', 'id=eq.' + collab.id, { competenze: nuove });
-        collab.competenze = nuove;
-        logAzione('Competenza certificata', collab.nome + ' · ' + compKey + ' (da protocollo)');
-        const az = getPuntiConfig().azioni.find((a) => a.key === 'competenza');
-        if (az && az.punti && (await chiediConferma('Assegnare anche ' + az.punti + ' punti a ' + collab.nome + '?')))
-          await _insertPuntiEvento(
-            collab.nome,
-            az.punti,
-            'competenza',
-            'Competenza certificata: ' + compKey + ' (da protocollo)',
-          );
+        // come la spunta in tabella: chiede dei livelli sotto, Storico HR, punti e passaggio di livello
+        await certificaCompetenzaDaPiano(collab.nome, compKey, true, { rep: currentReparto, formatore: formatore });
       }
     }
     toast('Protocollo registrato: ' + fatti + '/' + totale + ' punti' + (completo ? ' · completo' : ''));
@@ -1109,6 +1102,101 @@ function _fzComeIniziare(comps, collabs, adm, puoProporre) {
     '</ol></section>'
   );
 }
+// SCHEDE: competenze, formazione, punti e premi, riservato HR. Una scheda vuota (permesso che manca,
+// incentivi spenti) non compare; l ultima aperta si ricorda
+const _FZ_SCHEDE = [
+  ['comp', 'Competenze'],
+  ['form', 'Formazione'],
+  ['premi', 'Punti e premi'],
+  ['hr', 'Riservato HR'],
+];
+function _fzSchedaAperta(sez) {
+  const ci = _FZ_SCHEDE.map((x) => x[0]).filter((k) => !sez || sez[k]);
+  const v = window._fzScheda || localStorage.getItem('fz_scheda') || 'comp';
+  return ci.includes(v) ? v : ci[0];
+}
+function _fzSchedeHtml(sez) {
+  const aperta = _fzSchedaAperta(sez);
+  const ci = _FZ_SCHEDE.filter((x) => sez[x[0]]);
+  return (
+    (ci.length > 1
+      ? '<div class="fz-schede" role="tablist" aria-label="Formazione e competenze">' +
+        ci
+          .map(
+            ([k, nome]) =>
+              '<button type="button" role="tab" id="fz-tab-' +
+              k +
+              '" aria-controls="fz-pan-' +
+              k +
+              '" aria-selected="' +
+              (k === aperta) +
+              '"' +
+              (k === aperta ? '' : ' tabindex="-1"') +
+              ' onclick="fzScheda(\'' +
+              k +
+              '\')" onkeydown="_fzSchedeTasti(event)">' +
+              nome +
+              '</button>',
+          )
+          .join('') +
+        '</div>'
+      : '') +
+    ci
+      .map(
+        ([k]) =>
+          '<div role="tabpanel" id="fz-pan-' +
+          k +
+          '" aria-labelledby="fz-tab-' +
+          k +
+          '"' +
+          (k === aperta ? '' : ' hidden') +
+          '>' +
+          sez[k] +
+          '</div>',
+      )
+      .join('')
+  );
+}
+function fzScheda(k) {
+  if (!document.getElementById('fz-pan-' + k)) return;
+  window._fzScheda = k;
+  try {
+    localStorage.setItem('fz_scheda', k);
+  } catch (e) {}
+  _FZ_SCHEDE.forEach(([x]) => {
+    const pan = document.getElementById('fz-pan-' + x);
+    const tab = document.getElementById('fz-tab-' + x);
+    if (pan) pan.hidden = x !== k;
+    if (tab) {
+      tab.setAttribute('aria-selected', x === k ? 'true' : 'false');
+      if (x === k) tab.removeAttribute('tabindex');
+      else tab.tabIndex = -1;
+    }
+  });
+}
+// frecce destra e sinistra fra le schede
+function _fzSchedeTasti(e) {
+  if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+  const l = [...e.target.parentNode.querySelectorAll('[role="tab"]')];
+  const n = l[(l.indexOf(e.target) + (e.key === 'ArrowRight' ? 1 : -1) + l.length) % l.length];
+  e.preventDefault();
+  fzScheda(n.id.replace('fz-tab-', ''));
+  n.focus();
+}
+// gli affiancamenti (formazione sui turni) si pianificano nel Piano: da qui solo la strada
+function _fzAffiancamentiCard() {
+  if (typeof pianoTabVisibile !== 'function' || !pianoTabVisibile('formazioni')) return '';
+  if (typeof isVis === 'function' && !isVis('piano')) return '';
+  return (
+    '<div class="main-card"><div class="card-header">Affiancamenti sul lavoro</div><div class="fz-rimando"><span>Un affiancamento mette l’allievo nei turni insieme a un formatore. Si prepara nel Piano di lavoro; quando finisce, la competenza si aggiorna qui.</span>' +
+    '<button type="button" class="btn-secondario" onclick="fzVaiAffiancamenti()">Apri gli affiancamenti</button></div></div>'
+  );
+}
+function fzVaiAffiancamenti() {
+  if (typeof _pianoVaiAlSettore === 'function') _pianoVaiAlSettore(currentReparto);
+  _pianoTab = 'formazioni';
+  switchPage('piano');
+}
 function renderFormazione() {
   const el = document.getElementById('formazione-content');
   if (!el) return;
@@ -1157,7 +1245,7 @@ function renderFormazione() {
       '</div>';
   if (adm) html += _fzAvvisoScollegate();
   // PUNTI DA APPROVARE (punti-proposte.js): proposte di chi non gestisce i punti
-  if (typeof puntiProposteCardHtml === 'function') html = puntiProposteCardHtml() + html;
+  const daApprovare = typeof puntiProposteCardHtml === 'function' ? puntiProposteCardHtml() : '';
   // PERSONE PER LIVELLO: una sola riga, ogni persona contata una volta al gradino piu alto
   // certificato (il livello effettivo, quello del Piano); chi ha la scala parziale e contato
   // anche a parte in "Scala incompleta". I totali per competenza stanno in fondo alla matrice.
@@ -1178,7 +1266,7 @@ function renderFormazione() {
     '" onclick="fzFiltraLivello(\'' +
     val +
     '\')" title="' +
-    _escAttr(title || 'Mostra nella matrice solo queste persone') +
+    _escAttr(title || 'Mostra nella tabella solo queste persone') +
     '">' +
     contenuto +
     '<b>' +
@@ -1192,7 +1280,7 @@ function renderFormazione() {
     ' collaboratori attivi' +
     (filtroLv !== ''
       ? ' · <a href="#" onclick="fzFiltraLivello(\'\');return false">mostra tutti</a>'
-      : ' · clicca un livello per filtrare la matrice') +
+      : ' · clicca un livello per vedere solo quelle persone') +
     '</span></div><div class="fz-persone-riga">';
   if (conLivelli) {
     html += chip(
@@ -1209,16 +1297,16 @@ function renderFormazione() {
         _lvBadge(l),
         perLivello[l] || 0,
         '',
-        'Persone il cui gradino più alto certificato è ' + _lvSigla(l) + (l === lvMax ? ' (ultimo della scala)' : ''),
+        'Persone il cui livello più alto è ' + _lvSigla(l) + (l === lvMax ? ' (ultimo della scala)' : ''),
       );
     }
     if (incompleti)
       html += chip(
         'inc',
-        '<span class="fz-lv-lacuna"><i class="icx icx-avviso"></i> Scala incompleta</span>',
+        '<span class="fz-lv-lacuna"><i class="icx icx-avviso"></i> Manca un livello sotto</span>',
         incompleti,
         'fz-conta-avviso',
-        'Hanno un gradino alto ma ne manca uno sotto (livello parziale): per il Piano vale comunque il gradino più alto',
+        'Hanno un livello alto ma ne manca uno sotto: per il Piano vale comunque il più alto',
       );
   } else
     html +=
@@ -1227,11 +1315,12 @@ function renderFormazione() {
       '</span>';
   html += '</div></div>';
 
-  // MATRICE COMPETENZE
-  html += _renderProtocolliCard();
-  html += '<div class="main-card"><div class="card-header"><span>Chi sa fare cosa · livelli e specialità</span></div>';
+  // CHI SA FARE COSA (tabella)
+  html += '<div class="main-card"><div class="card-header"><span>Chi sa fare cosa</span></div>';
   html +=
-    '<div class="filters" style="padding:10px 16px"><div class="filter-group filter-cerca"><span class="filter-label">Cerca</span><input type="text" id="form-matr-cerca" class="campo-cerca" placeholder="Cerca collaboratore..." aria-label="Cerca collaboratore" oninput="_filtraMatrice()"></div>' +
+    '<div class="filters fz-barra"><div class="filter-group filter-cerca"><span class="filter-label">Cerca</span><input type="text" id="form-matr-cerca" class="campo-cerca" placeholder="Cerca collaboratore..." aria-label="Cerca collaboratore" value="' +
+    _escAttr(window._fzCerca || '') +
+    '" oninput="window._fzCerca=this.value;_filtraMatrice()"></div>' +
     '<div class="export-btns"><button class="btn-export" onclick="esportaMatriceCSV()">CSV</button><button class="btn-export btn-export-pdf" onclick="esportaMatricePDF()">PDF</button></div></div>';
   // colonna colorata come i turni di quel gruppo nel piano (Sala, Rec, ...)
   const coloreComp = (key) => {
@@ -1311,7 +1400,9 @@ function renderFormazione() {
           c.categoria +
           '&ordf;</span>'
         : '') +
-      '</td>';
+      '<span class="fz-lv-tel">' +
+      livelloEtichettaHtml(c, { compatto: true }) +
+      '</span></td>';
     comps.forEach((k) => {
       const on = (c.competenze || {})[k.key] === true;
       const cc2 = coloreComp(k.key);
@@ -1364,13 +1455,17 @@ function renderFormazione() {
             '</td>',
         )
         .join('') +
-      (incVis ? '<td></td><td></td>' : '<td></td>') +
+      '<td class="fz-col-livello"></td>' +
+      (incVis ? '<td></td>' : '') +
       '</tr></tfoot>';
   html += '</table></div></div>';
+  // LE SCHEDE DELLA PAGINA (titolare 30/12/2026): prima nove riquadri uno sotto l altro
+  const sez = { comp: html, form: '', premi: '', hr: '' };
+  html = '';
 
   // PUNTI · assegnazione rapida + registro, TRAGUARDI E PREMI: solo con gli incentivi accesi
   if (incVis) {
-    html += '<div class="main-card"><div class="card-header">Punti · assegnazione</div><div class="form-area">';
+    html += '<div class="main-card"><div class="card-header">Assegna punti e storico</div><div class="form-area">';
     if (puoPunti) {
       const cfg = getPuntiConfig();
       // classe con la sua regola per il telefono: lo stile scritto qui vinceva sulla regola del
@@ -1478,7 +1573,9 @@ function renderFormazione() {
           (adm
             ? '<td><button class="btn-act del" onclick="eliminaPuntiEvento(' +
               p.id +
-              ')" style="font-size:var(--fs-sm,.8125rem)">X</button></td>'
+              ')" style="font-size:var(--fs-sm,.8125rem)" title="Elimina questi punti" aria-label="Elimina questi punti di ' +
+              _escAttr(p.collaboratore) +
+              '">Elimina</button></td>'
             : '') +
           '</tr>';
       });
@@ -1486,19 +1583,21 @@ function renderFormazione() {
     }
     html += '</div></div>';
 
-    // TRAGUARDI PREMI
+    sez.premi = html;
+    html = '';
+    // PUNTI E PREMI RAGGIUNTI
     const cfgP = getPuntiConfig();
     html +=
-      '<div class="main-card"><div class="card-header" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">Traguardi e premi' +
+      '<div class="main-card"><div class="card-header" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">Punti e premi raggiunti' +
       (adm || puoPunti
-        ? '<span style="display:flex;align-items:center;gap:6px"><select id="ri-anno" style="padding:4px;border:1px solid var(--line);border-radius:2px;background:var(--paper);color:var(--ink);font-size:var(--fs-sm,.8125rem)">' +
+        ? '<span class="fz-report">Report PDF dell’anno <select id="ri-anno" aria-label="Anno del report" style="padding:4px;border:1px solid var(--line);border-radius:2px;background:var(--paper);color:var(--ink);font-size:var(--fs-sm,.8125rem)">' +
           [0, 1, 2, 3]
             .map((d) => {
               const a = new Date().getFullYear() - d;
               return '<option value="' + a + '">' + a + '</option>';
             })
             .join('') +
-          '</select><button class="btn-export btn-export-pdf" onclick="esportaReportIncentiviPDF()" style="font-size:var(--fs-sm,.8125rem);padding:4px 12px">Report Incentivi PDF</button></span>'
+          '</select><button class="btn-export btn-export-pdf" onclick="esportaReportIncentiviPDF()" style="font-size:var(--fs-sm,.8125rem);padding:4px 12px">Apri</button></span>'
         : '') +
       '</div><div style="padding:16px">';
     html +=
@@ -1581,43 +1680,51 @@ function renderFormazione() {
       .sort((a, b) => b.punti - a.punti);
     if (!conPunti.length) html += '<p style="color:var(--muted)">Nessun traguardo in corso.</p>';
     else {
-      conPunti.forEach((x) => {
+      // solo chi ha punti: 40 righe a zero nascondevano chi ne ha
+      const mostrati = window._fzPremiTutti ? conPunti : conPunti.filter((x) => x.punti !== 0);
+      if (!mostrati.length) html += '<p class="fz-vuoto">Nessuno ha ancora punti quest’anno.</p>';
+      const maxS = cfgP.soglie.length ? Math.max(...cfgP.soglie.map((s) => s.punti)) : 100;
+      mostrati.forEach((x) => {
         const next = prossimaSoglia(x.punti);
         const raggiunti = sogliePremiRaggiunti(x.nome);
-        const maxS = cfgP.soglie.length ? Math.max(...cfgP.soglie.map((s) => s.punti)) : 100;
         const pct = Math.max(0, Math.min(100, Math.round((x.punti / maxS) * 100)));
+        const mancano = next ? next.punti - x.punti : 0;
         html +=
-          '<div style="padding:8px 0;border-bottom:1px solid var(--line)"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><strong style="min-width:170px">' +
+          '<div class="fz-premio"><strong>' +
           escP(x.nome) +
-          '</strong>' +
+          '</strong><span>' +
           livelloEtichettaHtml(x.c, { compatto: true }) +
-          '<span style="font-weight:700;color:var(--accent2)">' +
+          '</span><span class="fz-premio-punti">' +
           x.punti +
-          ' pt</span><div class="budget-bar" style="flex:1;min-width:120px;height:6px"><div class="budget-bar-fill" style="width:' +
+          (Math.abs(x.punti) === 1 ? ' punto' : ' punti') +
+          '</span><div class="budget-bar"><div class="budget-bar-fill" style="width:' +
           pct +
-          '%;background:var(--accent2)"></div></div>' +
+          '%;background:var(--accent2)"></div></div><span class="fz-premio-esito">' +
+          (raggiunti.length ? '<b><i class="icx icx-trofeo"></i> ' + raggiunti.map(escP).join(', ') + '</b> ' : '') +
           (next
-            ? '<span style="font-size:var(--fs-sm,.8125rem);color:var(--muted)">-' +
-              (next.punti - x.punti) +
-              ' a: ' +
-              escP(next.premio) +
-              '</span>'
-            : '<span style="font-size:var(--fs-sm,.8125rem);color:var(--c-verde,#2c6e49);font-weight:700">Tutte le soglie raggiunte!</span>') +
-          (raggiunti.length
-            ? '<span style="font-size:var(--fs-sm,.8125rem);color:var(--c-verde,#2c6e49)"><i class="icx icx-trofeo"></i> ' +
-              raggiunti.map(escP).join(', ') +
-              '</span>'
-            : '') +
-          '</div></div>';
+            ? (mancano === 1 ? 'Manca 1 punto: ' : 'Mancano ' + mancano + ' punti: ') + escP(next.premio)
+            : cfgP.soglie.length
+              ? 'Tutti i premi raggiunti'
+              : '') +
+          '</span></div>';
       });
+      const aZero = conPunti.filter((x) => x.punti === 0).length;
+      if (aZero)
+        html +=
+          '<button type="button" class="btn-secondario fz-btn-piccolo" style="margin-top:12px" onclick="window._fzPremiTutti=!window._fzPremiTutti;renderFormazione()">' +
+          (window._fzPremiTutti ? 'Mostra solo chi ha punti' : 'Mostra anche chi non ha punti (' + aZero + ')') +
+          '</button>';
     }
     html += '</div></div>';
+    sez.premi = html + sez.premi;
+    html = '';
   }
 
   // REGISTRA FORMAZIONE SVOLTA (admin o permesso gestione_formazioni: es. supervisor)
   const puoForm = adm || (typeof puoModificare === 'function' && puoModificare('gestione_formazioni'));
   if (puoForm) {
-    html += '<div class="main-card"><div class="card-header">Registra formazione svolta</div><div class="form-area">';
+    html +=
+      '<div class="main-card"><div class="card-header">Registra un corso o una formazione</div><div class="form-area">';
     html +=
       '<div class="form-row" style="grid-template-columns:1fr 1.4fr 1fr auto auto;gap:10px;align-items:flex-end">';
     html +=
@@ -1625,7 +1732,7 @@ function renderFormazione() {
       collabs.map((c) => '<option>' + escP(c.nome) + '</option>').join('') +
       '</select></div>';
     html +=
-      '<div class="field"><label>Formazione svolta</label><input type="text" id="frm-desc" placeholder="Es: formazione Reception, procedura LRD..."></div>';
+      '<div class="field"><label>Corso o formazione</label><input type="text" id="frm-desc" placeholder="Es: corso di primo soccorso, formazione Reception..."></div>';
     html +=
       '<div class="field"><label>Formatore</label><input type="text" id="frm-formatore" value="' +
       _escAttr(getOperatore() || '') +
@@ -1633,7 +1740,7 @@ function renderFormazione() {
     html +=
       '<div class="field"><label>Data</label><input type="date" id="frm-data" value="' +
       oggiLocale() +
-      '" style="padding:9px"></div>';
+      '" style="padding:10px"></div>';
     html += '<button class="btn-add-tipo" onclick="registraFormazioneSvolta()">+ Registra</button></div>';
     if (puoPunti && incVis) {
       const azF = getPuntiConfig().azioni.find((a) => a.key === 'sessione_formativa');
@@ -1657,6 +1764,11 @@ function renderFormazione() {
     html += '</div></div>';
   }
 
+  html += _fzAffiancamentiCard();
+  html += _renderProtocolliCard();
+  sez.form = html;
+  html = '';
+
   // PANORAMICA HR (riservato: admin + permesso storico_hr)
   if (typeof puoVedereStoricoHr === 'function' && puoVedereStoricoHr()) {
     html += _renderPanoramicaHrCard(collabs);
@@ -1670,15 +1782,22 @@ function renderFormazione() {
     html += _renderEquitaCard(collabs);
   }
 
+  sez.hr = html;
   // CONFIG ADMIN
-  if (adm) {
-    html += _renderFormazioneConfig();
-  }
-  el.innerHTML = html;
+  if (adm) sez.premi += _renderFormazioneConfig();
+  el.innerHTML = daApprovare + _fzSchedeHtml(sez);
   if (typeof initSezioniRichiudibili === 'function') initSezioniRichiudibili('formazione-content');
   if (typeof initCardRichiudibili === 'function')
-    initCardRichiudibili('formazione-content', ['Chi sa fare cosa', 'Persone per livello', 'Punti']);
-  if (window._fzFiltroLv != null) _filtraMatrice();
+    initCardRichiudibili('formazione-content', [
+      'Chi sa fare cosa',
+      'Persone per livello',
+      'Punti',
+      'Registra',
+      'Affiancamenti',
+      'Schede di formazione',
+      'Panoramica HR',
+    ]);
+  if (window._fzFiltroLv != null || window._fzCerca) _filtraMatrice();
   // la finestra "Imposta livelli e competenze", se aperta, segue le modifiche
   if (document.getElementById('fz-cfg-velo')) fzDisegnaConfigScala();
 }
@@ -1699,7 +1818,9 @@ async function registraFormazioneSvolta() {
     return;
   }
   try {
-    await _insertHrEvento(nome, 'formazione', desc + (formatore ? ' · formatore: ' + formatore : ''), data);
+    // senza la riga nello Storico HR la formazione non e registrata: niente punti ne «registrata»
+    if (!(await _insertHrEvento(nome, 'formazione', desc + (formatore ? ' · formatore: ' + formatore : ''), data)))
+      return;
     logAzione('Formazione registrata', nome + ' · ' + desc + (formatore ? ' (formatore ' + formatore + ')' : ''));
     // Allegato facoltativo (scheda originale) → Storico HR
     const fEl = document.getElementById('frm-allegato');
@@ -1713,7 +1834,7 @@ async function registraFormazioneSvolta() {
     const conPunti = (document.getElementById('frm-punti') || {}).checked;
     if (conPunti && puoP) {
       const az = getPuntiConfig().azioni.find((a) => a.key === 'sessione_formativa');
-      if (az && az.punti) await _insertPuntiEvento(nome, az.punti, 'sessione_formativa', desc);
+      if (az && az.punti) await _insertPuntiEvento(nome, az.punti, 'sessione_formativa', desc, { dataEvento: data });
     }
     // Punti al formatore: facoltativi, solo se il nome corrisponde a un collaboratore
     const conPuntiFmt = (document.getElementById('frm-punti-fmt') || {}).checked;
@@ -1723,7 +1844,9 @@ async function registraFormazioneSvolta() {
       if (!collFmt) {
         toast('Formatore "' + formatore + '" non trovato tra i collaboratori: punti formatore non assegnati');
       } else if (azF && azF.punti) {
-        await _insertPuntiEvento(collFmt.nome, azF.punti, 'formatore', 'Formatore in sessione: ' + desc);
+        await _insertPuntiEvento(collFmt.nome, azF.punti, 'formatore', 'Formatore in sessione: ' + desc, {
+          dataEvento: data,
+        });
       }
     }
     document.getElementById('frm-desc').value = '';
@@ -1736,11 +1859,9 @@ async function registraFormazioneSvolta() {
 
 // Confronto meritocratico: segnala chi ha più anzianità e pari livello ma categoria inferiore
 function _renderEquitaCard(collabs) {
-  const oggi = Date.now();
   const righe = collabs.map((c) => {
-    const anzGiorni = c.data_assunzione
-      ? Math.floor((oggi - new Date(c.data_assunzione + 'T12:00:00').getTime()) / 86400000)
-      : null;
+    // la stessa anzianita che si legge in tabella, senza i congedi non pagati
+    const anzGiorni = c.data_assunzione ? anzianitaGiorni(c.data_assunzione, c.mesi_congedo_non_pagato, c.nome) : null;
     let media = null;
     if (typeof getValutazioniReparto === 'function' && typeof _mediaValutazione === 'function') {
       const v = getValutazioniReparto()
@@ -1786,7 +1907,7 @@ function _renderEquitaCard(collabs) {
   });
   const conDati = righe.filter((r) => r.categoria || r.dataAss);
   let html =
-    '<div class="main-card"><div class="card-header" style="display:flex;align-items:center;gap:8px">Equità categorie · analisi meritocratica <span class="mini-badge" style="background:var(--accent);font-size:var(--fs-sm,.8125rem)">RISERVATO</span>' +
+    '<div class="main-card"><div class="card-header" style="display:flex;align-items:center;gap:8px">Confronto categorie e anzianità <span class="mini-badge" style="background:var(--accent);font-size:var(--fs-sm,.8125rem)">RISERVATO</span>' +
     (isAdmin()
       ? '<span style="margin-left:auto;font-size:var(--fs-sm,.8125rem);font-weight:400;display:flex;align-items:center;gap:6px">Segnala da <select onchange="salvaEquitaMesi(this.value)" style="padding:4px;border:1px solid var(--line);border-radius:2px;background:var(--paper);color:var(--ink);font-size:var(--fs-sm,.8125rem)">' +
         [3, 6, 9, 12]
@@ -1825,7 +1946,7 @@ function _renderEquitaCard(collabs) {
       '</td><td class="num"><strong>' +
       (r.categoria ? r.categoria + 'ª' : '-') +
       '</strong></td><td>' +
-      (r.dataAss ? anzianitaLabel(r.dataAss, r.mesiFermo) : '-') +
+      (r.dataAss ? anzianitaLabel(r.dataAss, r.mesiFermo, r.nome) : '-') +
       '</td><td class="num">' +
       livelloEtichettaHtml(r.c, { compatto: true, vuoto: '-' }) +
       '</td>' +
@@ -1838,7 +1959,7 @@ function _renderEquitaCard(collabs) {
   });
   html += '</tbody></table></div>';
   html +=
-    '<p style="color:var(--muted);font-size:var(--fs-sm,.8125rem);padding:0 16px 14px">Analisi indicativa basata su anzianità (inizio contratto), categoria e livello multidisciplinare · segnala con almeno ' +
+    '<p style="color:var(--muted);font-size:var(--fs-sm,.8125rem);padding:0 16px 14px">Analisi indicativa basata su anzianità (inizio contratto), categoria e livello · segnala con almeno ' +
     (typeof equitaMesi !== 'undefined' ? equitaMesi : 6) +
     ' mesi di anzianità in più a parità di livello: la decisione sulle categorie resta al responsabile e a HR.</p></div>';
   return html;
@@ -1857,6 +1978,7 @@ function _filtraMatrice() {
 function fzFiltraLivello(val) {
   const v = String(val == null ? '' : val);
   window._fzFiltroLv = !v || String(window._fzFiltroLv) === v ? null : v;
+  window._fzScheda = 'comp';
   renderFormazione();
   if (window._fzFiltroLv != null) {
     const m = document.getElementById('matrice-competenze');
@@ -1877,13 +1999,13 @@ function _fzTestoGradiniSotto(nome, comp, mancanti) {
     _fzElencoNomi(mancanti) +
     '?\n\n' +
     comp +
-    ' comprende di solito i gradini sotto. Se ' +
+    ' comprende di solito i livelli sotto. Se ' +
     nome +
     ' ha già esperienza in ' +
     comp +
-    ' (per esempio da un altro casinò), si spunta solo ' +
+    ' (per esempio da un altro posto di lavoro), si spunta solo ' +
     comp +
-    ' e il livello risulta parziale: per il Piano vale comunque ' +
+    ' e si legge che sotto manca qualcosa: per il Piano vale comunque ' +
     comp +
     '.'
   );
@@ -1895,7 +2017,7 @@ function _fzChiediGradiniSotto(nome, comp, mancanti) {
       { valore: 'si', etichetta: 'Sì, formazione completa' },
       { valore: 'no', etichetta: 'No, solo ' + comp + ' (esperienza già fatta)' },
     ],
-    { titolo: 'Gradini sotto ' + comp },
+    { titolo: 'Livelli sotto ' + comp },
   );
 }
 
@@ -2145,7 +2267,9 @@ async function _insertPuntiEvento(nome, punti, azione, descrizione, rif) {
   // ANTI-DOPPIONI (vale per OGNI incentivo: coperture, cambi, competenze, livelli, premi, manuali).
   // Controlla sul database, non solo in cache, cosi' vede anche i punti dati da altri operatori.
   const _desc = (descrizione || '').trim();
-  const _oggi = oggiLocale();
+  // i punti di una formazione valgono nel giorno (e nell anno) in cui e stata fatta, mai nel futuro
+  const _giorno = String((rif && rif.dataEvento) || '').substring(0, 10);
+  const _oggi = /^\d{4}-\d\d-\d\d$/.test(_giorno) && _giorno < oggiLocale() ? _giorno : oggiLocale();
   let _giaDati = null;
   try {
     _giaDati = await secGet(
@@ -2192,7 +2316,9 @@ async function _insertPuntiEvento(nome, punti, azione, descrizione, rif) {
       _stessoGiorno &&
       !(await chiediConferma(
         nome +
-          ' ha già ricevuto oggi ' +
+          ' ha già ricevuto ' +
+          (_oggi === oggiLocale() ? 'oggi' : 'il ' + _fmtIt(_oggi)) +
+          ' ' +
           (_stessoGiorno.punti > 0 ? '+' : '') +
           _stessoGiorno.punti +
           ' punti per "' +
@@ -2211,7 +2337,7 @@ async function _insertPuntiEvento(nome, punti, azione, descrizione, rif) {
     punti: punti,
     azione: azione,
     descrizione: descrizione || '',
-    data_evento: oggiLocale(),
+    data_evento: _oggi,
     operatore: getOperatore(),
     reparto_dip: currentReparto,
   };
@@ -2715,7 +2841,7 @@ async function esportaReportIncentiviPDF() {
 // ================================================================
 function _renderFormazioneConfig() {
   const cfgP = getPuntiConfig();
-  let html = '<div class="settings-section"><h4>Configurazione incentivi e premi</h4>';
+  let html = '<div class="settings-section"><h4>Impostazioni di punti e premi</h4>';
   // livelli e competenze: si impostano nella finestra apposita, solo per il settore aperto
   // (prima erano qui in fondo, con le competenze di tutti i settori insieme)
   html +=
@@ -2724,10 +2850,10 @@ function _renderFormazioneConfig() {
     '</b> si impostano in una finestra apposita.</span><button class="btn-secondario" onclick="fzApriConfigScala()">Imposta livelli e specialità</button></div>';
   // INTERRUTTORE GENERALE del sistema incentivi
   html +=
-    '<p style="font-size:var(--fs-sm,.8125rem);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:700;margin:16px 0 6px">Sistema incentivi</p>' +
+    '<p style="font-size:var(--fs-sm,.8125rem);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:700;margin:16px 0 6px">Punti e premi accesi o spenti</p>' +
     '<label class="tipo-item" style="cursor:pointer;font-size:var(--fs-base,.9375rem)"><input type="checkbox"' +
     (cfgP.attivo ? ' checked' : '') +
-    ' onchange="toggleIncentiviGlobale(this.checked)" style="width:18px;height:18px;margin-right:10px"><b>Incentivi attivi</b>' +
+    ' onchange="toggleIncentiviGlobale(this.checked)" style="width:18px;height:18px;margin-right:10px"><b>Punti e premi attivi</b>' +
     '<span style="margin-left:8px;color:var(--muted);font-size:var(--fs-sm,.8125rem)">' +
     (cfgP.attivo
       ? 'accesi: punti e popup funzionano'
@@ -2916,7 +3042,7 @@ function _renderFormazioneConfig() {
     (cfgP.notifiche === 'off' ? ' selected' : '') +
     '>Disattivate</option></select></div>';
   html +=
-    '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin:4px 0 0">I punti personali arrivano sempre e solo all\'interessato (se ha un account operatore con notifiche attive). La scelta qui sopra riguarda premi raggiunti, premi consegnati e passaggi di livello. Per HR usa il pulsante "Report Incentivi PDF" nella sezione Traguardi.</p>';
+    '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin:4px 0 0">I punti personali arrivano sempre e solo all\'interessato (se ha un account operatore con notifiche attive). La scelta qui sopra riguarda premi raggiunti, premi consegnati e passaggi di livello. Per HR apri il «Report PDF dell’anno» in «Punti e premi raggiunti».</p>';
   html += '</div>';
   return html;
 }
@@ -3069,13 +3195,15 @@ function _fzTurniRiga(rep, k) {
   const cur = String(_pianoCompetenzeGruppiGrezze()[k.key] || '');
   if (!gruppi.length)
     return '<div class="fz-turni">Turni che può fare: questo settore non ha ancora turni nel Piano.</div>';
-  const valido = !cur || gruppi.includes(cur.toUpperCase());
+  const valido = !cur || cur === '-' || gruppi.includes(cur.toUpperCase());
   return (
     '<label class="fz-turni">Turni che può fare <select aria-label="Turni che può fare: ' +
     _escAttr(k.label) +
     '" onchange="fzSalvaTurniLivello(\'' +
     _jsArg(k.key) +
-    '\',this.value)"><option value="">Nessun gruppo collegato</option>' +
+    '\',this.value)"><option value="">Da scegliere</option><option value="-"' +
+    (cur === '-' ? ' selected' : '') +
+    '>Nessun turno dedicato: va bene così</option>' +
     gruppi
       .map(
         (g) =>
@@ -3096,7 +3224,7 @@ function _fzTurniRiga(rep, k) {
         escP(cur) +
         ' (non è un gruppo di questo settore: non vale)</option>') +
     '</select></label>' +
-    (cur && valido ? '' : '<span class="fz-turni-nota">senza gruppo il Piano non usa questa voce</span>')
+    (cur && valido ? '' : '<span class="fz-turni-nota">finché non scegli, il Piano non usa questa voce</span>')
   );
 }
 async function fzSalvaTurniLivello(chiave, gruppo) {
@@ -3168,7 +3296,11 @@ function _fzComandiVoce(rep, lista, k, comandiOrdine) {
   const su = i > 0 && (parseInt(lista[i - 1].livello) || 0) === lvK;
   const giu = i < lista.length - 1 && (parseInt(lista[i + 1].livello) || 0) === lvK;
   return (
-    '<div class="fz-comp-comandi">' +
+    '<details class="fz-comp-modifica"' +
+    (window._fzModifica === k.key ? ' open' : '') +
+    ' ontoggle="_fzModificaAperta(this,\'' +
+    _jsArg(k.key) +
+    '\')"><summary>Modifica</summary><div class="fz-comp-comandi">' +
     '<span class="fz-comp-ordine">' +
     (comandiOrdine && (su || giu)
       ? freccia(-1, su, 'Sposta a sinistra nella tabella', '&#9664;') +
@@ -3193,8 +3325,15 @@ function _fzComandiVoce(rep, lista, k, comandiOrdine) {
     rep +
     "'," +
     i +
-    ')">Rimuovi</button></div>'
+    ')">Rimuovi</button></div></details>'
   );
+}
+// resta aperta «Modifica» della voce che si sta cambiando, una alla volta
+function _fzModificaAperta(el, k) {
+  if (el.open) {
+    window._fzModifica = k;
+    document.querySelectorAll('.fz-comp-modifica[open]').forEach((d) => d !== el && (d.open = false));
+  } else if (window._fzModifica === k && document.contains(el)) window._fzModifica = null;
 }
 function _fzDoppioVoce(rep, lista, k) {
   const i = lista.indexOf(k);
@@ -3233,7 +3372,7 @@ function fzDisegnaConfigScala() {
   let h =
     '<div class="fz-fin-testa"><div><h3 id="fz-cfg-titolo">Livelli e specialità · ' +
     escP(repartoLabel(rep)) +
-    '</h3><p>La <b>scala dei livelli</b> è l’ordine in cui si impara il lavoro: chi ha un livello ha anche quelli sotto. Le <b>specialità</b> non fanno salire di livello. Per ogni voce scegli i <b>turni che può fare</b> nel Piano. Vale solo per il settore ' +
+    '</h3><p>La <b>scala dei livelli</b> è l’ordine in cui si impara il lavoro: chi ha un livello ha anche quelli sotto. Le <b>specialità</b> non fanno salire di livello. Per ogni voce scegli i <b>turni che può fare</b> nel Piano. Vale solo per ' +
     escP(repartoLabel(rep)) +
     ': per un altro settore cambialo in alto e riapri.</p></div>' +
     '<button type="button" id="fz-cfg-chiudi" class="fz-chiudi" aria-label="Chiudi" onclick="fzChiudiConfigScala()">&times;</button></div>';
@@ -3338,7 +3477,9 @@ function fzDisegnaConfigScala() {
     ' (in cima alla scala)</option><option value="0">Specialità (senza livello)</option>';
   // esempi separati: un livello e una specialita sono due cose diverse
   const esempio =
-    rep === 'tavoli' ? 'Es. livello: Ispettore 1 · Es. specialità: Punto Banco' : 'Es. livello: Reception';
+    rep === 'tavoli'
+      ? 'Es. livello: Ispettore 1 · Es. specialità: Punto Banco'
+      : 'Es. livello: Reception · Es. specialità: Primo soccorso';
   h +=
     '<section class="fz-blocco"><h4>Aggiungi un livello o una specialità</h4><div class="fz-aggiungi">' +
     '<label class="fz-campo">Nome<input type="text" id="cfg-comp-nome-' +
@@ -3440,6 +3581,17 @@ async function spostaCompetenzaCfg(rep, idx, dir) {
   logAzione('Competenza spostata', rep + ': ' + l[j].label);
   renderFormazione();
 }
+// chiave di una competenza nuova: unica fra i settori (le spunte stanno sulla persona, per chiave)
+function _compChiaveLibera(key, rep, cfg) {
+  const altrove = (k) =>
+    Object.keys(cfg).some((r) => r !== rep && (cfg[r] || []).some((x) => x.key === k)) ||
+    (!(cfg[rep] || []).some((x) => x.key === k) &&
+      (collaboratoriCache || []).some((c) => (c.reparto_dip || 'slots') !== rep && (c.competenze || {})[k] === true));
+  if (!altrove(key)) return key;
+  let nuova = key + '_' + rep;
+  for (let n = 2; altrove(nuova); n++) nuova = key + '_' + rep + n;
+  return nuova;
+}
 async function aggiungiCompetenzaCfg(rep) {
   if (!_soloAdminCfg()) return;
   const nome = (document.getElementById('cfg-comp-nome-' + rep) || {}).value.trim();
@@ -3451,11 +3603,13 @@ async function aggiungiCompetenzaCfg(rep) {
     return;
   }
   const cfg = getCompetenzeConfigAll();
-  const key = nome
+  let key = nome
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '');
   const gia = cfg[rep].findIndex((k) => k.key === key || _compNomeNorm(k.label) === _compNomeNorm(nome));
+  // la stessa chiave in un altro settore (due «Reception») mescolava spunte e turni dei due settori
+  key = _compChiaveLibera(key, rep, cfg);
   if (gia >= 0) {
     const g = cfg[rep][gia];
     if ((parseInt(g.livello) || 0) === lv) toast('"' + g.label + '" esiste già in ' + _compLvTesto(lv));
@@ -3630,7 +3784,9 @@ async function rimuoviCompetenzaCfg(rep, idx) {
   if (!k) return;
   if (
     !(await chiediConferma(
-      'Rimuovere "' + k.label + '"? Le spunte esistenti non verranno cancellate ma non saranno più visibili.',
+      'Rimuovere "' +
+        k.label +
+        '"?\n\nSparisce dalla tabella e il Piano non la usa più per i turni. Le spunte restano salvate: tornano se rimetti una voce con lo stesso nome.',
     ))
   )
     return;
@@ -3652,6 +3808,10 @@ async function aggiungiAzioneCfg() {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '');
+  if (cfg.azioni.some((a) => a.key === key || _compNomeNorm(a.label) === _compNomeNorm(nome))) {
+    toast('"' + nome + '" esiste già fra le azioni');
+    return;
+  }
   cfg.azioni = [...cfg.azioni, { key, label: nome, punti }];
   await savePuntiConfig(cfg);
   renderFormazione();
@@ -4311,7 +4471,7 @@ function _renderGiubileiCard(collabs) {
   });
   if (!daConsegnare.length && !inArrivo.length) return '';
   let html =
-    '<div class="main-card"><div class="card-header" style="display:flex;align-items:center;gap:8px">Premi giubileo <span class="mini-badge" style="background:var(--accent);font-size:var(--fs-sm,.8125rem)">RISERVATO</span></div><div style="padding:14px 16px">';
+    '<div class="main-card"><div class="card-header" style="display:flex;align-items:center;gap:8px">Premi di anzianità <span class="mini-badge" style="background:var(--accent);font-size:var(--fs-sm,.8125rem)">RISERVATO</span></div><div style="padding:14px 16px">';
   if (daConsegnare.length) {
     html +=
       '<p style="font-size:var(--fs-sm,.8125rem);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:700;margin-bottom:6px">Da consegnare</p>';
@@ -4412,8 +4572,16 @@ function _renderPanoramicaHrCard(collabs) {
   if (senza) html += kpi(senza, 'Senza inquadramento', 'var(--muted)');
   if (incentiviVisibili()) html += kpi(premiAnno, 'Premi consegnati ' + anno, 'var(--c-oro,#b8860b)');
   if (senzaVal && puoVedereValutazioni()) html += kpi(senzaVal, 'Senza valutazione', 'var(--c-rosso,#8a1c1c)');
-  html += kpi(fmtCHF(spesaGiubAnno) + ' CHF', 'Giubilei erogati ' + anno, 'var(--c-oro,#8b6914)');
-  html += kpi(fmtCHF(spesaGiubTot) + ' CHF', 'Giubilei totali storici', 'var(--c-oro,#8b6914)');
+  html += kpi(
+    '<span class="fz-nowrap">' + fmtCHF(spesaGiubAnno) + ' CHF</span>',
+    'Premi di anzianità ' + anno,
+    'var(--c-oro,#8b6914)',
+  );
+  html += kpi(
+    '<span class="fz-nowrap">' + fmtCHF(spesaGiubTot) + ' CHF</span>',
+    'Premi di anzianità, totale',
+    'var(--c-oro,#8b6914)',
+  );
   html += '</div>';
   const righe = [];
   const catStr = [5, 4, 3, 2, 1]
@@ -4424,12 +4592,12 @@ function _renderPanoramicaHrCard(collabs) {
   const livStr = [];
   for (let n = 1; n <= _lvMaxReparto(); n++)
     if (perLiv[n]) livStr.push(escP(livelloSigla(n)) + ': <strong>' + perLiv[n] + '</strong>');
-  if (livStr.length && lvParziali) livStr.push('di cui parziali: <strong>' + lvParziali + '</strong>');
+  if (livStr.length && lvParziali) livStr.push('con un livello che manca sotto: <strong>' + lvParziali + '</strong>');
   const livStrTesto = livStr.join(', '); // virgola: la sigla "L3 · Cassa" contiene gia il punto
-  if (livStrTesto) righe.push('<span style="color:var(--muted)">Livelli multidisciplinari ·</span> ' + livStrTesto);
+  if (livStrTesto) righe.push('<span style="color:var(--muted)">Livelli ·</span> ' + livStrTesto);
   if (righe.length) html += '<p style="font-size:var(--fs-md,.875rem);line-height:1.8">' + righe.join('<br>') + '</p>';
   html +=
-    '<p style="color:var(--muted);font-size:var(--fs-sm,.8125rem);margin-top:8px">Dati del settore corrente: usa lo switch settori in alto per vedere gli altri. Dettaglio per persona nella card Equità categorie.</p></div></div>';
+    '<p style="color:var(--muted);font-size:var(--fs-sm,.8125rem);margin-top:8px">Dati del settore corrente: usa i settori in alto per vedere gli altri. Dettaglio per persona in «Confronto categorie e anzianità».</p></div></div>';
   return html;
 }
 
@@ -4479,10 +4647,11 @@ async function formLivelliDaTurni() {
 // l incentivo dei livelli raggiunti, senza domande (livelli dai turni, gia confermati).
 // Le competenze sono quelle del SETTORE DELLA PERSONA (prima: del settore aperto nel
 // Diario, sbagliato importando un piano di un altro settore).
-async function certificaCompetenzaDaPiano(nome, key, chiediPunti) {
+// opz: rep = settore della competenza (se non e quello della persona), formatore = gia noto
+async function certificaCompetenzaDaPiano(nome, key, chiediPunti, opz) {
   const c = collaboratoriCache.find((x) => x.nome === nome);
   if (!c) return false;
-  const repC = c.reparto_dip || 'slots';
+  const repC = (opz && opz.rep) || c.reparto_dip || 'slots';
   // punti e premi del livello sul livello COMPLETO, come la spunta in Formazione
   const livDi = (x) => livelloDiCollaboratore(x, repC);
   const prima = livDi(c);
@@ -4524,9 +4693,11 @@ async function certificaCompetenzaDaPiano(nome, key, chiediPunti) {
   );
   if (typeof _insertHrEvento === 'function') {
     const fmt =
-      chiediPunti === true
-        ? ((await chiediTesto('Formatore che ha svolto la formazione (opzionale):', '')) || '').trim()
-        : '';
+      opz && opz.formatore
+        ? String(opz.formatore).trim()
+        : chiediPunti === true
+          ? ((await chiediTesto('Formatore che ha svolto la formazione (opzionale):', '')) || '').trim()
+          : '';
     _insertHrEvento(
       nome,
       'formazione',

@@ -1,7 +1,7 @@
 // Livelli di Formazione: livello EFFETTIVO (gradino piu alto certificato, vale per il Piano)
 // e livello COMPLETO (tutti i gradini sotto certificati, vale per incentivi e passaggi di
 // livello), calcolati da PianoRegole.livelloScala (js/piano-regole.js); etichetta unica
-// "L3 · Cassa · parziale" di js/formazione.js. Nessun nome di settore o gradino nel codice:
+// "L3 · Cassa · manca …" di js/formazione.js. Nessun nome di settore o gradino nel codice:
 // le prove usano due scale diverse (Slots a 6 gradini, Tavoli a 7).
 // Come si lancia: node test/livelli.test.js
 const fs = require('fs');
@@ -106,7 +106,7 @@ eq(
   'solo Cassa: ammesso al turno "dal livello L3"',
 );
 
-// ---- etichetta unica (js/formazione.js): "L3 · Cassa · parziale"
+// ---- etichetta unica (js/formazione.js): "L3 · Cassa · manca …"
 const form = leggi('formazione.js');
 const escP = new Function(pezzo(leggi('utils.js'), 'function escP(') + '; return escP;')();
 const cfg = { slots: SLOTS, tavoli: TAVOLI };
@@ -137,20 +137,20 @@ const F = new Function(
     '; return { livelloEtichettaHtml, livelloEtichettaTesto, livelloDiCollaboratore, livelloEffettivoDi };',
 )(escP, R, () => cfg, {});
 const c = (...k) => ({ competenze: si(...k) });
-eq(F.livelloEtichettaTesto(c('cassa')), 'L3 · Cassa · parziale (manca Sala Slot, Reception)', 'testo parziale');
+eq(F.livelloEtichettaTesto(c('cassa')), 'L3 · Cassa · manca Sala Slot, Reception', 'testo con quello che manca');
 eq(F.livelloEtichettaTesto(c('sala', 'reception', 'cassa')), 'L3 · Cassa', 'testo completo');
 eq(F.livelloEtichettaTesto(c()), 'Senza livello', 'testo senza livello');
-eq(F.livelloEtichettaTesto(c('isp_1', 'cr_1'), 'tavoli'), 'L3 · ISP 1 · parziale (manca CR 2)', 'testo Tavoli');
+eq(F.livelloEtichettaTesto(c('isp_1', 'cr_1'), 'tavoli'), 'L3 · ISP 1 · manca CR 2', 'testo Tavoli');
 eq(F.livelloEtichettaTesto(c('cr_1'), 'cleaning'), '-', 'settore senza scala: trattino');
 eq(F.livelloDiCollaboratore(c('cassa')), 0, 'incentivi: livello completo 0 con solo Cassa');
 eq(F.livelloEffettivoDi(c('cassa')), 3, 'Piano: livello effettivo 3 con solo Cassa');
 const h = F.livelloEtichettaHtml(c('cassa'));
 eq(/>L3 · Cassa<\/span>/.test(h), true, 'badge "L3 · Cassa"');
-eq(/parziale — manca Sala Slot, Reception<\/span>/.test(h), true, 'testo "manca" visibile');
+eq(/>manca Sala Slot, Reception<\/span>/.test(h), true, 'testo "manca" visibile');
 eq(/Comprende: Sala Slot \(manca\), Reception \(manca\), Cassa/.test(h), true, 'title con le competenze comprese');
 const hc = F.livelloEtichettaHtml(c('cassa'), { compatto: true });
-eq(/>parziale<\/span>/.test(hc) && /title="Manca Sala Slot, Reception/.test(hc), true, 'compatto: "manca" nel title');
-eq(/parziale/.test(F.livelloEtichettaHtml(c('sala', 'reception', 'cassa'))), false, 'scala piena: niente parziale');
+eq(/>incompleto<\/span>/.test(hc) && /title="Manca Sala Slot, Reception/.test(hc), true, 'compatto: "manca" nel title');
+eq(/manca/i.test(F.livelloEtichettaHtml(c('sala', 'reception', 'cassa'))), false, 'scala piena: non manca niente');
 eq(/Senza livello/.test(F.livelloEtichettaHtml(c('poker'))), true, 'solo specialita: Senza livello');
 eq(F.livelloEtichettaHtml(c('cr_1'), { rep: 'cleaning' }), '', 'settore senza scala: niente');
 

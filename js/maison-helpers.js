@@ -2542,15 +2542,19 @@ function puoVedereValutazioni() {
       (puoModificare('vista_valutazioni') || puoModificare('gestione_valutazioni')))
   );
 }
-// Anzianità leggibile da data_assunzione
-function anzianitaLabel(dataAss, mesiFermo, nome) {
-  if (!dataAss) return '';
+// Anzianità: giorni di servizio senza i congedi non pagati, e testo leggibile
+function anzianitaGiorni(dataAss, mesiFermo, nome) {
   let giorni = Math.floor((Date.now() - new Date(dataAss + 'T12:00:00').getTime()) / 86400000);
   // i congedi non pagati oltre la soglia non contano come servizio (RAP 5.14)
   const fermo = Math.max(0, parseInt(mesiFermo) || 0);
   if (fermo) giorni -= Math.round(fermo * 30.44);
   if (nome && typeof _pianoCongedoNpEffetti === 'function')
     giorni -= _pianoCongedoNpEffetti(nome, new Date().getFullYear()).giorniAnzianita;
+  return giorni;
+}
+function anzianitaLabel(dataAss, mesiFermo, nome) {
+  if (!dataAss) return '';
+  const giorni = anzianitaGiorni(dataAss, mesiFermo, nome);
   if (giorni < 0) return '';
   const anni = Math.floor(giorni / 365);
   const mesi = Math.floor((giorni % 365) / 30);
