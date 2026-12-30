@@ -528,36 +528,16 @@
         id="dash-grid"
       >
         <div class="main-card" id="dash-todo">
-          <div class="card-header">Da fare oggi</div>
+          <div class="card-header">Da fare adesso</div>
           <div
             id="dash-todo-list"
             style="padding: 14px; max-height: 300px; overflow-y: auto"
           ></div>
         </div>
-        <div class="main-card" id="dash-domani">
-          <div class="card-header">Da fare domani</div>
-          <div
-            id="dash-domani-list"
-            style="padding: 14px; max-height: 300px; overflow-y: auto"
-          ></div>
-        </div>
         <div class="main-card" id="dash-alerts">
-          <div class="card-header">Avvisi attivi</div>
+          <div class="card-header">Avvisi</div>
           <div
             id="dash-alert-list"
-            style="padding: 14px; max-height: 300px; overflow-y: auto"
-          ></div>
-        </div>
-        <div class="main-card" id="dash-compleanni">
-          <div
-            class="card-header"
-            title="Collaboratori del settore e clienti Maison: oggi e nei prossimi sette giorni"
-          >
-            <i class="icx icx-torta"></i> Compleanni &middot; collaboratori e
-            clienti
-          </div>
-          <div
-            id="dash-compleanni-list"
             style="padding: 14px; max-height: 300px; overflow-y: auto"
           ></div>
         </div>
@@ -568,6 +548,13 @@
             style="padding: 14px; max-height: 300px; overflow-y: auto"
           ></div>
         </div>
+        <div class="main-card" id="dash-domani">
+          <div class="card-header">Nei prossimi giorni</div>
+          <div style="padding: 14px; max-height: 300px; overflow-y: auto">
+            <div id="dash-domani-list"></div>
+            <div id="dash-compleanni"><div id="dash-compleanni-list"></div></div>
+          </div>
+        </div>
         <div class="main-card" id="dash-maison">
           <div class="card-header">Maison oggi</div>
           <div
@@ -575,79 +562,6 @@
             style="padding: 14px; max-height: 300px; overflow-y: auto"
           ></div>
         </div>
-      </div>
-      <div class="stats-grid" style="margin-top: 20px">
-        <div class="chart-card full">
-          <div
-            style="
-              display: flex;
-              justify-content: space-between;
-              align-items: center;
-              margin-bottom: 8px;
-            "
-          >
-            <button
-              class="btn-act pin"
-              onclick="navigaDashSettimana(-1)"
-              style="font-size: var(--fs-sm,.8125rem)"
-            >
-              &larr; Settimana precedente
-            </button>
-            <h4 style="margin: 0" id="dash-sett-titolo">
-              Andamento settimanale
-            </h4>
-            <button
-              class="btn-act pin"
-              onclick="navigaDashSettimana(1)"
-              style="font-size: var(--fs-sm,.8125rem)"
-            >
-              Settimana successiva &rarr;
-            </button>
-          </div>
-          <div class="chart-wrap" style="max-height: 280px">
-            <canvas id="chart-dash-settimana"></canvas>
-          </div>
-        </div>
-      </div>
-      <div style="text-align: center; margin-top: 20px">
-        <button
-          class="btn-export btn-export-pdf"
-          onclick="apriReportConfig('settimanale')"
-          style="padding: 12px 28px; font-size: var(--fs-base,.9375rem)"
-        >
-          Report Settimanale PDF
-        </button>
-        <button
-          class="btn-export"
-          onclick="generaReportSettimanaleCSV()"
-          style="padding: 12px 28px; font-size: var(--fs-base,.9375rem)"
-        >
-          Report Settimanale CSV
-        </button>
-        <button
-          class="btn-export btn-export-pdf"
-          onclick="apriReportConfig('annuale')"
-          style="
-            padding: 12px 28px;
-            font-size: var(--fs-base,.9375rem);
-            border-color: var(--c-oro,#8b6914);
-            color: var(--c-oro,#8b6914);
-          "
-        >
-          Report Annuale PDF
-        </button>
-        <button
-          class="btn-export"
-          onclick="generaReportAnnualeCSV()"
-          style="
-            padding: 12px 28px;
-            font-size: var(--fs-base,.9375rem);
-            border-color: var(--c-oro,#8b6914);
-            color: var(--c-oro,#8b6914);
-          "
-        >
-          Report Annuale CSV
-        </button>
       </div>
     </div>
 
@@ -1290,6 +1204,80 @@
           </p>
           <div style="overflow-x: auto" id="errori-table-wrap"></div>
         </div>
+      </div>
+      <!-- dalla Home (31/12/2026): andamento della settimana e report -->
+      <div class="stats-grid" style="margin-top: 20px">
+        <div class="chart-card full">
+          <div
+            style="
+              display: flex;
+              justify-content: space-between;
+              align-items: center;
+              margin-bottom: 8px;
+            "
+          >
+            <button
+              class="btn-act pin"
+              onclick="navigaDashSettimana(-1)"
+              style="font-size: var(--fs-sm,.8125rem)"
+            >
+              &larr; Settimana precedente
+            </button>
+            <h4 style="margin: 0" id="dash-sett-titolo">
+              Andamento settimanale
+            </h4>
+            <button
+              class="btn-act pin"
+              onclick="navigaDashSettimana(1)"
+              style="font-size: var(--fs-sm,.8125rem)"
+            >
+              Settimana successiva &rarr;
+            </button>
+          </div>
+          <div class="chart-wrap" style="max-height: 280px">
+            <canvas id="chart-dash-settimana"></canvas>
+          </div>
+        </div>
+      </div>
+      <div style="text-align: center; margin: 20px 0">
+        <button
+          class="btn-export btn-export-pdf"
+          onclick="apriReportConfig('settimanale')"
+          style="padding: 12px 28px; font-size: var(--fs-base,.9375rem)"
+        >
+          Report Settimanale PDF
+        </button>
+        <button
+          class="btn-export"
+          onclick="generaReportSettimanaleCSV()"
+          style="padding: 12px 28px; font-size: var(--fs-base,.9375rem)"
+        >
+          Report Settimanale CSV
+        </button>
+        <button
+          class="btn-export btn-export-pdf"
+          onclick="apriReportConfig('annuale')"
+          style="
+            padding: 12px 28px;
+            font-size: var(--fs-base,.9375rem);
+            border-color: var(--c-oro,#8b6914);
+            color: var(--c-oro,#8b6914);
+          "
+        >
+          Report Annuale PDF
+        </button>
+        <button
+          class="btn-export"
+          onclick="generaReportAnnualeCSV()"
+          style="
+            padding: 12px 28px;
+            font-size: var(--fs-base,.9375rem);
+            border-color: var(--c-oro,#8b6914);
+            color: var(--c-oro,#8b6914);
+          "
+        >
+          Report Annuale CSV
+        </button>
       </div>
     </div>
 

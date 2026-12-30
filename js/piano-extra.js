@@ -4279,13 +4279,15 @@ async function _pianoCreditiDati(anno, soloNomi) {
           }
         : null,
       saldoOre: saldoOre,
+      saldoMese: saldo && !jolly ? _pianoSaldoDelMese(saldo, n, _pianoMeseSel.substring(5, 7), info) : null,
       recMese: soloNomi || jolly ? null : _pianoRecuperoTotale(n, _pianoMeseSel),
       cnp: cnp.reduce((a, c) => a + _pianoGiorniCongedo(c), 0),
     };
   });
 }
-function _pianoCreditiNum(v, unita, colore, info) {
-  if (v == null) return '<td style="color:var(--muted)">-</td>';
+// det = colonna di dettaglio, nascosta nel riepilogo breve (Excel e stampa le hanno tutte)
+function _pianoCreditiNum(v, unita, colore, info, det) {
+  if (v == null) return '<td' + (det ? ' class="cr-det"' : '') + ' style="color:var(--muted)">-</td>';
   const c = colore
     ? v > 0
       ? 'var(--c-oro,#8b6914)'
@@ -4299,12 +4301,37 @@ function _pianoCreditiNum(v, unita, colore, info) {
     ';color:' +
     c +
     '"' +
-    (info ? ' class="crediti-info" title="' + escP(info) + '"' : '') +
+    (info || det
+      ? ' class="' + [info ? 'crediti-info' : '', det ? 'cr-det' : ''].filter(Boolean).join(' ') + '"'
+      : '') +
+    (info ? ' title="' + escP(info) + '"' : '') +
     '>' +
     v +
     (unita || '') +
     '</td>'
   );
+}
+// ore con il segno: verde in piu, rosso in meno, come nella scheda Saldo ore
+function _crOre(v) {
+  if (v == null) return '<td style="color:var(--muted)">-</td>';
+  return (
+    '<td style="font-weight:700;color:' +
+    (v > 0 ? 'var(--c-verde,#2c6e49)' : v < 0 ? 'var(--c-rosso,#c0392b)' : 'var(--muted)') +
+    '">' +
+    (v > 0 ? '+' : '') +
+    v.toFixed(1) +
+    ' h</td>'
+  );
+}
+// riepilogo breve (quello che resta) o tutte le colonne: la scelta si ricorda
+function pianoSaldiDettagli(btn) {
+  const t = document.getElementById('piano-crediti-table');
+  if (!t) return;
+  const breve = t.classList.toggle('cr-breve');
+  try {
+    localStorage.setItem('saldi_colonne', breve ? 'breve' : 'tutte');
+  } catch (e) {}
+  btn.textContent = breve ? 'Mostra tutte le colonne' : 'Mostra solo quello che resta';
 }
 // testi delle finestrelle (passando il mouse sul numero)
 function _crDate(lista) {
@@ -4358,6 +4385,7 @@ async function _renderPianoCreditiTab() {
   const avvisoChiusura = await _chiusuraAvviso(_pianoMeseSel);
   const dati = await _pianoCreditiDati(anno);
   const saldoPronto = _pianoSaldoAnnoPronto(anno);
+  const tutte = localStorage.getItem('saldi_colonne') === 'tutte';
   let h =
     '<div class="main-card"><div class="card-header" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">Riepilogo saldi ' +
     anno +
@@ -4389,13 +4417,19 @@ async function _renderPianoCreditiTab() {
     escP(meseLbl) +
     ', mai i mesi futuri (scheda Festivi). <b>Saldo ore</b>: riporto più i mesi dell’anno, positivo = ore in più fatte, negativo = ore da fare (scheda Saldo). <b>Recupero</b>: scostamenti del mese aperto (scheda Recupero ore). <b>Congedo NP</b>: giorni di congedo non pagato nell’anno. Clic sulla riga per il dettaglio.</p>';
   h +=
-    '<div style="overflow:auto;max-height:72vh"><table id="piano-crediti-table" class="piano-table" style="min-width:1100px;font-size:var(--fs-sm,.8125rem)"><thead><tr>' +
+    '<p style="margin:0 0 8px"><button type="button" class="btn-secondario fz-btn-piccolo" onclick="pianoSaldiDettagli(this)">' +
+    (tutte ? 'Mostra solo quello che resta' : 'Mostra tutte le colonne') +
+    '</button></p>' +
+    '<div style="overflow:auto;max-height:72vh"><table id="piano-crediti-table" class="piano-table' +
+    (tutte ? '' : ' cr-breve') +
+    '" style="font-size:var(--fs-sm,.8125rem)"><thead><tr>' +
     '<th style="text-align:left">Collaboratore</th><th>Funzione</th><th>%</th>' +
-    '<th title="Giorni rimasti dall’anno prima">Vacanze riporto</th><th title="Giorni di vacanza dell’anno secondo anzianità">Vacanze spettanti</th><th title="Giorni delle settimane registrate">Pianificate</th><th title="Giorni V coperti da malattia, tornati disponibili">Restituite</th><th>Vacanze restano</th>' +
-    '<th title="Riporto dall’anno prima">CGF riporto</th><th>CGF maturati</th><th>CGF goduti</th><th>CGF restano</th>' +
-    '<th title="Riporto più i mesi dell’anno">Saldo ore ' +
+    '<th class="cr-det" title="Giorni rimasti dall’anno prima">Vacanze riporto</th><th class="cr-det" title="Giorni di vacanza dell’anno secondo anzianità">Vacanze spettanti</th><th class="cr-det" title="Giorni delle settimane registrate">Pianificate</th><th class="cr-det" title="Giorni V coperti da malattia, tornati disponibili">Restituite</th><th title="Giorni di vacanza ancora da mettere">Vacanze restano</th>' +
+    '<th class="cr-det" title="Riporto dall’anno prima">CGF riporto</th><th class="cr-det">CGF maturati</th><th class="cr-det">CGF goduti</th><th title="Recuperi festivi (CGF) ancora da dare">Recuperi restano</th>' +
+    '<th title="Ore fatte meno ore dovute nel mese aperto">Saldo mese</th><th title="Riporto più i mesi dell’anno">Saldo ' +
     anno +
-    '</th><th title="Scostamenti del mese aperto">Recupero mese</th><th>Congedo NP</th></tr></thead><tbody>';
+    '</th><th title="La banda si cambia in Regole">Situazione</th><th class="cr-det" title="Scostamenti del mese aperto">Recupero mese</th><th class="cr-det">Congedo NP</th></tr></thead><tbody>';
+  const banda = _pianoSaldoBanda();
   dati.forEach((d, i) => {
     h +=
       '<tr data-nome="' +
@@ -4419,7 +4453,7 @@ async function _renderPianoCreditiTab() {
       '</td><td>' +
       (d.pct == null ? '-' : d.pct + '%') +
       '</td>' +
-      _pianoCreditiNum(d.vac ? d.vac.rip || null : null) +
+      _pianoCreditiNum(d.vac ? d.vac.rip || null : null, '', false, '', true) +
       _pianoCreditiNum(
         d.vac ? d.vac.spett : null,
         '',
@@ -4427,16 +4461,18 @@ async function _renderPianoCreditiTab() {
         d.vac && d.vac.spiega && d.vac.spiega.bonus
           ? d.vac.spiega.base + ' di base + ' + d.vac.spiega.bonus + ' per anzianità (solo quest’anno)'
           : '',
+        true,
       ) +
-      _pianoCreditiNum(d.vac ? d.vac.pian : null, '', false, _crInfoVacanzePian(d.vac)) +
-      _pianoCreditiNum(d.vac ? d.vac.rest || null : null) +
+      _pianoCreditiNum(d.vac ? d.vac.pian : null, '', false, _crInfoVacanzePian(d.vac), true) +
+      _pianoCreditiNum(d.vac ? d.vac.rest || null : null, '', false, '', true) +
       _pianoCreditiNum(d.vac ? d.vac.resta : null, '', true, _crInfoVacanzeResta(d.vac)) +
-      _pianoCreditiNum(d.cgf ? d.cgf.rip : null) +
+      _pianoCreditiNum(d.cgf ? d.cgf.rip : null, '', false, '', true) +
       _pianoCreditiNum(
         d.cgf ? d.cgf.mat : null,
         '',
         false,
         d.cgf && d.cgf.festivi.length ? 'Festivi lavorati:\n' + _crDate(d.cgf.festivi) : '',
+        true,
       ) +
       _pianoCreditiNum(
         d.cgf ? d.cgf.god : null,
@@ -4446,15 +4482,24 @@ async function _renderPianoCreditiTab() {
           ? (d.cgf.godutiDate.length ? 'CGF goduti:\n' + _crDate(d.cgf.godutiDate) : '') +
               (d.cgf.persiDate.length ? '\n\nCaduti in malattia (da ridare):\n' + _crDate(d.cgf.persiDate) : '')
           : '',
+        true,
       ) +
       _pianoCreditiNum(d.cgf ? d.cgf.resta : null, '', true) +
-      (d.jolly
+      _crOre(d.saldoMese) +
+      (d.jolly || saldoPronto
+        ? _crOre(d.saldoOre)
+        : '<td style="color:var(--muted)" title="Premi Calcola saldo ore">da calcolare</td>') +
+      (d.jolly || d.saldoOre == null
         ? '<td style="color:var(--muted)">-</td>'
-        : saldoPronto
-          ? _pianoCreditiNum(d.saldoOre, ' h', true)
-          : '<td style="color:var(--muted)" title="Premi Calcola saldo ore">da calcolare</td>') +
-      _pianoCreditiNum(d.recMese == null ? null : d.recMese, ' h', true) +
-      _pianoCreditiNum(d.cnp || null, ' gg') +
+        : d.saldoOre <= banda.max && d.saldoOre >= banda.min
+          ? '<td style="color:var(--c-verde,#2c6e49)">in regola</td>'
+          : '<td style="color:var(--c-rosso,#c0392b);font-weight:700" title="Fuori dalla banda ' +
+            banda.min +
+            ' / +' +
+            banda.max +
+            ' ore">fuori limite</td>') +
+      _pianoCreditiNum(d.recMese == null ? null : d.recMese, ' h', true, '', true) +
+      _pianoCreditiNum(d.cnp || null, ' gg', false, '', true) +
       '</tr>';
   });
   h += '</tbody></table></div>';

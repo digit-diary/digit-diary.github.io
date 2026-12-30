@@ -1236,8 +1236,15 @@ async function _renderPianoBriefingTab() {
   h += '</div></div>';
   h += '</div></div>';
   h += _briefRenderPauseCard();
-  h += _briefRenderEvidCard();
-  h += _briefRenderColonneCard();
+  // colori dal piano e colonne del foglio: si impostano una volta, non stanno sotto il foglio del
+  // giorno. Chi non vede le Impostazioni del Piano li trova qui, chiusi
+  if (puoGestireBriefing())
+    h += pianoTabVisibile('impostazioni')
+      ? '<p class="brief-aspetto"><button type="button" class="btn-secondario fz-btn-piccolo" onclick="briefApriAspetto()">Imposta colori e colonne del foglio</button></p>'
+      : '<details class="sez-come brief-aspetto"><summary>Colori e colonne del foglio</summary>' +
+        _briefRenderEvidCard() +
+        _briefRenderColonneCard() +
+        '</details>';
   return h;
 }
 // ANNULLA / RIPRISTINA del briefing: righe (nomi, turni, casse, colori, formato)
@@ -2156,6 +2163,23 @@ async function briefCompila() {
 }
 // Card di configurazione delle evidenziazioni: quale colore messo nel PIANO
 // diventa quale colore sul BRIEFING, con un'etichetta che dice cosa significa
+function briefApriAspetto() {
+  pianoCambiaTab('impostazioni');
+  (_pianoRenderInCorso || Promise.resolve()).then(() => setTimeout(() => _settingsVai('pimp-briefing'), 50));
+}
+function _renderPianoBriefingSez() {
+  if (!puoGestireBriefing()) return '';
+  if (typeof repartoConBriefing === 'function' && !repartoConBriefing(_pianoReparto())) return '';
+  return _pianoSez({
+    id: 'briefing',
+    gruppo: 'Funzioni e aree',
+    titolo: 'Foglio del briefing',
+    desc: 'I colori che arrivano dal piano e le colonne del foglio del giorno.',
+    parole: 'evidenziazioni colori colonne briefing foglio stampa',
+    corpo: '<div class="brief-aspetto-imp">' + _briefRenderEvidCard() + _briefRenderColonneCard() + '</div>',
+    salva: true,
+  });
+}
 function _briefRenderEvidCard() {
   if (!puoGestireBriefing()) return '';
   const rep = _pianoReparto();

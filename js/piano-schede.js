@@ -930,8 +930,11 @@ async function _pianoVacDirittoCard(anno) {
   const senzaData = collaboratoriCache.filter(
     (c) => c.attivo !== false && _pianoAppartieneAlReparto(c) && _pianoMaturaCgf(c) && !c.data_assunzione,
   ).length;
+  // giorni spettanti e rimasti, per l elenco con una riga per persona
+  const diritti = {};
+  window._pianoVacDiritti = diritti;
   let h =
-    '<div class="main-card" style="margin-bottom:14px"><div class="card-header">Giorni di vacanza spettanti ' +
+    '<div class="main-card" style="margin-top:14px"><div class="card-header">Come si contano i giorni ' +
     anno +
     ' · ' +
     escP(repartoLabel(_pianoReparto())) +
@@ -969,6 +972,7 @@ async function _pianoVacDirittoCard(anno) {
     const rest = vRest[x.c.nome] || 0;
     const rip = _pianoRiportoVacanze(x.c.nome, anno);
     const resta = Math.round((x.r.giorni + rip - pian + rest) * 10) / 10;
+    diritti[x.c.nome] = { spett: x.r.giorni, resta: resta };
     h +=
       '<tr title="' +
       x.r.base +
@@ -1083,14 +1087,19 @@ async function _renderPianoVacanzeTab() {
   const filtro = window._pianoVacFiltro || '';
   const vac = filtro ? _pianoVacCache.filter((v) => v.collaboratore === filtro) : _pianoVacCache;
   // ordine come nel piano (ordine salvato, poi SUP/BO/altri)
+  const dettaglio = await _pianoVacDirittoCard(anno); // riempie anche _pianoVacDiritti
+  const diritti = window._pianoVacDiritti || {};
   const perCollab = {};
   vac.forEach((v) => (perCollab[v.collaboratore] = (perCollab[v.collaboratore] || []).concat(v)));
-  const gruppi = ordineCollabPiano(Object.keys(perCollab), _pianoReparto());
+  // tutti quelli con vacanze registrate o con giorni spettanti: si vede anche chi non ne ha ancora
+  const gruppi = ordineCollabPiano(
+    [...new Set(Object.keys(perCollab).concat(Object.keys(diritti)))].filter((n) => !filtro || n === filtro),
+    _pianoReparto(),
+  );
   const MESI_L = MESI_FULL || [];
   const meseLbl = (MESI_L[parseInt(_pianoMeseSel.split('-')[1]) - 1] || '') + ' ' + _pianoMeseSel.split('-')[0];
 
   let h =
-    (await _pianoVacDirittoCard(anno)) +
     '<div class="main-card"><div class="card-header" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">Vacanze ' +
     anno +
     ' (' +
@@ -1140,77 +1149,105 @@ async function _renderPianoVacanzeTab() {
   else
     h +=
       '<div style="padding:8px 14px 0"><input type="search" class="campo-cerca" placeholder="Cerca collaboratore o settimana..." oninput="vacanzeCerca(this.value)" autocomplete="off" style="min-width:280px"></div>';
-  gruppi.forEach((nome) => {
-    const lista = perCollab[nome];
+  if (gruppi.length)
     h +=
-      '<div class="vac-blocco" data-cerca="' +
+      '<div style="padding:8px 14px 14px;overflow-x:auto"><table class="piano-table vac-tab"><thead><tr><th style="text-align:left">Collaboratore</th><th title="Giorni di vacanza dell’anno secondo l’anzianità">Spettano</th><th title="Giorni ancora da mettere">Restano</th><th style="text-align:left">Settimane</th></tr></thead><tbody>';
+  gruppi.forEach((nome) => {
+    const lista = perCollab[nome] || [];
+    const d = diritti[nome];
+    h +=
+      '<tr class="vac-blocco" data-cerca="' +
       escP((nome + ' ' + lista.map((v) => 'sett ' + v.settimana + ' ' + v.settimana).join(' ')).toLowerCase()) +
-      '" style="margin:10px 14px;border:1px solid var(--line);border-radius:3px;overflow:hidden"><div data-collab="' +
+      '"><td style="text-align:left;font-weight:600" data-collab="' +
       escP(nome) +
       '" title="Apri la scheda di ' +
       escP(nome) +
-      '" style="background:#ffc107;color:#212529;padding:6px 10px;font-weight:700;font-size:var(--fs-sm,.8125rem)">' +
+      '">' +
       escP(nome) +
-      ' (' +
-      // settimane, non righe: una settimana puo avere due periodi (divisa da una malattia)
-      new Set(lista.filter(_vacEVacanza).map((v) => v.settimana)).size +
-      ' settimane di vacanza' +
-      (lista.some((v) => !_vacEVacanza(v))
-        ? ' · ' + lista.filter((v) => !_vacEVacanza(v)).length + ' altre assenze'
-        : '') +
-      ')</div>';
-    h +=
-      '<table class="piano-table" style="min-width:100%;font-size:var(--fs-md,.875rem)"><thead><tr><th style="text-align:left">Settimana</th><th style="text-align:left" title="V = vacanza (conta nei giorni di vacanza). Altre sigle del Piano (PC Protezione Civile, MT Matrimonio...) = altre assenze: non contano come vacanza">Tipo</th><th title="Definitiva = va nel piano e conta nel saldo. Provvisoria = resta qui in attesa, non va nel piano e non conta">Definitiva</th>' +
-      (puoMod ? '<th>Azioni</th>' : '') +
-      '</tr></thead><tbody>';
-    lista.forEach((v) => {
-      h +=
-        '<tr' +
-        (v.confermata
-          ? ''
-          : ' style="background:var(--avviso-bg-forte)" title="Provvisoria: non va nel piano e non conta nel saldo"') +
-        '><td style="text-align:left"><strong>Settimana ' +
-        v.settimana +
-        '</strong> <span style="color:var(--muted);font-size:var(--fs-sm,.8125rem)">(' +
-        _vacDateSettimana(anno, v.settimana) +
-        ')</span></td>' +
-        '<td style="text-align:left">' +
-        (_vacEVacanza(v)
-          ? 'Vacanza'
-          : '<span class="mini-badge" style="background:#5d6d7e" title="Non conta come vacanza">' +
-            escP(_vacCodice(v)) +
-            '</span> ' +
-            escP(_vacDescrSigla(_vacCodice(v)))) +
-        (_vacDalAlTesto(v) ? ' <strong>' + escP(_vacDalAlTesto(v)) + '</strong>' : '') +
-        (v.nota ? '<div style="color:var(--muted);font-size:var(--fs-sm,.8125rem)">' + escP(v.nota) + '</div>' : '') +
-        '</td>';
-      h +=
-        '<td>' +
-        (puoMod
-          ? '<span class="mini-badge" style="cursor:pointer;background:' +
-            (v.confermata ? '#2c6e49' : '#b8860b') +
-            '" title="Clic per cambiare" onclick="toggleVacanzaConfermata(' +
-            v.id +
-            ')">' +
-            (v.confermata ? 'Definitiva' : 'Provvisoria') +
-            '</span>'
-          : v.confermata
-            ? 'Definitiva'
-            : 'Provvisoria') +
-        '</td>';
-      if (puoMod)
-        h +=
-          '<td><button class="btn-export" style="font-size:var(--fs-sm,.8125rem);padding:2px 10px;margin-right:6px" onclick="modificaVacanza(' +
-          v.id +
-          ')">Modifica</button><button class="btn-export btn-pericolo" style="font-size:var(--fs-sm,.8125rem);padding:2px 10px" onclick="eliminaVacanza(' +
-          v.id +
-          ')">Elimina</button></td>';
-      h += '</tr>';
-    });
-    h += '</tbody></table></div>';
+      '</td><td data-et="Spettano">' +
+      (d ? d.spett : '<span style="color:var(--muted)">-</span>') +
+      '</td><td data-et="Restano" style="font-weight:700;color:' +
+      (!d
+        ? 'var(--muted)'
+        : d.resta > 0
+          ? 'var(--c-oro,#8b6914)'
+          : d.resta < 0
+            ? 'var(--c-rosso,#c0392b)'
+            : 'var(--c-verde,#2c6e49)') +
+      '">' +
+      (d ? d.resta : '-') +
+      '</td><td style="text-align:left;white-space:normal">' +
+      (lista.length
+        ? lista.map((v) => _vacGettone(v, anno, puoMod)).join('')
+        : '<span style="color:var(--muted)">nessuna settimana</span>') +
+      '</td></tr>';
   });
-  h += '</div>';
+  if (gruppi.length)
+    h +=
+      '</tbody></table><p class="vac-legenda"><span class="vac-gett">definitiva</span> va nel piano e conta nel saldo · <span class="vac-gett vac-prov">provvisoria</span> resta in attesa · <span class="vac-gett vac-altra">altra assenza</span> non conta come vacanza' +
+      (puoMod ? ' · clic su una settimana per modificarla' : '') +
+      '</p></div>';
+  h += '</div>' + dettaglio;
   return h;
+}
+// una settimana nell elenco delle vacanze: «16-22 feb»; clic = cosa farne
+const _VAC_MESI_CORTI = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
+function _vacPeriodoBreve(v, anno) {
+  const gg = _pianoGiorniSettimana(anno, v.settimana);
+  const da = String(v.dal || gg[0]).substring(0, 10);
+  const a = String(v.al || gg[6]).substring(0, 10);
+  const g = (x) => String(parseInt(x.substring(8, 10)));
+  const m = (x) => _VAC_MESI_CORTI[parseInt(x.substring(5, 7)) - 1];
+  if (da === a) return g(da) + ' ' + m(da);
+  return m(da) === m(a) ? g(da) + '-' + g(a) + ' ' + m(a) : g(da) + ' ' + m(da) + ' - ' + g(a) + ' ' + m(a);
+}
+function _vacGettone(v, anno, puoMod) {
+  const altra = !_vacEVacanza(v);
+  const testo = _vacPeriodoBreve(v, anno) + (altra ? ' · ' + _vacCodice(v) : '');
+  const titolo =
+    'Settimana ' +
+    v.settimana +
+    ' · ' +
+    (altra ? _vacDescrSigla(_vacCodice(v)) + ' (non conta come vacanza)' : 'Vacanza') +
+    ' · ' +
+    (v.confermata ? 'definitiva' : 'provvisoria: non va nel piano e non conta nel saldo') +
+    (v.nota ? '\n' + v.nota : '');
+  const cls = 'vac-gett' + (altra ? ' vac-altra' : '') + (v.confermata ? '' : ' vac-prov');
+  return puoMod
+    ? '<button type="button" class="' +
+        cls +
+        '" title="' +
+        escP(titolo) +
+        '" onclick="vacanzaScegli(' +
+        v.id +
+        ')">' +
+        escP(testo) +
+        (v.nota ? ' *' : '') +
+        '</button>'
+    : '<span class="' + cls + '" title="' + escP(titolo) + '">' + escP(testo) + (v.nota ? ' *' : '') + '</span>';
+}
+async function vacanzaScegli(id) {
+  const v = (_pianoVacCache || []).find((x) => x.id === id);
+  if (!v || !puoGestirePiano()) return;
+  const cosa = await chiediScelta(
+    v.collaboratore +
+      ' · settimana ' +
+      v.settimana +
+      ' (' +
+      _vacPeriodoBreve(v, window._pianoVacAnno) +
+      ')\n' +
+      (v.confermata ? 'Definitiva: va nel piano e conta nel saldo.' : 'Provvisoria: resta in attesa.') +
+      (v.nota ? '\nNota: ' + v.nota : ''),
+    [
+      { valore: 'mod', etichetta: 'Modifica' },
+      { valore: 'conf', etichetta: v.confermata ? 'Rendi provvisoria' : 'Rendi definitiva' },
+      { valore: 'del', etichetta: 'Elimina' },
+    ],
+    { titolo: 'Settimana di vacanza' },
+  );
+  if (cosa === 'mod') modificaVacanza(id);
+  else if (cosa === 'conf') toggleVacanzaConfermata(id);
+  else if (cosa === 'del') eliminaVacanza(id);
 }
 // ================================================================
 // SALDO ORE DELL'ANNO · come il foglio "Saldo Ore" del piano Excel
@@ -1553,12 +1590,12 @@ function _renderPianoSaldoAnnoCard() {
       (jolly
         ? '<span style="color:var(--muted)">–</span>'
         : dentro
-          ? '<span style="color:var(--c-verde,#2c6e49);font-weight:700">ok</span>'
+          ? '<span style="color:var(--c-verde,#2c6e49);font-weight:700">in regola</span>'
           : '<span style="color:var(--c-rosso,#c0392b);font-weight:700" title="Fuori dalla banda ' +
             banda.min +
             ' / +' +
             banda.max +
-            '">no</span>') +
+            '">fuori limite</span>') +
       '</td></tr>';
   });
   h += '</tbody></table></div>';
@@ -1606,7 +1643,7 @@ async function _renderPianoSaldoTab() {
   h +=
     // scorrimento DENTRO il riquadro: l'intestazione resta in alto e le prime
     // tre colonne (nome, funzione, percentuale) restano ferme a sinistra
-    '<div style="overflow:auto;max-height:72vh;padding:0 6px 8px"><table id="piano-saldo-table" class="piano-table piano-fisse3" style="min-width:760px;font-size:var(--fs-sm,.8125rem)"><thead><tr><th style="text-align:left">Collaboratore</th><th>Fun</th><th>%</th><th>Ore dovute</th><th title="Timbrate se presenti, altrimenti piano">Ore lavorate</th><th>Saldo mese</th><th>Saldo anno (YTD)</th></tr></thead><tbody>';
+    '<div style="overflow:auto;max-height:72vh;padding:0 6px 8px"><table id="piano-saldo-table" class="piano-table piano-fisse3" style="min-width:760px;font-size:var(--fs-sm,.8125rem)"><thead><tr><th style="text-align:left">Collaboratore</th><th>Fun</th><th>%</th><th>Ore dovute</th><th title="Timbrate se presenti, altrimenti piano">Ore lavorate</th><th>Saldo mese</th><th title="Da gennaio alla fine del mese, con il riporto (YTD nel calendario)">Saldo anno</th></tr></thead><tbody>';
   let totD = 0;
   let totP = 0;
   let totS = 0;

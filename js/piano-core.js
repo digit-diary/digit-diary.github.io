@@ -2092,7 +2092,7 @@ const _PIANO_TABS = [
   ],
   [
     'festivi',
-    'Festivi',
+    'Festivi e chiusure',
     '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M4 .5a.5.5 0 0 0-1 0V1H2a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V3a2 2 0 0 0-2-2h-1V.5a.5.5 0 0 0-1 0V1H4zM1 14V4h14v10a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1m7-6.507c1.664-1.711 5.825 1.283 0 5.132-5.825-3.85-1.664-6.843 0-5.132"/></svg>',
   ],
   [
@@ -2158,6 +2158,7 @@ function pianoCambiaTab(t) {
   if (cambia && typeof navLasciaPagina === 'function') navLasciaPagina();
   _pianoTab = t;
   localStorage.setItem('piano_tab', t);
+  if (_pianoTabUnita(t)) localStorage.setItem('piano_tab_' + _pianoTabUnita(t), t);
   if (cambia) {
     _pianoSchedaInArrivo(t);
     if (typeof navArrivoPagina === 'function') navArrivoPagina();
@@ -2171,30 +2172,55 @@ function _pianoSchedaInArrivo(t) {
   const barra = el && el.querySelector('.piano-tabs');
   if (!barra || window._pianoAutoInCorso) return;
   barra.querySelectorAll('.piano-tab').forEach((b) => {
-    const att = b.dataset.tab === t;
+    const att = b.dataset.tab === t || (!!b.dataset.unita && b.dataset.unita === _pianoTabUnita(t));
     b.classList.toggle('attiva', att);
     b.setAttribute('aria-selected', att ? 'true' : 'false');
     b.tabIndex = att ? 0 : -1;
   });
+  const riga2 = el.querySelector('.piano-sotto');
+  if (riga2) riga2.outerHTML = _pianoSottoBarra(t);
+  else barra.insertAdjacentHTML('afterend', _pianoSottoBarra(t));
   el.classList.add('piano-attesa');
   if (!el.querySelector('.piano-attesa-msg')) {
     const p = document.createElement('p');
     p.className = 'piano-attesa-msg';
     p.setAttribute('role', 'status');
     p.textContent = 'Caricamento\u2026';
-    barra.after(p);
+    (el.querySelector('.piano-sotto') || barra).after(p);
   }
 }
-// Le 13 tab raggruppate in 3 famiglie: si trova tutto a colpo d'occhio
+// LA BARRA (titolare 31/12/2026): da 21 schede a 15. Le schede vicine stanno sotto una voce sola, con
+// una seconda riga per passare dall una all altra. Dentro il programma restano le stesse schede, con
+// le stesse chiavi e gli stessi permessi: cambia solo dove si trovano
 const PIANO_TAB_GRUPPI = [
-  // sei gruppi brevi invece di tre lunghi (controllo del 09/10/2026): si trova tutto a colpo d occhio
-  ['Giornata', ['calendario', 'briefing', 'avvisi']],
+  ['Ogni giorno', ['calendario', 'briefing', 'avvisi', 'cambi']],
   ['Assenze', ['vacanze', 'congedi', 'festivi']],
-  ['Ore', ['saldo', 'crediti', 'recupero', 'timbrature']],
-  ['Persone', ['formazioni', 'benessere', 'organico', 'cambi']],
-  ['Archivio', ['storico', 'statistiche', 'formulari']],
-  ['Configurazione', ['turni', 'regole', 'impostazioni', 'guida']],
+  ['Ore', ['saldi', 'timbrature']],
+  ['Persone', ['formazioni', 'analisi']],
+  ['Archivio', ['storico', 'formulari']],
+  ['Regole', ['turni', 'regimp']],
 ];
+const PIANO_TAB_UNITE = {
+  saldi: ['Saldi', ['crediti', 'saldo', 'recupero']],
+  analisi: ['Analisi', ['benessere', 'statistiche', 'organico']],
+  regimp: ['Regole e impostazioni', ['regole', 'impostazioni']],
+};
+// la Guida del Piano si apre da Strumenti › Guida e dalla ricerca: non occupa la barra
+const PIANO_TAB_FUORI_BARRA = ['guida'];
+function _pianoTabMostrata(k) {
+  if (k === 'organico' && typeof organicoAttivo === 'function' && !organicoAttivo()) return false; // disattivata
+  return pianoTabVisibile(k); // scheda nascosta a questo operatore
+}
+// la voce unita che contiene la scheda (null = scheda da sola)
+function _pianoTabUnita(tab) {
+  return Object.keys(PIANO_TAB_UNITE).find((u) => PIANO_TAB_UNITE[u][1].includes(tab)) || null;
+}
+// aprendo una voce unita: l ultima vista di quel gruppo, altrimenti la prima che si puo vedere
+function pianoApriUnita(u) {
+  const viste = PIANO_TAB_UNITE[u][1].filter(_pianoTabMostrata);
+  const ultima = localStorage.getItem('piano_tab_' + u);
+  pianoCambiaTab(viste.includes(ultima) ? ultima : viste[0]);
+}
 // CONTATORE UNICO DEGLI AVVISI (revisione UX 11/10). Prima la campanella (92), la riga
 // "In sintesi" (153) e la sotto-scheda Regole del mese (99+) contavano cose diverse.
 // Ora tutti i numeri vengono da qui, con la stessa definizione:
@@ -2453,24 +2479,57 @@ if (typeof window !== 'undefined' && window.addEventListener) {
 // Invio o Spazio la aprono. Al telefono la barra scorre da sola fino alla scheda aperta.
 // nella barra il nome corto (il gruppo dice il resto), cosi le schede stanno su una riga; il nome
 // intero e nel titolo del riquadro, nella ricerca e nella Guida
-const _PIANO_TAB_BREVI = { crediti: 'Riepilogo', organico: 'Personale', formulari: 'Da stampare' };
+const _PIANO_TAB_BREVI = { formulari: 'Da stampare' };
+// seconda riga delle voci unite: Riepilogo | Saldo ore | Recupero ore
+const _PIANO_TAB_SOTTO = { crediti: 'Riepilogo', saldo: 'Saldo ore' };
+function _pianoSottoBarra(tab) {
+  const u = _pianoTabUnita(tab);
+  const viste = u ? PIANO_TAB_UNITE[u][1].filter(_pianoTabMostrata) : [];
+  if (viste.length < 2) return '';
+  return (
+    '<nav class="piano-sotto" aria-label="' +
+    escP(PIANO_TAB_UNITE[u][0]) +
+    '">' +
+    viste
+      .map(
+        (k) =>
+          '<button type="button"' +
+          (k === tab ? ' class="attiva" aria-current="page"' : '') +
+          ' onclick="pianoCambiaTab(\'' +
+          k +
+          '\')">' +
+          escP(_PIANO_TAB_SOTTO[k] || (_PIANO_TABS.find((x) => x[0] === k) || [])[1] || k) +
+          '</button>',
+      )
+      .join('') +
+    '</nav>'
+  );
+}
 function _pianoTabBar() {
   const tabHtml = (k) => {
-    const t = _PIANO_TABS.find((x) => x[0] === k);
+    const unita = PIANO_TAB_UNITE[k];
+    const viste = unita ? unita[1].filter(_pianoTabMostrata) : [];
+    // voce unita con una sola scheda permessa: si mostra quella, con il suo nome
+    if (unita && !viste.length) return '';
+    if (unita && viste.length === 1) return tabHtml(viste[0]);
+    const t = unita
+      ? [k, unita[0], (_PIANO_TABS.find((x) => x[0] === viste[0]) || [])[2]]
+      : _PIANO_TABS.find((x) => x[0] === k);
     if (!t) return '';
-    if (!pianoTabVisibile(k)) return ''; // scheda nascosta a questo operatore
-    if (k === 'organico' && typeof organicoAttivo === 'function' && !organicoAttivo()) return ''; // disattivata
-    const att = k === _pianoTab;
+    if (!unita && !_pianoTabMostrata(k)) return '';
+    const att = unita ? viste.includes(_pianoTab) : k === _pianoTab;
     return (
       '<button type="button" role="tab" class="piano-tab' +
       (att ? ' attiva' : '') +
-      '" data-tab="' +
+      (unita ? '" data-unita="' : '" data-tab="') +
       k +
       '" aria-selected="' +
       (att ? 'true' : 'false') +
       '" tabindex="' +
       (att ? '0' : '-1') +
-      '" onclick="pianoCambiaTab(\'' +
+      '" onclick="' +
+      (unita ? 'pianoApriUnita' : 'pianoCambiaTab') +
+      "('" +
       k +
       '\')"' +
       (_PIANO_TAB_BREVI[k] ? ' title="' + escP(t[1]) + '" aria-label="' + escP(t[1]) + '"' : '') +
@@ -2487,8 +2546,10 @@ function _pianoTabBar() {
     '</span><div class="piano-tabgroup-tabs" role="presentation">' +
     dentro +
     '</div></div>';
-  const inGruppi = PIANO_TAB_GRUPPI.flatMap(([, keys]) => keys);
-  const fuori = _PIANO_TABS.map(([k]) => k).filter((k) => !inGruppi.includes(k));
+  const inGruppi = PIANO_TAB_GRUPPI.flatMap(([, keys]) => keys).flatMap((k) =>
+    PIANO_TAB_UNITE[k] ? PIANO_TAB_UNITE[k][1] : [k],
+  );
+  const fuori = _PIANO_TABS.map(([k]) => k).filter((k) => !inGruppi.includes(k) && !PIANO_TAB_FUORI_BARRA.includes(k));
   return (
     // l id cambia con la scheda: posizione.js rimette lo scorrimento della barra solo se
     // si ridisegna la stessa scheda (aprendone un altra la barra va su quella aperta)
@@ -2505,7 +2566,8 @@ function _pianoTabBar() {
     (fuori.length
       ? '<div class="piano-tabsep" aria-hidden="true"></div>' + gruppo('&nbsp;', fuori.map(tabHtml).join(''))
       : '') +
-    '</div>'
+    '</div>' +
+    _pianoSottoBarra(_pianoTab)
   );
 }
 // frecce, Inizio e Fine spostano il fuoco fra le schede; Invio e Spazio le aprono (sono pulsanti)
@@ -4728,9 +4790,10 @@ async function _renderPianoCore() {
     } else if (_pianoTab === 'regole') {
       h +=
         '<div id="piano-config">' +
-        (typeof _pianoChiFaCosaSegnaposto === 'function' ? _pianoChiFaCosaSegnaposto() : '') +
+        // prima le regole, poi «Chi puo fare cosa», che le spiega persona per persona
         _renderPianoRegoleCard() +
         _renderPianoRegoleGruppoCard() +
+        (typeof _pianoChiFaCosaSegnaposto === 'function' ? _pianoChiFaCosaSegnaposto() : '') +
         '</div>';
     } else if (_pianoTab === 'festivi') {
       await _pianoCaricaFestivita(window._pianoFestiviAnnoSel || parseInt(_pianoMeseSel.split('-')[0]));
@@ -4794,7 +4857,7 @@ async function _renderPianoCore() {
     )
       initCardRichiudibili(
         'piano-config',
-        ['timbrature', 'festivi', 'benessere', 'statistiche', 'turni'].includes(_pianoTab) ? 'prima' : [],
+        ['timbrature', 'festivi', 'benessere', 'statistiche', 'turni', 'regole'].includes(_pianoTab) ? 'prima' : [],
       );
     if (_pianoTab === 'calendario') {
       _pianoCaricaInattivi().then(() => {

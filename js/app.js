@@ -69,6 +69,7 @@ function switchPage(name) {
   if (name === 'statistiche') {
     initStatsFlatpickr();
     renderStatistiche();
+    if (typeof renderDashSettimanaOnly === 'function') renderDashSettimanaOnly();
     // le statistiche contano su tutto l archivio: si completa e si ridisegna
     if (typeof diarioFinestraDa !== 'undefined' && diarioFinestraDa)
       diarioCaricaTutto()

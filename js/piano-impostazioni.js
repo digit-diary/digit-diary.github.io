@@ -51,6 +51,7 @@ function _renderPianoImpostazioniTab() {
     _renderPianoFunzioniSez(),
     _renderPianoMappatureSez(),
     _renderPianoCompetenzeSez(),
+    typeof _renderPianoBriefingSez === 'function' ? _renderPianoBriefingSez() : '',
     _renderPianoOreSez(),
     _renderPianoAutoSez(),
     _renderPianoMotoreSez(),

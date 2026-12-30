@@ -31,7 +31,7 @@ async function organicoImpostaAttivo(on) {
   if (!(await salvaImp('piano_organico_attivo', on ? 'true' : 'false'))) return;
   window._organicoAttivo = !!on;
   logAzione('Piano: analisi organico', on ? 'attivata' : 'disattivata');
-  toast(on ? 'Analisi organico attivata' : 'Analisi organico disattivata');
+  toast(on ? 'Personale necessario attivata' : 'Personale necessario disattivata');
   if (!on && _pianoTab === 'organico') _pianoTab = 'calendario';
   renderPiano();
 }
@@ -43,7 +43,7 @@ function _renderOrganicoSez() {
   return _pianoSez({
     id: 'organico',
     gruppo: 'Analisi e file',
-    titolo: 'Analisi organico',
+    titolo: 'Personale necessario',
     desc: 'Mostra o nasconde la scheda Personale necessario del Piano.',
     parole: 'quante persone servono personale attiva disattiva',
     tutti: true,

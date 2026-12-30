@@ -581,53 +581,60 @@ function renderDashboard() {
   const alertCassa = checkCassaAlerts().length;
   const regOggi = _rd.filter((e) => _giornataRegistrazione(e) === oggi).length;
   const alertRischio = checkRischioAlerts().length;
+  // ogni riquadro apre la sua pagina (prima erano solo numeri)
+  const riquadro = (num, etichetta, cls, vai, dove) =>
+    '<button type="button" class="stat dash-kpi" onclick="' +
+    vai +
+    '"><span class="stat-num' +
+    (cls ? ' ' + cls : '') +
+    '">' +
+    num +
+    '</span><span class="stat-label">' +
+    etichetta +
+    '</span><span class="dash-kpi-vai">' +
+    dove +
+    ' ›</span></button>';
   let statsH = '';
   // proposte di punti da approvare (solo per chi approva, punti-proposte.js)
   const nProp = typeof puntiProposteCache !== 'undefined' ? puntiProposteCache.length : 0;
-  if (nProp)
-    statsH +=
-      '<div class="stat" style="cursor:pointer" onclick="puntiProposteApri()" title="Formazione > Punti da approvare"><div class="stat-num red">' +
-      nProp +
-      '</div><div class="stat-label">Punti da approvare</div></div>';
+  if (nProp) statsH += riquadro(nProp, 'Punti da approvare', 'red', 'puntiProposteApri()', 'approva');
   if (isVis('promemoria'))
-    statsH +=
-      '<div class="stat"><div class="stat-num' +
-      (pmScaduti.length ? ' red' : '') +
-      '">' +
-      pmMiei.length +
-      '</div><div class="stat-label">Promemoria' +
-      (pmScaduti.length ? ' (' + pmScaduti.length + (pmScaduti.length === 1 ? ' scaduto)' : ' scaduti)') : '') +
-      '</div></div>';
+    statsH += riquadro(
+      pmMiei.length,
+      'Promemoria' +
+        (pmScaduti.length ? ' (' + pmScaduti.length + (pmScaduti.length === 1 ? ' scaduto)' : ' scaduti)') : ''),
+      pmScaduti.length ? 'red' : '',
+      "switchPage('promemoria')",
+      'apri i promemoria',
+    );
+  const consDaLeggere = isVis('consegna')
+    ? getConsegneReparto().filter(
+        (c) => !c._archivio && !_consegnaLettaDa(c, op) && c.operatore !== op && _includeOpInCsv(c.destinatario, op),
+      )
+    : [];
+  if (isVis('consegna'))
+    statsH += riquadro(
+      consDaLeggere.length,
+      consDaLeggere.length === 1 ? 'Consegna da leggere' : 'Consegne da leggere',
+      consDaLeggere.length ? 'red' : '',
+      "switchPage('consegna')",
+      'apri le consegne',
+    );
   if (isVis('note_collega'))
-    statsH +=
-      '<div class="stat"><div class="stat-num' +
-      (noteNL ? ' red' : '') +
-      '">' +
-      noteNL +
-      '</div><div class="stat-label">Note non lette</div></div>';
-  if (isVis('maison'))
-    statsH +=
-      '<div class="stat"><div class="stat-num gold">' +
-      fmtCHF(maisonOggi) +
-      '</div><div class="stat-label">Maison oggi CHF</div></div>';
+    statsH += riquadro(noteNL, 'Note non lette', noteNL ? 'red' : '', "switchPage('note-collega')", 'apri le note');
   if (isVis('alert_cassa'))
-    statsH +=
-      '<div class="stat"><div class="stat-num' +
-      (alertCassa ? ' red' : '') +
-      '">' +
-      alertCassa +
-      '</div><div class="stat-label">Avvisi cassa</div></div>';
-  statsH +=
-    '<div class="stat"><div class="stat-num blue">' +
-    regOggi +
-    '</div><div class="stat-label">Registrazioni oggi</div></div>';
+    statsH += riquadro(alertCassa, 'Avvisi di cassa', alertCassa ? 'red' : '', '_dashVaiAvvisi()', 'vedi gli avvisi');
   if (isVis('alert_rischio'))
-    statsH +=
-      '<div class="stat"><div class="stat-num' +
-      (alertRischio ? ' red' : '') +
-      '">' +
-      alertRischio +
-      '</div><div class="stat-label">Collaboratori a rischio</div></div>';
+    statsH += riquadro(
+      alertRischio,
+      alertRischio === 1 ? 'Collaboratore a rischio' : 'Collaboratori a rischio',
+      alertRischio ? 'red' : '',
+      '_dashVaiAvvisi()',
+      'vedi gli avvisi',
+    );
+  if (isVis('maison'))
+    statsH += riquadro(fmtCHF(maisonOggi), 'Maison oggi CHF', 'gold', "switchPage('maison')", 'apri la Maison');
+  statsH += riquadro(regOggi, 'Registrazioni oggi', 'blue', "switchPage('diario')", 'apri il Diario');
   document.getElementById('dash-stats').innerHTML = statsH;
   // Giorno dell avviso: regola unica in promemoria.js (accetta "1 giorno prima" e "3 giorni prima";
   // prima qui si cercava solo il vecchio "giorno/i prima" e la Home non li mostrava)
@@ -636,6 +643,42 @@ function renderDashboard() {
   // DA FARE OGGI: scaduti + reminder di oggi + note non lette + compleanni oggi + ammonimenti
   const todoEl = document.getElementById('dash-todo-list');
   let todoH = '';
+  const daFare = (testo, vai, pulsante, pieno) =>
+    '<div class="dash-riga"><i class="dash-punto"></i><span>' +
+    testo +
+    '</span><button type="button" class="' +
+    (pieno ? 'btn-add-tipo' : 'btn-secondario') +
+    ' fz-btn-piccolo" onclick="' +
+    vai +
+    '">' +
+    pulsante +
+    '</button></div>';
+  // RAPPORTO del turno in corso (e quello del presto, se di notte manca ancora)
+  if (isVis('rapporto')) {
+    const rappO = _rapportoCacheGet(oggi);
+    ['PRESTO', 'NOTTE'].forEach((t) => {
+      if (rappO[t] || (t === 'NOTTE' && turno === 'PRESTO')) return;
+      todoH += daFare(
+        '<strong>Rapporto ' + t + '</strong> da compilare',
+        "switchPage('rapporto')",
+        'Compila',
+        t === turno,
+      );
+    });
+  }
+  consDaLeggere.slice(0, 3).forEach((c) => {
+    todoH += daFare(
+      '<strong>Consegna da ' +
+        escP(c.operatore) +
+        '</strong>' +
+        (c.priorita === 'alta' ? ' <b style="color:var(--accent)">priorità alta</b>' : '') +
+        ' · <span class="dash-tronca">' +
+        escP(c.messaggio) +
+        '</span>',
+      "switchPage('consegna')",
+      'Leggi',
+    );
+  });
   const pmOggi = (isVis('promemoria') ? pmMiei : []).filter((p) => {
     const dr = _getDataRemind(p);
     return p.data_scadenza <= oggi || dr <= oggi;
@@ -707,20 +750,8 @@ function renderDashboard() {
       new Date(p.data_scadenza + 'T12:00:00').toLocaleDateString('it-IT') +
       '</span></span></div>';
   });
-  const bdaysDomani = isVis('alert_compleanni') ? _getCompleanniProssimi(1).filter((b) => b.giorni === 1) : [];
-  bdaysDomani.forEach((bd) => {
-    domH +=
-      '<div style="padding:8px 0;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px"><span style="font-size:var(--fs-lg,1.0625rem)"><i class="icx icx-torta"></i></span><span style="flex:1"><strong>' +
-      escP(bd.nome) +
-      '</strong> <span style="color:var(--muted);font-size:var(--fs-sm,.8125rem)">(' +
-      compleannoChi(bd) +
-      ')</span> · compleanno domani</span></div>';
-  });
-  if (!domH) domH = '<p style="color:var(--muted);text-align:center;padding:20px">Niente in programma</p>';
   domaniEl.innerHTML = domH;
-  const dashDomani = document.getElementById('dash-domani');
-  if (dashDomani) dashDomani.style.display = isVis('promemoria') ? '' : '';
-  // COMPLEANNI (oggi + prossimi 7 giorni)
+  // COMPLEANNI dei prossimi 7 giorni (quelli di oggi sono in «Da fare adesso»)
   const compEl = document.getElementById('dash-compleanni-list');
   const dashComp = document.getElementById('dash-compleanni');
   if (compEl && isVis('alert_compleanni')) {
@@ -733,7 +764,7 @@ function renderDashboard() {
       const quest = new Date(now.getFullYear(), dn.getMonth(), dn.getDate());
       if (quest < _oggiDate) quest.setFullYear(quest.getFullYear() + 1);
       const diff = Math.round((quest - _oggiDate) / 86400000);
-      if (diff >= 0 && diff <= 7)
+      if (diff >= 1 && diff <= 7)
         bdaysMaison.push({
           nome: b.nome,
           data: quest,
@@ -755,7 +786,7 @@ function renderDashboard() {
       const quest = new Date(now.getFullYear(), dn.getMonth(), dn.getDate());
       if (quest < _oggiDate) quest.setFullYear(quest.getFullYear() + 1);
       const diff = Math.round((quest - _oggiDate) / 86400000);
-      if (diff >= 0 && diff <= 7)
+      if (diff >= 1 && diff <= 7)
         bdaysCollab.push({
           nome: c.nome,
           data: quest,
@@ -813,11 +844,15 @@ function renderDashboard() {
     }
     if (!compH)
       compH =
-        '<p style="color:var(--muted);text-align:center;padding:20px">Nessun compleanno nei prossimi 7 giorni</p>';
+        '<p style="color:var(--muted);text-align:center;padding:12px">' +
+        (domH ? '' : 'Niente in programma. ') +
+        'Nessun compleanno nei prossimi 7 giorni</p>';
     compEl.innerHTML = compH;
     if (dashComp) dashComp.style.display = '';
   } else {
     if (dashComp) dashComp.style.display = 'none';
+    if (!domH)
+      domaniEl.innerHTML = '<p style="color:var(--muted);text-align:center;padding:20px">Niente in programma</p>';
   }
   // ALERT ATTIVI
   const alertEl = document.getElementById('dash-alert-list');
@@ -887,37 +922,6 @@ function renderDashboard() {
         })
         .catch(() => {});
     }
-    const rapp = _rapportoCacheGet(oggi);
-    if (!rapp.PRESTO)
-      alertH +=
-        '<div style="padding:8px 0;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;cursor:pointer" onclick="switchPage(\'rapporto\')"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#c8671a;margin-right:8px"></span><strong>Rapporto PRESTO:</strong> <span style="color:var(--c-arancio,#b85c0e);font-weight:700">da compilare</span></div>';
-    if (!rapp.NOTTE)
-      alertH +=
-        '<div style="padding:8px 0;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;cursor:pointer" onclick="switchPage(\'rapporto\')"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#c8671a;margin-right:8px"></span><strong>Rapporto NOTTE:</strong> <span style="color:var(--c-arancio,#b85c0e);font-weight:700">da compilare</span></div>';
-  }
-  // Consegne recenti
-  const _consRecenti = isVis('consegna') ? _consegneVisibiliA(op).slice(0, 3) : [];
-  if (_consRecenti.length) {
-    alertH +=
-      '<div style="font-size:var(--fs-sm,.8125rem);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-top:10px;margin-bottom:6px;font-weight:600">Ultime consegne</div>';
-    _consRecenti.forEach((c) => {
-      const cd = new Date(c.created_at);
-      const isAlta = c.priorita === 'alta';
-      alertH +=
-        '<div style="padding:6px 0;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;cursor:pointer;font-size:var(--fs-md,.875rem)" onclick="switchPage(\'consegna\')"><span class="mini-badge" style="background:' +
-        (c.turno_uscente === 'PRESTO' ? '#e67e22' : '#2c3e50') +
-        ';font-size:var(--fs-sm,.8125rem)">' +
-        c.turno_uscente +
-        '</span><strong>' +
-        escP(c.operatore) +
-        '</strong><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)">' +
-        escP(c.messaggio.substring(0, 50)) +
-        '</span>' +
-        (isAlta ? '<span style="color:var(--accent);font-size:var(--fs-sm,.8125rem);font-weight:700">!</span>' : '') +
-        '<span style="color:var(--muted);font-size:var(--fs-sm,.8125rem)">' +
-        cd.toLocaleDateString('it-IT') +
-        '</span></div>';
-    });
   }
   if (!alertH)
     alertH = '<p style="color:var(--c-verde,#2c6e49);text-align:center;padding:20px;font-weight:600">Nessun avviso</p>';
@@ -1011,7 +1015,8 @@ function renderDashboard() {
   }
   // Visibilita widget Dashboard in base alle impostazioni admin
   const dashMaison = document.getElementById('dash-maison');
-  if (dashMaison) dashMaison.style.display = isVis('maison') ? '' : 'none';
+  // il riquadro solo quando oggi c e qualcosa: vuoto occupava mezzo schermo
+  if (dashMaison) dashMaison.style.display = isVis('maison') && maisonOggiRighe.length ? '' : 'none';
   const dashTodo = document.getElementById('dash-todo');
   // note, compleanni e rapporti restano anche a chi non ha promemoria o avvisi di cassa
   if (dashTodo) dashTodo.style.display = '';
@@ -1020,8 +1025,62 @@ function renderDashboard() {
   // PIANO: una riga di richiamo agli avvisi del piano (il dettaglio e nella scheda
   // Piano > Avvisi)
   _dashRigaAvvisiPiano();
-  // GRAFICO SETTIMANALE
-  _renderDashSettimana(_rd, _rm);
+  _dashDomaniScoperti();
+}
+function _dashVaiAvvisi() {
+  const b = document.getElementById('dash-alerts');
+  if (!b) return;
+  b.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  b.classList.add('dash-lampo');
+  setTimeout(() => b.classList.remove('dash-lampo'), 1600);
+}
+// DOMANI MANCA QUALCUNO? Stesso conto della riga «Al lavoro» del calendario: posti del fabbisogno
+// scoperti, turno per turno; chi e malato nel Diario non conta anche se ha ancora il turno
+async function _dashDomaniScoperti() {
+  try {
+    if (typeof _pianoGiornoAlLavoro !== 'function' || !pianoTabVisibile('calendario') || !isVis('piano')) return;
+    const rep = currentReparto;
+    if (typeof pianoTurniCache !== 'undefined' && !pianoTurniCache.length) await _pianoCaricaCfg();
+    const d = dataLocaleISO(new Date(new Date(getGiornataCasino() + 'T12:00:00').getTime() + 86400000));
+    const [righe, fabb] = await Promise.all([
+      secGet('piano?data=eq.' + d + '&reparto_dip=eq.' + rep + '&limit=500'),
+      secGet('piano_fabbisogni?data=eq.' + d + '&reparto_dip=eq.' + rep + '&limit=200'),
+    ]);
+    if (rep !== currentReparto || !fabb || !fabb.length || _pianoReparto() !== rep) return;
+    const assenti = {};
+    const tipi = [nomeCorrente('Malattia'), nomeCorrente('Non Disponibilità'), nomeCorrente('Assenza')];
+    datiCache.forEach((e) => {
+      if (tipi.includes(e.tipo) && giornoDi(e.data) === d) assenti[e.nome + '|' + d] = true;
+    });
+    const o = _pianoGiornoAlLavoro(righe || [], fabb, 31, assenti)[parseInt(d.substring(8))];
+    const vecchia = document.getElementById('dash-domani-scoperti');
+    if (vecchia) vecchia.remove();
+    const el = document.getElementById('dash-alert-list');
+    if (!o || !o.mancano.length || !el) return;
+    const scoperti = Object.keys(o.vuole)
+      .map((c) => [c, o.vuole[c] - (o.ass[c] || 0)])
+      .filter((x) => x[1] > 0);
+    const n = scoperti.reduce((t, x) => t + x[1], 0);
+    if (el.firstElementChild && el.firstElementChild.tagName === 'P') el.innerHTML = '';
+    el.insertAdjacentHTML(
+      'afterbegin',
+      '<div class="dash-riga" id="dash-domani-scoperti"><i class="dash-punto"></i><span><strong>Domani ' +
+        (n === 1 ? 'manca 1 persona' : 'mancano ' + n + ' persone') +
+        '</strong> · ' +
+        escP(scoperti.map((x) => x[0] + (x[1] > 1 ? ' (' + x[1] + ')' : '')).join(', ')) +
+        '</span><button type="button" class="btn-secondario fz-btn-piccolo" onclick="_dashApriDomani(\'' +
+        d +
+        '\')">Apri il calendario</button></div>',
+    );
+  } catch (e) {
+    console.warn('[home] domani', e);
+  }
+}
+function _dashApriDomani(d) {
+  _pianoMeseSel = d.substring(0, 7);
+  if (typeof _pianoVaiAlSettore === 'function') _pianoVaiAlSettore(currentReparto);
+  _pianoTab = 'calendario';
+  switchPage('piano');
 }
 async function _dashRigaAvvisiPiano() {
   try {
@@ -1036,16 +1095,17 @@ async function _dashRigaAvvisiPiano() {
     if (vecchia) vecchia.remove();
     const riga = document.createElement('div');
     riga.id = 'dash-avvisi-piano';
-    riga.style.cssText = 'padding:8px 0;border-bottom:1px solid var(--line);cursor:pointer';
+    riga.className = 'dash-riga';
     riga.innerHTML =
-      '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#e67e22;margin-right:8px"></span><strong>Piano</strong>: ' +
+      '<i class="dash-punto"></i><span><strong>Piano</strong> · ' +
       n +
       (n === 1 ? ' settimana' : ' settimane') +
-      ' con ore lavorate oltre il massimo · apri Avvisi';
-    riga.onclick = () => {
+      ' con ore lavorate oltre il massimo</span><button type="button" class="btn-secondario fz-btn-piccolo">Apri gli avvisi</button>';
+    riga.querySelector('button').onclick = () => {
       switchPage('piano');
       setTimeout(() => pianoCambiaTab('avvisi'), 300);
     };
+    if (el.firstElementChild && el.firstElementChild.tagName === 'P') el.innerHTML = '';
     el.insertBefore(riga, el.firstChild);
     const box = document.getElementById('dash-alerts');
     if (box) box.style.display = '';
