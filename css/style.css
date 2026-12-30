@@ -7808,6 +7808,9 @@ body.dark-theme .fz-lv {
 .fz-nowrap {
   white-space: nowrap;
 }
+.stat-num .fz-nowrap {
+  font-size: 0.6em;
+}
 .fz-link {
   color: var(--accent2);
 }
