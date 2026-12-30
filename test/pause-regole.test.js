@@ -341,6 +341,65 @@ console.log('\n== JG (Jolly Giornata): reparto e orario scelti per il giorno =='
     { ini: 840, fin: 1320 },
     'orario del JG: vale la cella del Piano',
   );
+  // le funzioni delle fasce vere, dai loro file
+  const pezzo = (f, da, a) => {
+    const t = fs.readFileSync(__dirname + '/../js/' + f, 'utf8');
+    return t.slice(t.indexOf('function ' + da + '('), t.indexOf(a, t.indexOf('function ' + da + '(')));
+  };
+  vm.runInContext(
+    pezzo('piano-genera.js', '_pianoFasceRiga', '// "10:00-12:00 + 19:00-03:00"') +
+      pezzo('piano-celle.js', '_pianoCampiFasce', 'function _pianoOrarioDaNota(') +
+      'function _pianoOra(h){ const m = /^(\\d+):(\\d+)/.exec(h); return m ? +m[1] + m[2] / 60 : null; }',
+    ctx,
+  );
+  // due fasce: valgono la piu lunga e, correggendo l orario, l altra resta
+  const due = () => ({
+    codice: 'JG',
+    collaboratore: 'Ferdinando Peralta',
+    ora_inizio: '10:00',
+    ora_fine: '03:00',
+    fasce: [
+      { da: '10:00', a: '12:00' },
+      { da: '19:00', a: '03:00' },
+    ],
+  });
+  ctx._briefState = { righe: [], pianoRighe: [due()] };
+  const rj = { nome: 'FERDINANDO', nomeFull: 'Ferdinando Peralta', oi: '14.00', of: '22.00' };
+  eq(ctx._peJgOrario(rj), { ini: 1140, fin: 180 }, 'JG con due fasce: la piu lunga, anche con il foglio vecchio');
+  eq(
+    ctx._peJgCampi(due(), '20:00', '03:00').fasce,
+    [
+      { da: '10:00', a: '12:00' },
+      { da: '20:00', a: '03:00' },
+    ],
+    'orario corretto: la prima fascia resta',
+  );
+  eq(ctx._peJgCampi(due(), '11:00', '20:00'), null, 'orario sopra l altra fascia: non si scrive');
+  rj.oraMano = ctx._peJgFirma(due());
+  eq(ctx._peJgOrario(rj), { ini: 840, fin: 1320 }, 'orario solo del foglio finche la cella e quella');
+  ctx._briefState.pianoRighe[0].fasce[1].a = '04:00';
+  eq(ctx._peJgOrario(rj), { ini: 1140, fin: 240 }, 'cella corretta dopo: torna a valere il Piano');
+  // turni prima dell alba con quelli del mattino: mai due pause insieme
+  ctx.__settore = 'cleaning';
+  ctx._briefPauseCfgObj = {};
+  ctx._briefState = null;
+  const alba = ctx._peGeneraValet(
+    [
+      { nome: 'A', turno: 'Q1', oi: '04.45', of: '12.45' },
+      { nome: 'B', turno: 'Q2', oi: '05.00', of: '13.00' },
+      { nome: 'C', turno: 'Q3', oi: '00.00', of: '06.00' },
+      { nome: 'D', turno: 'Q4', oi: '20.00', of: '04.00' },
+    ],
+    '2026-12-30',
+  );
+  const quarti = [];
+  alba.righe.forEach((x) =>
+    x.pause.forEach((q) => {
+      const [a, b] = q.split(' - ').map((t) => ctx._peOraMin(t));
+      for (let m = a; m !== b; m = (m + 15) % 1440) quarti.push(m);
+    }),
+  );
+  ok(new Set(quarti).size === quarti.length, 'turni dell alba, del mattino e della notte: una pausa alla volta');
   // Valet, Tavoli, Cleaning e gli altri settori: il JG con orario riceve le pause
   ['valet', 'tavoli', 'cleaning', 'nuovo'].forEach((s) => {
     ctx.__settore = s;

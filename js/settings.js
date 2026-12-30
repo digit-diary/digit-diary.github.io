@@ -464,6 +464,12 @@ const PROFILI_VOCI_DI_SOLA_VISTA = ['vista_categorie', 'vista_malattie_pct', 'st
 // I cinque profili del documento restano fissi; un profilo personalizzato si
 // usa esattamente come loro (assegnazione, Applica i profili, scheda stampata).
 // ---------------------------------------------------------------------------
+// voci che i cinque profili del documento non decidono (si accendono operatore per operatore), ma
+// un profilo personalizzato puo dare o togliere
+const PROFILI_VOCI_FUORI = ['aggiungi_collaboratori'];
+function _profiliChiavi() {
+  return Object.keys(MATRICE_PROFILI).concat(PROFILI_VOCI_FUORI);
+}
 function _profiliCustom() {
   return window._profiliCustom || {};
 }
@@ -492,6 +498,8 @@ function _profiloVoce(key, prof) {
   }
   const c = _profiliCustom()[prof];
   if (!c) return null;
+  // voce fuori dalla matrice e non ancora scelta nel profilo: non tocca quello che l operatore ha
+  if (PROFILI_VOCI_FUORI.includes(key)) return (c.voci || {})[key] || null;
   return (c.voci || {})[key] || '-';
 }
 function _profiloConcede(key, prof) {
@@ -532,13 +540,14 @@ async function _applicaProfiliA(nomi) {
   const tutti = operatoriAuthCache.map((o) => o.nome);
   const daProfilo = (nomi || []).filter((n) => _profiloDi(n));
   const altri = tutti.filter((n) => daProfilo.indexOf(n) < 0);
-  Object.keys(MATRICE_PROFILI).forEach((key) => {
+  _profiliChiavi().forEach((key) => {
     const lista = [];
     altri.forEach((n) => {
       if (_visHaAccessoOggi(key, n)) lista.push(n);
     });
     daProfilo.forEach((n) => {
-      if (_profiloConcede(key, _profiloDi(n))) lista.push(n);
+      const da = _profiloConcede(key, _profiloDi(n));
+      if (da == null ? _visHaAccessoOggi(key, n) : da) lista.push(n);
     });
     if (!lista.length) visibilitaConfig[key] = 'admin';
     else if (lista.length === tutti.length) visibilitaConfig[key] = 'tutti';
@@ -717,7 +726,7 @@ function _profCustomEditorHtml() {
 // permessi REALI di un operatore tradotti in valori della tabella
 function _profCustomVociDaOperatore(nome) {
   const voci = {};
-  Object.keys(MATRICE_PROFILI).forEach((k) => {
+  _profiliChiavi().forEach((k) => {
     if (!_visHaAccessoOggi(k, nome)) voci[k] = '-';
     else voci[k] = PROFILI_VOCI_DI_SOLA_VISTA.indexOf(k) >= 0 ? 'V' : 'M';
   });
@@ -742,7 +751,7 @@ function profCustomPrecompila() {
 }
 function _profCustomVociDa(base) {
   const voci = {};
-  Object.keys(MATRICE_PROFILI).forEach((k) => {
+  _profiliChiavi().forEach((k) => {
     voci[k] = base ? _profiloVoce(k, base) || '-' : '-';
   });
   return voci;

@@ -1611,7 +1611,8 @@ function filtraCollaboratoriUI(testo) {
 // importare): solo admin, come i pulsanti che la mostrano. Il controllo si
 // ripete qui perche' le funzioni sono globali e richiamabili anche da console.
 // Aggiungere persone nuove: anche gli operatori con il permesso (Visibilita e permessi, deciso
-// dal titolare il 30/12/2026), nel settore aperto se e fra i loro; il database controlla lo stesso
+// dal titolare il 30/12/2026), nel settore aperto se e fra i loro. Il database controlla il settore
+// e i dati scritti, non questo permesso: Diario, moduli e formazioni creano gia le persone nuove
 function puoAggiungereCollaboratori() {
   return isAdmin() || (typeof puoModificare === 'function' && puoModificare('aggiungi_collaboratori'));
 }

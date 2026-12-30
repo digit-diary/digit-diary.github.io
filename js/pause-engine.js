@@ -4046,23 +4046,53 @@ function _peJgCella(r) {
 // l arco intero dalle 10 alle 3 (se la riga del briefing ha ancora l orario della cella)
 function _peJgOrario(r) {
   const x = _peJgCella(r);
-  const fasce = x && typeof _pianoFasceRiga === 'function' ? _pianoFasceRiga(x) : [];
-  if (fasce.length > 1 && !r.oraMano) {
-    const arco = (v) => _pcOraMin(v);
-    const stessoArco =
-      (_pcOraMin(r.oi) == null || arco(r.oi) === arco(x.ora_inizio)) &&
-      (_pcOraMin(r.of) == null || arco(r.of) === arco(x.ora_fine));
-    if (stessoArco) {
-      const lunga = fasce.reduce((m, f) => (_pianoDurataFascia(f) > _pianoDurataFascia(m) ? f : m), fasce[0]);
-      return { ini: _pcOraMin(lunga.da), fin: _pcOraMin(lunga.a) };
-    }
+  const mano = _peJgMano(r, x);
+  const fasce = !mano && x && typeof _pianoFasceRiga === 'function' ? _pianoFasceRiga(x) : [];
+  if (fasce.length > 1) {
+    const lunga = _peJgLunga(fasce);
+    return { ini: _pcOraMin(lunga.da), fin: _pcOraMin(lunga.a) };
   }
   // vale la cella del Piano (corretta la dopo, il foglio salvato teneva l orario di prima); quello della
   // riga se la cella non lo ha o se non si e potuto scrivere nel Piano
-  const daCella = !r.oraMano && x && _pcOraMin(x.ora_inizio) != null && _pcOraMin(x.ora_fine) != null;
+  const daCella = !mano && x && _pcOraMin(x.ora_inizio) != null && _pcOraMin(x.ora_fine) != null;
   const oi = !daCella && _pcOraMin(r.oi) != null ? r.oi : x && x.ora_inizio;
   const of = !daCella && _pcOraMin(r.of) != null ? r.of : x && x.ora_fine;
   return { ini: _pcOraMin(oi), fin: _pcOraMin(of) };
+}
+function _peJgLunga(fasce) {
+  return fasce.reduce((m, f) => (_pianoDurataFascia(f) > _pianoDurataFascia(m) ? f : m), fasce[0]);
+}
+// ORARIO SOLO DEL FOGLIO (non si e potuto scrivere nel Piano): vale finche la cella del Piano resta
+// quella di allora; appena la si corregge torna a valere il Piano
+function _peJgFirma(x) {
+  if (!x) return '-';
+  const f = typeof _pianoFasceRiga === 'function' ? _pianoFasceRiga(x) : [];
+  return f.map((y) => _pcOraMin(y.da) + '-' + _pcOraMin(y.a)).join('+') || 'vuota';
+}
+function _peJgMano(r, x) {
+  return !!r.oraMano && r.oraMano === _peJgFirma(x);
+}
+// campi della cella con l orario nuovo: con piu fasce cambia solo la piu lunga (quella delle pause) e le
+// altre restano. null se il nuovo orario va sopra un altra fascia
+function _peJgCampi(x, oi, of) {
+  const fasce = typeof _pianoFasceRiga === 'function' ? _pianoFasceRiga(x) : [];
+  if (fasce.length < 2) return { ora_inizio: oi, ora_fine: of, fasce: null };
+  const lunga = _peJgLunga(fasce);
+  const nuove = fasce.map((f) => (f === lunga ? { da: oi, a: of } : f));
+  let s0 = null;
+  let s = null;
+  let e = null;
+  for (const f of nuove) {
+    let a = _pcOraMin(f.da);
+    if (s != null) while (a < s) a += 1440;
+    if (e != null && a < e) return null;
+    s = a;
+    if (s0 == null) s0 = a;
+    e = _pcOraMin(f.a);
+    while (e <= s) e += 1440;
+    if (e - s0 > 1440) return null;
+  }
+  return _pianoCampiFasce(nuove);
 }
 // standard = true: con gli orari della tabella Turni, senza quelli speciali del giorno
 function _pcPersone(righeTutte, dstr, standard) {
@@ -4149,14 +4179,14 @@ function _peGeneraValet(righe, dstr) {
   const WIN_MIN = 90;
   const rIns = regole.find((r) => r.tipo === 'insieme');
   const N_INSIEME = rIns ? parseInt(rIns.n) || 1 : 1;
-  // le ore dopo mezzanotte stanno in fondo alla giornata (anche i turni che cominciano a mezzanotte)
-  const norm = (m) => (m < 300 ? m + 1440 : m);
+  // due intervalli si toccano anche se uno e scritto dopo mezzanotte (24.30) e l altro no (00.30)
+  const tocca = (s, e, a, b) => [-1440, 0, 1440].some((k) => s < b + k && e > a + k);
   // fasce senza pause valide oggi
   const fasce = regole
     .filter((r) => r.tipo === 'fascia' && (!r.giorni || !r.giorni.length || r.giorni.map(Number).includes(dow)))
     .map((r) => {
-      const fs = norm(_peOraMin(r.da));
-      let fe = norm(_peOraMin(r.a));
+      const fs = _peOraMin(r.da);
+      let fe = _peOraMin(r.a);
       if (fe <= fs) fe += 1440;
       return [fs, fe];
     });
@@ -4188,7 +4218,6 @@ function _peGeneraValet(righe, dstr) {
     if (!o) return;
     const oN = sigla === 'JG' ? null : _peOrarioNota(r, o);
     if (oN) o = Object.assign({}, o, { ini: oN.ini, fin: oN.fin, dur: oN.fin - oN.ini });
-    if (o.ini < 300) o = Object.assign({}, o, { ini: o.ini + 1440, fin: o.fin + 1440 });
     valet.push({ nome: nome.toUpperCase(), sigla: sigla, ini: o.ini, fin: o.fin, o: o });
   });
   if (!valet.length) return null;
@@ -4211,7 +4240,7 @@ function _peGeneraValet(righe, dstr) {
   const slotLibero = (s, e, selfIdx) => {
     let n = 0;
     for (let j = 0; j < pause.length; j++) {
-      if (j !== selfIdx && pause[j].end > 0 && s < pause[j].end && e > pause[j].start) n++;
+      if (j !== selfIdx && pause[j].end > 0 && tocca(s, e, pause[j].start, pause[j].end)) n++;
     }
     return n < N_INSIEME;
   };
@@ -4224,7 +4253,7 @@ function _peGeneraValet(righe, dstr) {
     while (c + L <= hi) {
       if (slotLibero(c, c + L, selfIdx)) {
         let sc = -Math.abs(c - ideal);
-        for (let f = 0; f < fasce.length; f++) if (c < fasce[f][1] && c + L > fasce[f][0]) sc -= 100000;
+        for (let f = 0; f < fasce.length; f++) if (tocca(c, c + L, fasce[f][0], fasce[f][1])) sc -= 100000;
         if (sc > bestScore) {
           bestScore = sc;
           best = c;
@@ -4341,6 +4370,8 @@ async function _peChiediOrariJG(righe) {
   );
   if (!daChiedere.length) return { jg: scelte };
   const cella = _peJgCella;
+  const dataG = _briefData;
+  const repG = _peSettoreCorrente();
   const hh = (m) => String(Math.floor(m / 60) % 24).padStart(2, '0') + '.' + String(m % 60).padStart(2, '0');
   const gruppi = daChiedere.map((r, i) => {
     const cm = String((cella(r) || {}).commento || '');
@@ -4407,6 +4438,8 @@ async function _peChiediOrariJG(righe) {
     },
   );
   if (!v) return null;
+  // giorno o settore cambiati con la finestra aperta: non si scrive sulla cella di un altro giorno
+  if (_briefData !== dataG || _peSettoreCorrente() !== repG || !_briefState) return null;
   let daSalvare = false;
   for (let i = 0; i < daChiedere.length; i++) {
     const r = daChiedere[i];
@@ -4424,29 +4457,30 @@ async function _peChiediOrariJG(righe) {
       daSalvare = true; // JG scritto a mano sul foglio: l orario resta nella riga del briefing
       continue;
     }
-    const oi = r.oi.replace('.', ':');
-    const of = r.of.replace('.', ':');
+    const campi = _peJgCampi(x, r.oi.replace('.', ':'), r.of.replace('.', ':'));
+    const soloFoglio = (perche) => {
+      r.oraMano = _peJgFirma(x);
+      daSalvare = true;
+      toast('Orario di ' + String(r.nome).trim() + ' non salvato nel Piano' + perche + ' (vale per queste pause)');
+    };
+    if (!campi) {
+      soloFoglio(': va sopra l’altra fascia del JG');
+      continue;
+    }
     try {
       // solo se la cella e ancora quella vista (un collega puo averla cambiata intanto)
-      await _pianoAggiornaCella(x, {
-        ora_inizio: oi,
-        ora_fine: of,
-        fasce: null,
-        operatore: getOperatore(),
-        updated_at: new Date().toISOString(),
-      });
-      x.ora_inizio = oi;
-      x.ora_fine = of;
-      x.fasce = null;
+      await _pianoAggiornaCella(
+        x,
+        Object.assign({}, campi, { operatore: getOperatore(), updated_at: new Date().toISOString() }),
+      );
+      Object.assign(x, campi);
       delete r.oraMano;
       logAzione(
         'Orario JG',
         String(r.nomeFull || r.nome) + ' ' + _briefData + ' ' + r.oi + '-' + r.of + ' ' + v['scelta' + i],
       );
     } catch (e) {
-      r.oraMano = true;
-      daSalvare = true;
-      toast('Orario di ' + String(r.nome).trim() + ' non salvato nel Piano (vale per queste pause)');
+      soloFoglio('');
     }
   }
   if (daSalvare) _briefDirtySalva();

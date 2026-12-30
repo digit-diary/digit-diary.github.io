@@ -1132,6 +1132,15 @@ function guidaMostra(id, da) {
   const radice = (da && da.closest && da.closest('.guida-radice')) || document.querySelector('.guida-radice');
   const cap = radice && radice.querySelector('#' + id);
   if (!cap) return;
+  // capitolo scelto dopo una ricerca: si legge intero; l elenco resta sui trovati, a meno che si vada
+  // («Prossimo») a un capitolo fuori dai trovati
+  delete radice.dataset.trovati;
+  const voceQui = [...radice.querySelectorAll('.imp-voce')].find((b) => b.dataset.cap === id);
+  if (voceQui && voceQui.hidden) {
+    const inp = radice.querySelector('.imp-cerca');
+    if (inp) inp.value = '';
+    radice.querySelectorAll('.imp-voce[data-cap], .imp-gruppo').forEach((b) => (b.hidden = false));
+  }
   radice.querySelectorAll('.guida-cap').forEach((c) => {
     if (c === cap) c.removeAttribute('data-fuori');
     else c.setAttribute('data-fuori', '1');
@@ -1170,6 +1179,10 @@ function guidaCerca(inp) {
     return;
   }
   const c = (t) => parole.every((p) => cercaNorma(t).includes(p));
+  radice.dataset.trovati = '1';
+  // sul telefono la tendina deve poter riaprire anche il capitolo gia scelto
+  const tend = radice.querySelector('.imp-scegli');
+  if (tend) tend.selectedIndex = -1;
   const trovati = new Set();
   caps.forEach((cap) => {
     const righe = [...cap.querySelectorAll('.guida-riga')];
@@ -1247,7 +1260,7 @@ function _guidaStampaHtml(radice, modo, versione) {
   try {
     logo = id.logoUrl ? new URL(id.logoUrl, location.href).href : '';
   } catch (e) {}
-  const q = ((radice.querySelector('.imp-cerca') || {}).value || '').trim();
+  const q = radice.dataset.trovati ? ((radice.querySelector('.imp-cerca') || {}).value || '').trim() : '';
   let caps = [...radice.querySelectorAll('.guida-cap')];
   let sottotitolo = 'Tutta la guida';
   let soloRighe = false;
