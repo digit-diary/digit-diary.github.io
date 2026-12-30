@@ -2409,6 +2409,12 @@ function _briefOrariOrdinati(o) {
     .sort()
     .map((k) => k + o[k].da + o[k].a);
 }
+function _peOrariNoteTesto(o) {
+  return Object.keys(o || {})
+    .sort()
+    .map((k) => k + ' ' + o[k])
+    .join('|');
+}
 function _briefPauseBodyHtml() {
   let h = '';
   const p = _briefState && _briefState.pause;
@@ -2431,11 +2437,13 @@ function _briefPauseBodyHtml() {
       typeof _briefOrariSpeciali === 'function' &&
       (JSON.stringify(_briefOrariOrdinati(p.contenuto.orariSpeciali)) !==
         JSON.stringify(_briefOrariOrdinati(_briefOrariSpeciali())) ||
-        // orari delle note: solo per i fogli nati leggendole
-        (p.contenuto.orariNote && JSON.stringify(p.contenuto.orariNote) !== JSON.stringify(_peOrariNote())))
+        // orari delle note cambiati (l ordine delle chiavi nel database e un altro: si confrontano ordinati);
+        // un foglio di prima, nato senza leggerle, si segnala solo se il giorno non e passato
+        ((p.contenuto.orariNote || _briefData >= dataLocaleISO(new Date())) &&
+          _peOrariNoteTesto(p.contenuto.orariNote) !== _peOrariNoteTesto(_peOrariNote())))
     )
       h +=
-        '<div style="margin:0 0 8px;padding:6px 10px;font-size:var(--fs-sm,.8125rem);background:var(--avviso-bg-forte);border-left:3px solid var(--avviso-bordo)">Gli orari di questo giorno sono cambiati dopo queste pause: premi <b>Genera pause</b> per ricalcolarle.</div>';
+        '<div style="margin:0 0 8px;padding:6px 10px;font-size:var(--fs-sm,.8125rem);background:var(--avviso-bg-forte);border-left:3px solid var(--avviso-bordo)">Gli orari di questo giorno (riquadro ORARI o note) non sono quelli con cui sono nate queste pause: premi <b>Genera pause</b> per ricalcolarle.</div>';
     h += _briefRenderPause(p.contenuto);
     const viol = typeof _peVerificaRegolePause === 'function' ? _peVerificaRegolePause(p.contenuto, _briefData) : [];
     if (viol.length)
