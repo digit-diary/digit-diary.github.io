@@ -335,6 +335,25 @@ console.log('\n== JG (Jolly Giornata): reparto e orario scelti per il giorno =='
     [['S', 840, 1320, 3]],
     'JG in sala 14.00-22.00: persona di sala con le pause della regola delle ore',
   );
+  // la cella del Piano corretta dopo vale piu dell orario rimasto nel foglio
+  eq(
+    ctx._peJgOrario({ nome: 'FERDINANDO', nomeFull: 'Ferdinando Peralta', oi: '10.00', of: '18.00' }),
+    { ini: 840, fin: 1320 },
+    'orario del JG: vale la cella del Piano',
+  );
+  // Valet, Tavoli, Cleaning e gli altri settori: il JG con orario riceve le pause
+  ['valet', 'tavoli', 'cleaning', 'nuovo'].forEach((s) => {
+    ctx.__settore = s;
+    ctx._briefPauseCfgObj = {};
+    const r = [{ nome: 'BIANCHI', turno: 'JG', oi: '20.00', of: '04.00' }];
+    ctx._briefState = { righe: r, pianoRighe: [] };
+    ctx.window._peJg = { BIANCHI: 'L' };
+    const f = ctx._peGeneraValet(r, '2026-12-30');
+    eq([f.righe[0].orario, f.righe[0].pause.length], ['20.00 - 04.00', 3], s + ': JG con le pause delle 8 ore');
+    ctx.window._peJg = { BIANCHI: 'corso' };
+    eq(ctx._peGeneraValet(r, '2026-12-30'), null, s + ': JG al corso fuori dal foglio');
+  });
+  ctx.__settore = 'slots';
   ctx.window._peJg = null;
   ctx._briefState = null;
 }

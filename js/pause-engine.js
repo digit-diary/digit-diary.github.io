@@ -4047,7 +4047,7 @@ function _peJgCella(r) {
 function _peJgOrario(r) {
   const x = _peJgCella(r);
   const fasce = x && typeof _pianoFasceRiga === 'function' ? _pianoFasceRiga(x) : [];
-  if (fasce.length > 1) {
+  if (fasce.length > 1 && !r.oraMano) {
     const arco = (v) => _pcOraMin(v);
     const stessoArco =
       (_pcOraMin(r.oi) == null || arco(r.oi) === arco(x.ora_inizio)) &&
@@ -4057,8 +4057,11 @@ function _peJgOrario(r) {
       return { ini: _pcOraMin(lunga.da), fin: _pcOraMin(lunga.a) };
     }
   }
-  const oi = _pcOraMin(r.oi) != null ? r.oi : x && x.ora_inizio;
-  const of = _pcOraMin(r.of) != null ? r.of : x && x.ora_fine;
+  // vale la cella del Piano (corretta la dopo, il foglio salvato teneva l orario di prima); quello della
+  // riga se la cella non lo ha o se non si e potuto scrivere nel Piano
+  const daCella = !r.oraMano && x && _pcOraMin(x.ora_inizio) != null && _pcOraMin(x.ora_fine) != null;
+  const oi = !daCella && _pcOraMin(r.oi) != null ? r.oi : x && x.ora_inizio;
+  const of = !daCella && _pcOraMin(r.of) != null ? r.of : x && x.ora_fine;
   return { ini: _pcOraMin(oi), fin: _pcOraMin(of) };
 }
 // standard = true: con gli orari della tabella Turni, senza quelli speciali del giorno
@@ -4146,7 +4149,8 @@ function _peGeneraValet(righe, dstr) {
   const WIN_MIN = 90;
   const rIns = regole.find((r) => r.tipo === 'insieme');
   const N_INSIEME = rIns ? parseInt(rIns.n) || 1 : 1;
-  const norm = (m) => (m < _peInizio() ? m + 1440 : m);
+  // le ore dopo mezzanotte stanno in fondo alla giornata (anche i turni che cominciano a mezzanotte)
+  const norm = (m) => (m < 300 ? m + 1440 : m);
   // fasce senza pause valide oggi
   const fasce = regole
     .filter((r) => r.tipo === 'fascia' && (!r.giorni || !r.giorni.length || r.giorni.map(Number).includes(dow)))
@@ -4157,6 +4161,7 @@ function _peGeneraValet(righe, dstr) {
       return [fs, fe];
     });
   const orari = _peOrariTurni();
+  const jgScelte = _pcJgScelte();
   const valet = [];
   (righe || []).forEach((r) => {
     const nome = (r.nome || '').trim();
@@ -4165,7 +4170,14 @@ function _peGeneraValet(righe, dstr) {
       .toUpperCase();
     if (!nome || !sigla) return;
     let o = orari[sigla];
-    if (!o && r.oi && r.of) {
+    // JG: orario chiesto generando le pause (o quello del Piano); al corso o chi si organizza da solo no
+    if (sigla === 'JG') {
+      if (['corso', 'X'].includes(jgScelte[nome.toUpperCase()])) return;
+      const j = _peJgOrario(r);
+      if (j.ini == null || j.fin == null) return;
+      const fin = j.fin <= j.ini ? j.fin + 1440 : j.fin;
+      o = { ini: j.ini, fin: fin, iniStr: _peMinToOra(j.ini), finStr: _peMinToOra(fin), dur: fin - j.ini };
+    } else if (!o && r.oi && r.of) {
       const a = _peOraMin(r.oi);
       let b = _peOraMin(r.of);
       if (a != null && b != null) {
@@ -4174,8 +4186,9 @@ function _peGeneraValet(righe, dstr) {
       }
     }
     if (!o) return;
-    const oN = _peOrarioNota(r, o);
+    const oN = sigla === 'JG' ? null : _peOrarioNota(r, o);
     if (oN) o = Object.assign({}, o, { ini: oN.ini, fin: oN.fin, dur: oN.fin - oN.ini });
+    if (o.ini < 300) o = Object.assign({}, o, { ini: o.ini + 1440, fin: o.fin + 1440 });
     valet.push({ nome: nome.toUpperCase(), sigla: sigla, ini: o.ini, fin: o.fin, o: o });
   });
   if (!valet.length) return null;
@@ -4277,7 +4290,16 @@ function _peGeneraValet(righe, dstr) {
 // corso non conta.
 const _PE_JG_GRUPPI = { SALA: 'S', REC: 'R', CASSA: 'C', ACCOGLIENZA: 'A', SUP: 'Z' };
 const _PE_JG_NOMI = { S: 'sala', R: 'rec', C: 'cassa', A: 'accoglienza', Z: 'sup' };
+// Gli altri settori (Valet, Tavoli, Cleaning e ogni settore nuovo) non hanno reparti: al lavoro con
+// le pause, da solo o al corso
 function _peJgOpzioni() {
+  const rep = _peSettoreCorrente();
+  if (rep !== 'slots')
+    return [
+      { valore: 'L', etichetta: 'al lavoro (' + repartoLabel(rep) + '), con le pause' },
+      { valore: 'X', etichetta: 'si organizza da solo (fuori dal foglio)' },
+      { valore: 'corso', etichetta: 'corso (non conta)' },
+    ];
   const presenti = new Set(
     (typeof _pianoTurniReparto === 'function' ? _pianoTurniReparto() : [])
       .map((t) => _PE_JG_GRUPPI[String(t.gruppo || '').toUpperCase()])
@@ -4302,6 +4324,7 @@ async function _peChiediOrariJG(righe) {
   const prima =
     (_briefState && _briefState.pause && _briefState.pause.contenuto && _briefState.pause.contenuto.jg) || {};
   const scelte = Object.assign({}, prima);
+  const slots = _peSettoreCorrente() === 'slots';
   const nomeU = (r) => String(r.nome).trim().toUpperCase();
   const tutti = righe.filter(
     (r) =>
@@ -4330,7 +4353,7 @@ async function _peChiediOrariJG(righe) {
         {
           id: 'scelta' + i,
           tipo: 'scelta',
-          valore: scelte[nomeU(r)] || (/corso/i.test(cm) ? 'corso' : /extra/i.test(cm) ? 'X' : 'S'),
+          valore: scelte[nomeU(r)] || (/corso/i.test(cm) ? 'corso' : !slots ? 'L' : /extra/i.test(cm) ? 'X' : 'S'),
           opzioni: _peJgOpzioni(),
         },
         {
@@ -4357,7 +4380,9 @@ async function _peChiediOrariJG(righe) {
     };
   });
   const v = await chiediModulo(
-    'Nel briefing ci sono Jolly Giornata (JG). Indica dove lavorano oggi e l’orario di inizio e fine. In sala, al rec o in cassa contano per quel reparto e ricevono le pause della regola delle ore; in accoglienza o con «si organizza da solo» fanno da sé; sup e corso non contano. L’orario si salva nel Piano.',
+    slots
+      ? 'Nel briefing ci sono Jolly Giornata (JG). Indica dove lavorano oggi e l’orario di inizio e fine. In sala, al rec o in cassa contano per quel reparto e ricevono le pause della regola delle ore; in accoglienza o con «si organizza da solo» fanno da sé; sup e corso non contano. L’orario si salva nel Piano.'
+      : 'Nel briefing ci sono Jolly Giornata (JG). Scrivi l’orario di inizio e fine di oggi: chi è al lavoro riceve le pause della regola delle ore, come gli altri; al corso o con «si organizza da solo» resta fuori dal foglio delle pause. L’orario si salva nel Piano.',
     gruppi,
     {
       titolo: 'Jolly Giornata di oggi',
@@ -4382,16 +4407,23 @@ async function _peChiediOrariJG(righe) {
     },
   );
   if (!v) return null;
+  let daSalvare = false;
   for (let i = 0; i < daChiedere.length; i++) {
     const r = daChiedere[i];
     scelte[nomeU(r)] = v['scelta' + i];
     const a = _pcOraMin(v['da' + i]);
     const b = _pcOraMin(v['a' + i]);
     if (a == null || b == null) continue;
+    const o0 = _peJgOrario(r);
+    const x = cella(r);
+    // orario gia suo: niente da scrivere (un JG con due fasce le perderebbe)
+    if (x && x.id && o0.ini === a && o0.fin === b) continue;
     r.oi = hh(a);
     r.of = hh(b);
-    const x = cella(r);
-    if (!x || !x.id) continue;
+    if (!x || !x.id) {
+      daSalvare = true; // JG scritto a mano sul foglio: l orario resta nella riga del briefing
+      continue;
+    }
     const oi = r.oi.replace('.', ':');
     const of = r.of.replace('.', ':');
     try {
@@ -4399,19 +4431,25 @@ async function _peChiediOrariJG(righe) {
       await _pianoAggiornaCella(x, {
         ora_inizio: oi,
         ora_fine: of,
+        fasce: null,
         operatore: getOperatore(),
         updated_at: new Date().toISOString(),
       });
       x.ora_inizio = oi;
       x.ora_fine = of;
+      x.fasce = null;
+      delete r.oraMano;
       logAzione(
         'Orario JG',
         String(r.nomeFull || r.nome) + ' ' + _briefData + ' ' + r.oi + '-' + r.of + ' ' + v['scelta' + i],
       );
     } catch (e) {
+      r.oraMano = true;
+      daSalvare = true;
       toast('Orario di ' + String(r.nome).trim() + ' non salvato nel Piano (vale per queste pause)');
     }
   }
+  if (daSalvare) _briefDirtySalva();
   return { jg: scelte };
 }
 async function briefGeneraPause() {
@@ -4429,8 +4467,8 @@ async function briefGeneraPause() {
   }
   const dataG = _briefData;
   const repG = _pianoReparto();
-  // JG senza orario: il programma chiede se oggi e in sala e con che orario
-  const jg = _pianoReparto() === 'slots' ? await _peChiediOrariJG(righe) : { jg: {} };
+  // JG senza orario: il programma chiede dove lavora e con che orario, in tutti i settori
+  const jg = await _peChiediOrariJG(righe);
   if (!jg) return;
   // DUE S5 O PIU: chi e all accoglienza non conta in sala e non riceve cambi. Si chiede qui,
   // con la proposta del programma o la scelta gia salvata nel foglio di quel giorno
@@ -4677,6 +4715,20 @@ async function briefGeneraPause() {
         return x && x.fin - x.ini < 360 && std[t].dur >= 360;
       })
       .map((r) => r.nome + ' (' + _briefNota(r) + ')');
+    // turno senza orario nella tabella Turni: prima restava fuori dal foglio in silenzio
+    const vuoti =
+      repG === 'slots'
+        ? []
+        : righe.filter((r) => {
+            const t = String(r.turno).trim().toUpperCase();
+            return t !== 'JG' && !std[t] && !(r.oi && r.of);
+          });
+    if (vuoti.length)
+      toastErrore(
+        'Fuori dal foglio delle pause, il turno non ha un orario: ' +
+          vuoti.map((r) => r.nome + ' (' + r.turno + ')').join(', '),
+        12000,
+      );
     if (senza.length) toastErrore('Senza pause, per l’orario scritto nella nota: ' + senza.join(', '), 12000);
     renderPiano();
   } catch (e) {

@@ -40,6 +40,8 @@ const VIS_ITEMS = {
   permessi: {
     gestione_punti: 'Punti e premi · assegnare/registrare incentivi',
     gestione_impiego: 'Impiego · assegnare Jolly / Fisso ai collaboratori (es. supervisor)',
+    aggiungi_collaboratori:
+      'Collaboratori · AGGIUNGERE persone nuove, solo nei settori dell’operatore (Impostazioni › Gestione collaboratori)',
     gestione_categorie: 'Categorie · assegnare la categoria professionale 5ª–1ª (es. HR)',
     vista_categorie: 'Categorie · vedere la categoria dei collaboratori (badge in scheda, matrice e PDF)',
     gestione_competenze: 'Competenze · certificare le spunte in matrice',
@@ -3584,7 +3586,12 @@ function gcApriScheda(id) {
       ) +
       '</div></fieldset>';
   h +=
-    '<div class="gc-pulsanti"><button type="button" class="btn-secondario" onclick="gcChiudiScheda()">Annulla</button><button type="submit" class="btn-add-tipo" id="gc-salva">Salva</button></div></form>';
+    '<div class="gc-pulsanti"><button type="button" class="btn-secondario" onclick="gcChiudiScheda()">' +
+    // chi puo solo aggiungere persone legge la scheda: niente da salvare
+    (p.puoImp || p.puoCat || p.puoImpiegoDati || p.puoHrMod
+      ? 'Annulla</button><button type="submit" class="btn-add-tipo" id="gc-salva">Salva</button>'
+      : 'Chiudi</button>') +
+    '</div></form>';
   // ALTRE AZIONI (amministratore): aprono la loro finestra, con le loro conferme
   if (p.adminFull) {
     const cop = typeof _coperturaSettori === 'function' ? _coperturaSettori(c) : [];

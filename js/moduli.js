@@ -1573,10 +1573,16 @@ async function renderCollaboratoriUI() {
     (typeof puoModificare === 'function' && puoModificare('gestione_impiego')) ||
     (typeof puoModificareStoricoHr === 'function' && puoModificareStoricoHr());
   const puoHrMod = adminFull || (typeof puoModificareStoricoHr === 'function' && puoModificareStoricoHr());
-  const accesso = adminFull || puoImp || puoCat || puoHrMod;
+  const puoAgg = puoAggiungereCollaboratori();
+  const accesso = adminFull || puoImp || puoCat || puoHrMod || puoAgg;
   section.style.display = accesso ? '' : 'none';
   const addRow = section.querySelector('.add-tipo-row');
-  if (addRow) addRow.style.display = adminFull ? '' : 'none';
+  if (addRow) {
+    addRow.style.display = puoAgg ? '' : 'none';
+    // l importazione da file resta dell amministratore
+    const imp = addRow.querySelector('.btn-secondario');
+    if (imp) imp.style.display = adminFull ? '' : 'none';
+  }
   if (!accesso) return;
   const tutti = await secGet('collaboratori?order=nome.asc');
   // Mostra solo i collaboratori del reparto corrente (o 'entrambi')
@@ -1604,6 +1610,11 @@ function filtraCollaboratoriUI(testo) {
 // Anagrafica (aggiungere, rinominare, disattivare, settore, copertura,
 // importare): solo admin, come i pulsanti che la mostrano. Il controllo si
 // ripete qui perche' le funzioni sono globali e richiamabili anche da console.
+// Aggiungere persone nuove: anche gli operatori con il permesso (Visibilita e permessi, deciso
+// dal titolare il 30/12/2026), nel settore aperto se e fra i loro; il database controlla lo stesso
+function puoAggiungereCollaboratori() {
+  return isAdmin() || (typeof puoModificare === 'function' && puoModificare('aggiungi_collaboratori'));
+}
 function _soloAdminAnagrafica() {
   if (isAdmin()) return true;
   toastErrore("Anagrafica dei collaboratori: la modifica solo l'amministratore");
@@ -1615,7 +1626,10 @@ function aggiungiCollaboratore() {
   return unaVoltaSola('collab-aggiungi', () => _aggiungiCollaboratoreEsegui());
 }
 async function _aggiungiCollaboratoreEsegui() {
-  if (!_soloAdminAnagrafica()) return;
+  if (!puoAggiungereCollaboratori()) {
+    toastErrore('Non hai il permesso di aggiungere collaboratori in questo settore');
+    return;
+  }
   const nome = capitalizzaNome(_aiSenzaTitolo(document.getElementById('new-collab-nome').value));
   if (!nome) {
     toast('Inserisci un nome');
@@ -1633,7 +1647,7 @@ async function _aggiungiCollaboratoreEsegui() {
     });
     collaboratoriCache.push(r[0]);
     collaboratoriCache.sort((a, b) => a.nome.localeCompare(b.nome));
-    logAzione('Collaboratore aggiunto', nome);
+    logAzione('Collaboratore aggiunto', nome + ' (' + repartoLabel(currentReparto) + ')');
     document.getElementById('new-collab-nome').value = '';
     renderCollaboratoriUI();
     aggiornaNomi();
