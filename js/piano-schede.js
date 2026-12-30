@@ -774,14 +774,16 @@ async function caricaStatisticheAnnoPiano(forza) {
   h +=
     '<div style="overflow-x:auto"><table id="piano-statanno-table" class="piano-table" style="min-width:760px;font-size:var(--fs-md,.875rem)"><thead><tr><th style="text-align:left">Collaboratore</th><th>Ore ' +
     (meseFiltro ? escP(MESI[parseInt(meseFiltro.substring(5, 7)) - 1] || meseFiltro) : 'anno') +
-    '</th><th title="Sui mesi con un piano">Ore dovute</th><th>Giorni lavorati</th><th>Diurni</th><th>Notturni</th><th>Weekend</th><th>Domeniche</th><th>Vacanze</th><th>Malattie</th><th title="Festivi con diritto lavorati, non in malattia, fino alla fine del mese aperto nel Piano (solo personale fisso)">CGF maturati</th><th title="Giorni CGF effettivamente goduti (quelli caduti in malattia non contano)">CGF goduti</th><th title="Riporto dall’anno prima + maturati - goduti: quanti recuperi restano da dare">Saldo CGF</th><th title="Festivi parificati alle domeniche lavorati dagli ausiliari (jolly): danno diritto al supplemento del 50% sul salario orario lordo (RAP Allegato 1). Sono nove giorni fissi e valgono anche di domenica">Suppl. 50%</th><th title="Ore lavorate nella fascia notturna (23:00-06:00). Il supplemento del 10% è già compreso nella durata dei turni: questa colonna serve da controllo, non è un credito da dare a parte">Ore notte</th><th title="Solo ausiliari (jolly): ore effettivamente lavorate nell’anno e indennità calcolate su quel totale secondo il RAP Allegato 1 (vacanze 8.33% con 4 settimane o 10.65% con 5, tredicesima 8.33%). I jolly non hanno una percentuale contrattuale: tutto si calcola sulle ore fatte">Ore lavorate · indennita</th></tr></thead><tbody>';
+    '</th><th title="Sui mesi con un piano">Ore dovute</th><th>Giorni lavorati</th><th>Diurni</th><th title="Turni segnati notturni nella scheda Turni. Benessere conta invece i turni con almeno 3 ore fra le 23 e le 6: i due numeri possono essere diversi">Notturni</th><th title="Giorni di fine settimana lavorati">Giorni di weekend</th><th>Domeniche</th><th>Vacanze</th><th title="Giorni di malattia (M). Le assenze in attesa di certificato non sono comprese: Benessere invece le conta">Malattie</th><th title="Festivi con diritto lavorati, non in malattia, fino alla fine del mese aperto nel Piano (solo personale fisso)">CGF maturati</th><th title="Giorni CGF effettivamente goduti (quelli caduti in malattia non contano)">CGF goduti</th><th title="Riporto dall’anno prima + maturati - goduti: quanti recuperi restano da dare">Saldo CGF</th><th title="Festivi parificati alle domeniche lavorati dagli ausiliari (jolly): danno diritto al supplemento del 50% sul salario orario lordo (RAP Allegato 1). Sono nove giorni fissi e valgono anche di domenica">Suppl. 50%</th><th title="Ore lavorate nella fascia notturna (23:00-06:00). Il supplemento del 10% è già compreso nella durata dei turni: questa colonna serve da controllo, non è un credito da dare a parte">Ore notte</th><th title="Solo ausiliari (jolly): ore effettivamente lavorate nell’anno e indennità calcolate su quel totale secondo il RAP Allegato 1 (vacanze 8.33% con 4 settimane o 10.65% con 5, tredicesima 8.33%). I jolly non hanno una percentuale contrattuale: tutto si calcola sulle ore fatte">Ore lavorate · indennita</th></tr></thead><tbody>';
   ordineCollabPiano(Object.keys(st), _pianoReparto()).forEach((n) => {
     const o = st[n];
     const info = _pianoCollabInfo(n) || {};
     h +=
       '<tr data-nome="' +
       escP(n) +
-      '"><td style="text-align:left;font-weight:600">' +
+      '"><td' +
+      _pianoTelRiga(['ore ' + o.ore.toFixed(1), o.gg + ' giorni', o.m ? 'malattia ' + o.m : '']) +
+      ' style="text-align:left;font-weight:600">' +
       escP(n) +
       '</td><td' +
       (o.rettifiche
@@ -800,13 +802,7 @@ async function caricaStatisticheAnnoPiano(forza) {
       o.d +
       '</td><td>' +
       o.n +
-      '</td><td' +
-      (o.we > 20
-        ? ' style="color:var(--c-rosso,#c0392b);font-weight:700"'
-        : o.we >= 12
-          ? ' style="color:var(--c-oro,#8b6914);font-weight:700"'
-          : '') +
-      '>' +
+      '</td><td>' +
       o.we +
       '</td><td>' +
       o.dom +
@@ -964,7 +960,7 @@ async function _pianoVacDirittoCard(anno) {
     return h;
   }
   h +=
-    '<div style="overflow-x:auto"><table class="piano-table" style="min-width:640px;font-size:var(--fs-md,.875rem)"><thead><tr><th style="text-align:left">Collaboratore</th><th>In servizio dal</th><th>Anni</th><th title="Giorni rimasti dall’anno prima (Chiusura dell’anno, scheda Crediti)">Riporto</th><th>Spettanti</th><th title="Giorni delle settimane registrate qui sotto per l’anno">Pianificati</th><th title="Giorni V davvero scritti nel calendario dell’anno: se sono meno delle settimane registrate, manca Applica al piano per qualche mese">V nel calendario</th><th title="Giorni di vacanza coperti da una malattia registrata nel Diario: la V è diventata M e il giorno torna disponibile">Restituite per malattia</th><th>Restano</th></tr></thead><tbody>';
+    '<div style="overflow-x:auto"><table class="piano-table" style="min-width:640px;font-size:var(--fs-md,.875rem)"><thead><tr><th style="text-align:left">Collaboratore</th><th>In servizio dal</th><th>Anni</th><th title="Giorni rimasti dall’anno prima (Chiusura dell’anno, scheda Riepilogo saldi)">Riporto</th><th>Spettanti</th><th title="Giorni delle settimane registrate qui sotto per l’anno">Pianificati</th><th title="Giorni V davvero scritti nel calendario dell’anno: se sono meno delle settimane registrate, manca Applica al piano per qualche mese">V nel calendario</th><th title="Giorni di vacanza coperti da una malattia registrata nel Diario: la V è diventata M e il giorno torna disponibile">Restituite per malattia</th><th>Restano</th></tr></thead><tbody>';
   righe.forEach((x) => {
     const dal = String(x.c.data_assunzione).substring(0, 10);
     const anni = Math.floor((new Date(anno, 11, 31) - new Date(dal + 'T12:00:00')) / (365.25 * 86400000));
@@ -1501,7 +1497,12 @@ function _renderPianoSaldoAnnoCard() {
     h +=
       '<tr data-nome="' +
       escP(nome) +
-      '"><td style="text-align:left;font-weight:600">' +
+      '"><td' +
+      _pianoTelRiga([
+        jolly ? 'jolly' : info.funzione,
+        jolly ? '' : 'saldo ' + (tot > 0 ? '+' : '') + tot.toFixed(1) + ' h',
+      ]) +
+      ' style="text-align:left;font-weight:600">' +
       escP(nome) +
       '</td><td>' +
       escP(jolly ? 'JOLLY' : info.funzione || '') +
@@ -1566,6 +1567,11 @@ function _renderPianoSaldoAnnoCard() {
       '<p style="color:var(--muted);font-size:var(--fs-md,.875rem)">Nessun mese pianificato per il ' + anno + '.</p>';
   h += '</div></div>';
   return h;
+}
+// TELEFONO: i numeri che servono sotto il nome (prima restavano fuori dallo schermo). E un attributo
+// mostrato dal foglio di stile, non testo: Excel e stampe restano uguali
+function _pianoTelRiga(pezzi) {
+  return ' data-tel="' + escP(pezzi.filter(Boolean).join(' · ')) + '"';
 }
 // TAB SALDO · come la pagina Saldo Ore di Turnivo: dovute/pianificate/saldo
 // del mese per collaboratore + totali (YTD dalla stessa mappa della griglia)
@@ -1640,7 +1646,13 @@ async function _renderPianoSaldoTab() {
     h +=
       '<tr data-nome="' +
       escP(nome) +
-      '"><td style="text-align:left;font-weight:600">' +
+      '"><td' +
+      _pianoTelRiga([
+        info.is_jolly ? 'jolly' : info.funzione,
+        info.is_jolly ? 'ore ' + op.toFixed(1) : 'mese ' + (sm > 0 ? '+' : '') + sm.toFixed(1),
+        info.is_jolly ? '' : 'anno ' + (ytd > 0 ? '+' : '') + ytd.toFixed(1),
+      ]) +
+      ' style="text-align:left;font-weight:600">' +
       escP(nome) +
       '</td><td>' +
       escP(info.is_jolly ? 'JOLLY' : info.funzione || '') +
@@ -3393,7 +3405,7 @@ async function _applicaVacanzeMese(interattivo, opz) {
           it(nuovi[0]) +
           '-' +
           it(fineNuova) +
-          ': vacanza\n• poi le C del rientro come sempre\n\nLa scheda Vacanze viene aggiornata. Con No i giorni restano malattia (M) e sono restituiti nei Crediti.',
+          ': vacanza\n• poi le C del rientro come sempre\n\nLa scheda Vacanze viene aggiornata. Con No i giorni restano malattia (M) e sono restituiti nel Riepilogo saldi.',
         { titolo: 'Vacanza in malattia', ok: 'Sposta la vacanza' },
       );
       if (!ok) continue;

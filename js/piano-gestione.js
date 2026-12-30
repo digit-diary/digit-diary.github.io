@@ -2022,11 +2022,18 @@ function _renderPianoFestiviCard() {
     '<button class="btn-export" style="font-size:var(--fs-sm,.8125rem);padding:5px 12px" onclick="pianoElencoCgfDaDare()">Chi ha diritto a un recupero</button> ' +
     '<button class="btn-export" style="font-size:var(--fs-sm,.8125rem);padding:5px 12px" onclick="pianoRiportoCgf()">Riporto CGF dall\'anno precedente</button>' +
     '</div>';
+  // anno vuoto: si propone, non si scrive da soli (prima bastava aprire la scheda)
   if (!visibili.length)
     h +=
-      '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-bottom:8px">Nessun festivo per il ' +
+      '<div class="fz-avviso"><i class="icx icx-avviso"></i> <span>Per il ' +
       annoSel +
-      ': generali con il pulsante qui sotto.</p>';
+      ' non ci sono ancora festivi: servono per contare i recuperi (CGF).</span>' +
+      (isAdmin()
+        ? ' <button type="button" class="btn-secondario fz-btn-piccolo" onclick="generaPianoFestivi(' +
+          annoSel +
+          ')">Aggiungi i 15 festivi del Canton Ticino</button>'
+        : '') +
+      '</div>';
   visibili
     .slice()
     .sort((x, y) => x.data.localeCompare(y.data))
@@ -2039,10 +2046,12 @@ function _renderPianoFestiviCard() {
         (_pianoFestivoDaCgf(f)
           ? ' <span class="tipo-item-default">(CGF)</span>'
           : f.cgf && _festivoCgfDefault(f.data)
-            ? ' <span class="tipo-item-default" title="Festivo con recupero (CGF), ma non parificato alla domenica: non matura il recupero (regola &quot;Il recupero matura solo sui festivi parificati alla domenica&quot;)">(senza CGF: non parificato)</span>'
+            ? ' <span class="tipo-item-default" title="Festivo con recupero (CGF), ma non parificato alla domenica: non matura il recupero (regola &quot;Il recupero matura solo sui festivi parificati alla domenica&quot;)">(non dà recupero)</span>'
             : f.cgf
               ? ' <span class="tipo-item-default" title="Cade di domenica: nessun recupero">(domenica)</span>'
-              : '') +
+              : new Date(f.data + 'T12:00:00').getDay() === 0
+                ? ' <span class="tipo-item-default" title="Cade di domenica: nessun recupero">(domenica)</span>'
+                : '') +
         '</div><button class="btn-del-tipo pericolo" onclick="eliminaPianoFestivo(' +
         f.id +
         ')">Rimuovi</button></div>';
@@ -3943,31 +3952,9 @@ function _pianoFestivoParificato(fest) {
   const md = String(fest.data || '').substring(5);
   return ['01-01', '01-06', '08-01', '08-15', '11-01', '12-25', '12-26'].includes(md);
 }
-// Se l'anno selezionato non ha festivi li genera da solo (sono deterministici)
-async function _generaFestiviSeMancanti() {
+async function generaPianoFestivi(annoScelto) {
   if (!isAdmin()) return;
-  const anno = window._pianoFestiviAnnoSel || parseInt(_pianoMeseSel.split('-')[0]);
-  if (pianoFestiviCache.some((f) => parseInt(f.data.split('-')[0]) === anno)) return;
-  const esistenti = new Set(pianoFestiviCache.map((f) => f.data));
-  const nuovi = _pianoFestiviAnno(anno).filter((f) => !esistenti.has(f.data));
-  try {
-    for (const f of nuovi) {
-      const r = await secPost('piano_festivi', {
-        data: f.data,
-        descrizione: f.descrizione,
-        cgf: _festivoCgfDefault(f.data),
-      });
-      if (r && r[0]) pianoFestiviCache.push(r[0]);
-    }
-    if (nuovi.length) {
-      logAzione('Piano: festivi generati automaticamente', anno + ' · ' + nuovi.length);
-      toast('Festivi ' + anno + ' generati automaticamente (' + nuovi.length + ')');
-    }
-  } catch (e) {}
-}
-async function generaPianoFestivi() {
-  if (!isAdmin()) return;
-  const anno = parseInt((document.getElementById('pf-genera-anno') || {}).value);
+  const anno = parseInt(annoScelto || (document.getElementById('pf-genera-anno') || {}).value);
   if (!anno || anno < 2024 || anno > 2050) {
     toast('Inserisci un anno valido (2024-2050)');
     return;
@@ -3988,7 +3975,7 @@ async function generaPianoFestivi() {
         nuovi
           .map((f) => new Date(f.data + 'T12:00:00').toLocaleDateString('it-IT') + ' · ' + f.descrizione)
           .join('\n') +
-        '\n\n(tutti con CGF attivo; quelli già presenti non vengono toccati)',
+        '\n\nQuelli che cadono di domenica non danno recupero (CGF). Quelli già presenti non vengono toccati.',
     ))
   )
     return;

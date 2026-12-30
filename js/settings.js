@@ -90,19 +90,20 @@ const VIS_ITEMS = {
     ptab_calendario: 'Piano · Calendario',
     ptab_briefing: 'Piano · Briefing',
     ptab_avvisi: 'Piano · Avvisi (ore settimanali oltre il massimo, regole del mese)',
-    ptab_crediti: 'Piano · Crediti (vacanze, CGF, saldo, recupero)',
+    ptab_crediti: 'Piano · Riepilogo saldi (vacanze, CGF, saldo, recupero)',
     ptab_congedi: 'Piano · Congedi non pagati (chi, quando, quanti giorni, effetti)',
     ptab_vacanze: 'Piano · Vacanze',
     ptab_saldo: 'Piano · Saldo',
     ptab_recupero: 'Piano · Recupero ore',
     ptab_timbrature: 'Piano · Timbrature',
     ptab_statistiche: 'Piano · Statistiche',
-    ptab_organico: 'Piano · Organico (analisi del personale necessario, suggerimenti, rapporto per la Direzione)',
+    ptab_organico:
+      'Piano · Personale necessario (analisi del personale necessario, suggerimenti, rapporto per la Direzione)',
     ptab_formazioni: 'Piano · Formazioni (pianificate, svolte, storico di ognuno)',
     ptab_benessere: 'Piano · Benessere',
     ptab_storico: 'Piano · Storico',
     ptab_cambi: 'Piano · Cambi turno (fogli archiviati)',
-    ptab_formulari: 'Piano · Formulari',
+    ptab_formulari: 'Piano · Moduli da stampare',
     ptab_turni: 'Piano · Turni',
     ptab_regole: 'Piano · Regole',
     ptab_festivi: 'Piano · Festivi',
@@ -466,7 +467,7 @@ const PROFILI_VOCI_DI_SOLA_VISTA = ['vista_categorie', 'vista_malattie_pct', 'st
 // ---------------------------------------------------------------------------
 // voci che i cinque profili del documento non decidono (si accendono operatore per operatore), ma
 // un profilo personalizzato puo dare o togliere
-const PROFILI_VOCI_FUORI = ['aggiungi_collaboratori'];
+const PROFILI_VOCI_FUORI = ['aggiungi_collaboratori', 'ptab_cambi', 'gestione_istruzioni', 'gestione_modelli'];
 function _profiliChiavi() {
   return Object.keys(MATRICE_PROFILI).concat(PROFILI_VOCI_FUORI);
 }
@@ -532,6 +533,7 @@ async function cambiaProfiloOperatore(nome, prof) {
   if (prof) profiliOperatori[nome] = prof;
   else delete profiliOperatori[nome];
   if (!(await salvaImp('profili_operatori', JSON.stringify(profiliOperatori)))) return;
+  logAzione('Profilo operatore', nome + ': ' + (prof ? _profiloNome(prof) : 'nessuno'));
   renderVisibilitaUI();
 }
 // Nucleo: riscrive ogni voce di Visibilita applicando il profilo SOLO agli
@@ -549,8 +551,13 @@ async function _applicaProfiliA(nomi) {
       const da = _profiloConcede(key, _profiloDi(n));
       if (da == null ? _visHaAccessoOggi(key, n) : da) lista.push(n);
     });
+    // «Nascosto» lo decide l amministratore per tutti: i profili non lo riaprono
+    if (visibilitaConfig[key] === 'nascosto') return;
+    // un permesso di modifica resta un elenco di nomi anche se oggi ce l hanno tutti: con «tutti» lo
+    // avrebbe avuto da solo anche chi si aggiunge dopo
     if (!lista.length) visibilitaConfig[key] = 'admin';
-    else if (lista.length === tutti.length) visibilitaConfig[key] = 'tutti';
+    else if (lista.length === tutti.length && !(VIS_ITEMS.permessi && VIS_ITEMS.permessi[key]))
+      visibilitaConfig[key] = 'tutti';
     else visibilitaConfig[key] = { tipo: 'selezionati', operatori: lista.slice().sort() };
   });
   if (!(await salvaImp('visibilita', JSON.stringify(visibilitaConfig)))) return false;
@@ -967,6 +974,27 @@ async function renderVisibilitaUI() {
     _visFiltra();
   }
 }
+// nel Registro: quale voce, com era e com e (chi ha avuto o perso un permesso)
+function _visRegistra(key, prima) {
+  let nome = key;
+  Object.values(VIS_ITEMS).forEach((g) => g[key] && (nome = g[key].split(/[:(]/)[0].trim()));
+  const dopo = visibilitaConfig[key];
+  const ops = (v) => (v && typeof v === 'object' ? v.operatori || [] : null);
+  const testo = (v) =>
+    ops(v)
+      ? ops(v).length + (ops(v).length === 1 ? ' operatore' : ' operatori')
+      : { tutti: 'tutti', admin: 'solo amministratore', nascosto: 'nascosto' }[v] || 'predefinito';
+  let che = testo(prima) + ' → ' + testo(dopo);
+  if (ops(prima) && ops(dopo)) {
+    const piu = ops(dopo).filter((n) => !ops(prima).includes(n));
+    const meno = ops(prima).filter((n) => !ops(dopo).includes(n));
+    che =
+      (piu.length ? 'dato a ' + piu.join(', ') : '') +
+      (piu.length && meno.length ? ' · ' : '') +
+      (meno.length ? 'tolto a ' + meno.join(', ') : '');
+  }
+  logAzione('Permesso cambiato', nome + ': ' + (che || 'nessun cambio'));
+}
 async function cambiaVisibilita(key, val) {
   // il controllo era solo nell'interfaccia: la funzione resta richiamabile dalla console
   if (!isAdmin()) {
@@ -1014,6 +1042,7 @@ async function cambiaVisibilita(key, val) {
     else visibilitaConfig[key] = prima;
     return;
   }
+  _visRegistra(key, prima);
   applicaVisibilita();
   toast('Visibilità aggiornata');
 }
@@ -1032,6 +1061,7 @@ async function aggiornaVisOps(key) {
     else visibilitaConfig[key] = prima;
     return;
   }
+  _visRegistra(key, prima);
   if (!checked.length) toast('Nessun operatore selezionato: la voce resta al solo amministratore', 5000);
   applicaVisibilita();
 }
@@ -1323,8 +1353,9 @@ async function salvaAccessiExtra(nome) {
 async function cambiaRepartoOperatore(nome, rep) {
   operatoriRepartoMap[nome] = rep;
   if (!(await salvaImp('operatori_reparto', JSON.stringify(operatoriRepartoMap)))) return;
+  logAzione('Settore operatore', nome + ': ' + repartoLabel(rep));
   renderOperatoriUI();
-  toast(nome + ' → ' + rep);
+  toast(nome + ' → ' + repartoLabel(rep));
 }
 async function rimuoviOperatore(n) {
   if (!(await chiediConferma('Rimuovere operatore "' + n + '"?'))) return;
@@ -2557,7 +2588,13 @@ async function salvaSettore(key) {
   } else {
     // settore base: solo colore
     const base = REPARTI_BASE.find((x) => x.key === key);
-    if (base && colore) base.colore = colore;
+    if (base && colore && colore !== base.colore) {
+      base.colore = colore;
+      // prima il colore di Slots e Tavoli valeva solo fino al ricaricamento
+      const colori = {};
+      REPARTI_BASE.forEach((x) => (colori[x.key] = x.colore));
+      if (!(await salvaImp('reparti_colori_base', JSON.stringify(colori)))) return;
+    }
   }
   if (!(await _salvaRepartiConfig())) return;
   // nome nei documenti (vale anche per i settori di base)

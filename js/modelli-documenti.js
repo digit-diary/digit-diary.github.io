@@ -174,7 +174,7 @@ const MODELLI_DOC = {
   },
   nd1187: {
     nome: 'Lista di non disponibilità (1187)',
-    descr: 'Modulo HR 1187 dei jolly: quello creato da solo con gli ND e quello vuoto di Piano › Formulari',
+    descr: 'Modulo HR 1187 dei jolly: quello creato da solo con gli ND e quello vuoto di Piano › Moduli da stampare',
     segnaposti: ['nome', 'mese', 'giorno', 'data', 'settore'].concat(_MOD_NOMI),
     varianti: [
       ['compilato', 'Compilato (con gli ND)'],
@@ -214,7 +214,7 @@ const MODELLI_DOC = {
   },
   assenza827: {
     nome: "Notifica d'assenza (827)",
-    descr: 'Modulo HR 827 vuoto da stampare (Piano › Formulari)',
+    descr: 'Modulo HR 827 vuoto da stampare (Piano › Moduli da stampare)',
     segnaposti: ['settore'].concat(_MOD_NOMI),
     campi: [
       { k: 'emittente', e: 'Intestazione: reparto che emette il modulo', t: '{reparto_hr}' },

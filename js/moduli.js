@@ -2937,8 +2937,10 @@ function render() {
         const metaLines = [];
         if (e.operatore) metaLines.push('Inserita da ' + escP(e.operatore));
         if (e.modificato_da) metaLines.push('Modificata da ' + escP(e.modificato_da));
-        const gdDiff = d.getHours() < 6;
-        const gdDate = gdDiff ? new Date(d.getTime() - 86400000) : d;
+        // stessa regola della Home: le assenze nate dal Rapporto portano gia il giorno giusto
+        const gdG = _giornataRegistrazione(e);
+        const gdDiff = gdG !== giornoDi(e.data);
+        const gdDate = gdDiff ? new Date(gdG + 'T12:00:00') : d;
         const gdBadge = gdDiff
           ? '<span style="font-size:var(--fs-sm,.8125rem);padding:2px 7px;border-radius:2px;background:var(--accent2);color:white;font-weight:700">GD ' +
             gdDate.getDate() +

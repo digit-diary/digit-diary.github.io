@@ -27,7 +27,7 @@ vm.runInContext(src + '\n;this.T={RG_FUNZIONI,_rgFunzioniTrovate,_rgFunzioneDove
 const cerca = (q) => ctx.T._rgFunzioniTrovate(q).map((x) => x.f[0]);
 
 eq(cerca('giubileo'), ['Premio giubileo'], 'giubileo');
-eq(cerca('password'), ['Cambia password', 'Operatori e accessi'], 'password: prima chi ce l ha nel nome');
+eq(cerca('password'), ['Cambia password', 'Utenti e accessi'], 'password: prima chi ce l ha nel nome');
 eq(cerca('fabbisogno')[0], 'Fabbisogno', 'fabbisogno');
 eq(cerca('cerca cambio'), ['Cambi turno'], 'cerca cambio (due parole)');
 eq(cerca('festività').includes('Orari di chiusura'), true, 'accento scritto da chi cerca');

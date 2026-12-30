@@ -3189,7 +3189,7 @@
                 color: var(--ink);
               "
             >
-              RDI
+              Rapporto disciplinare (RDI)
             </h4>
             <p style="color: var(--muted); font-size: var(--fs-sm,.8125rem); margin: 0">
               Rapporto disciplinare interno (I° e II° livello)
@@ -3370,7 +3370,7 @@
         <div class="add-tipo-row sez-form"><div class="field"><label>Nome nuovo collaboratore</label><input type="text" id="new-collab-nome" placeholder="Cognome Nome" /></div><button class="btn-add-tipo" onclick="aggiungiCollaboratore()">Aggiungi</button><button class="btn-secondario" onclick="document.getElementById('import-collab-file').click()">Importa da Excel o CSV</button><input type="file" id="import-collab-file" accept=".xlsx,.xls,.csv,.txt" style="display: none" onchange="importaCollaboratori(this)" /></div>
       </div>
       <div class="settings-section" data-gruppo="Accessi" id="operatori-section">
-        <div class="sez-head"><div><h4>Operatori</h4><p class="sez-desc">Chi accede al programma con nome e password. Operatore attuale: <strong id="op-attuale">-</strong>.</p></div></div>
+        <div class="sez-head"><div><h4>Utenti e accessi</h4><p class="sez-desc">Chi accede al programma con nome e password. Operatore attuale: <strong id="op-attuale">-</strong>.</p></div></div>
         <div id="operatori-list" class="tipo-list"></div>
         <div class="add-tipo-row sez-form"><div class="field"><label>Nome</label><input type="text" id="new-operatore-nome" placeholder="Nome e cognome" /></div><div class="field"><label>Password (almeno 10 caratteri, con lettere e numeri)</label><input type="password" id="new-operatore-pwd" autocomplete="new-password" placeholder="Password" /></div><div class="field"><label>Conferma password</label><input type="password" id="new-operatore-pwd2" autocomplete="new-password" placeholder="Ripeti la password" /></div><div class="field"><label>Settore</label><select id="new-operatore-rep"><option value="">Scegli il settore</option><option value="entrambi">Tutti i settori</option><option value="slots">Slots</option><option value="tavoli">Tavoli</option><option value="valet">Valet</option><option value="cleaning">Cleaning</option></select></div><div class="field"><label>Posizione e permessi</label><select id="new-operatore-prof"><option value="">Da impostare dopo</option></select></div><button class="btn-add-tipo" onclick="aggiungiOperatoreConPwd()">Crea operatore</button></div>
       </div>

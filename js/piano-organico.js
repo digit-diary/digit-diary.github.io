@@ -44,11 +44,11 @@ function _renderOrganicoSez() {
     id: 'organico',
     gruppo: 'Analisi e file',
     titolo: 'Analisi organico',
-    desc: 'Mostra o nasconde la scheda Organico del Piano.',
+    desc: 'Mostra o nasconde la scheda Personale necessario del Piano.',
     parole: 'quante persone servono personale attiva disattiva',
     tutti: true,
     corpo:
-      '<p>La scheda Organico è <b>' +
+      '<p>La scheda Personale necessario è <b>' +
       (on ? 'attiva' : 'spenta') +
       '</b>. Chi la vede si decide in Impostazioni generali › Visibilità e permessi.</p><button type="button" class="btn-secondario" id="pi-organico" onclick="organicoImpostaAttivo(' +
       (on ? 'false' : 'true') +
@@ -79,7 +79,7 @@ function _organicoCostoTesto(c) {
 
 // COSTI PER LE STIME (facoltativi): costo annuo di un tempo pieno (oneri compresi)
 // e costo orario di un ausiliario. Li inserisce l amministratore; li legge solo chi
-// vede la scheda Organico (anche nel database, migrazione 20260890).
+// vede la scheda Personale necessario (anche nel database, migrazione 20260890).
 async function _organicoCaricaCosti() {
   let c = null;
   try {
@@ -372,14 +372,14 @@ function _organicoRicalcolaScenario() {
 // ---------------------------------------------------------------- vista
 async function _renderPianoOrganicoTab() {
   if (!organicoAttivo())
-    return '<div class="main-card"><div class="card-header">Organico</div><p style="padding:14px;color:var(--muted)">L’analisi dell’organico è disattivata. L’amministratore la attiva in Piano &gt; Impostazioni.</p></div>';
+    return '<div class="main-card"><div class="card-header">Personale necessario</div><p style="padding:14px;color:var(--muted)">L’analisi dell’organico è disattivata. L’amministratore la attiva in Piano &gt; Impostazioni.</p></div>';
   let s;
   try {
     s = await _organicoCalcola(false);
   } catch (e) {
     console.error('organico', e);
     return (
-      '<div class="main-card"><div class="card-header">Organico</div><p style="padding:14px;color:var(--c-rosso,#c0392b)">Analisi non riuscita: ' +
+      '<div class="main-card"><div class="card-header">Personale necessario</div><p style="padding:14px;color:var(--c-rosso,#c0392b)">Analisi non riuscita: ' +
       escP(e.message || String(e)) +
       '</p></div>'
     );
@@ -396,7 +396,7 @@ async function _renderPianoOrganicoTab() {
   const shrink = media((x) => 1 - x.quotaNetta);
 
   let h =
-    '<div class="main-card" style="margin-bottom:14px"><div class="card-header" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">Organico · ' +
+    '<div class="main-card" style="margin-bottom:14px"><div class="card-header" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">Personale necessario · ' +
     escP(repLbl) +
     ' · ';
   h +=

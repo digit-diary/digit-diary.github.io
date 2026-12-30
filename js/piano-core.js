@@ -2056,7 +2056,7 @@ const _PIANO_TABS = [
   ],
   [
     'crediti',
-    'Crediti',
+    'Riepilogo saldi',
     '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16"><path d="M1 3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1H1zm7 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"/><path d="M0 5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H1a1 1 0 0 1-1-1V5zm3 0a2 2 0 0 1-2 2v4a2 2 0 0 1 2 2h10a2 2 0 0 1 2-2V7a2 2 0 0 1-2-2H3z"/></svg>',
   ],
   [
@@ -2112,7 +2112,7 @@ const _PIANO_TABS = [
   ],
   [
     'organico',
-    'Organico',
+    'Personale necessario',
     '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16"><path d="M15 14s1 0 1-1-1-4-5-4-5 3-5 4 1 1 1 1zm-7.978-1L7 12.996c.001-.264.167-1.03.76-1.72C8.312 10.629 9.282 10 11 10c1.717 0 2.687.63 3.24 1.276.593.69.758 1.457.76 1.72l-.008.002-.014.002zM11 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4m3-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0M6.936 9.28a6 6 0 0 0-1.23-.247A7 7 0 0 0 5 9c-4 0-5 3-5 4q0 1 1 1h4.216A2.24 2.24 0 0 1 5 13c0-1.01.377-2.042 1.09-2.904.243-.294.526-.569.846-.816M4.92 10A5.5 5.5 0 0 0 4 13H1c0-.26.164-1.03.76-1.724.545-.636 1.492-1.256 3.16-1.275ZM1.5 5.5a3 3 0 1 1 6 0 3 3 0 0 1-6 0m3-2a2 2 0 1 0 0 4 2 2 0 0 0 0-4"/></svg>',
   ],
   [
@@ -2134,7 +2134,7 @@ const _PIANO_TABS = [
   ],
   [
     'formulari',
-    'Formulari',
+    'Moduli da stampare',
     '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16"><path d="M5.5 7a.5.5 0 0 0 0 1h5a.5.5 0 0 0 0-1zM5 9.5a.5.5 0 0 1 .5-.5h5a.5.5 0 0 1 0 1h-5a.5.5 0 0 1-.5-.5m0 2a.5.5 0 0 1 .5-.5h2a.5.5 0 0 1 0 1h-2a.5.5 0 0 1-.5-.5"/><path d="M9.5 0H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V4.5zm0 1v2A1.5 1.5 0 0 0 11 4.5h2V14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1z"/></svg>',
   ],
   [
@@ -2451,6 +2451,9 @@ if (typeof window !== 'undefined' && window.addEventListener) {
 // BARRA DELLE SCHEDE (revisione UX 11/10): ogni scheda e un <button role="tab">, si
 // raggiunge con Tab (si entra sulla scheda aperta), le frecce passano alle altre e
 // Invio o Spazio la aprono. Al telefono la barra scorre da sola fino alla scheda aperta.
+// nella barra il nome corto (il gruppo dice il resto), cosi le schede stanno su una riga; il nome
+// intero e nel titolo del riquadro, nella ricerca e nella Guida
+const _PIANO_TAB_BREVI = { crediti: 'Riepilogo', organico: 'Personale', formulari: 'Da stampare' };
 function _pianoTabBar() {
   const tabHtml = (k) => {
     const t = _PIANO_TABS.find((x) => x[0] === k);
@@ -2469,10 +2472,12 @@ function _pianoTabBar() {
       (att ? '0' : '-1') +
       '" onclick="pianoCambiaTab(\'' +
       k +
-      '\')">' +
+      '\')"' +
+      (_PIANO_TAB_BREVI[k] ? ' title="' + escP(t[1]) + '" aria-label="' + escP(t[1]) + '"' : '') +
+      '>' +
       (t[2] || '') +
       ' ' +
-      t[1] +
+      (_PIANO_TAB_BREVI[k] || t[1]) +
       '</button>'
     );
   };
@@ -4728,7 +4733,6 @@ async function _renderPianoCore() {
         _renderPianoRegoleGruppoCard() +
         '</div>';
     } else if (_pianoTab === 'festivi') {
-      await _generaFestiviSeMancanti();
       await _pianoCaricaFestivita(window._pianoFestiviAnnoSel || parseInt(_pianoMeseSel.split('-')[0]));
       h += '<div id="piano-config">' + _renderPianoFestiviCard() + _renderPianoFestivitaCard() + '</div>';
     } else if (_pianoTab === 'timbrature') {

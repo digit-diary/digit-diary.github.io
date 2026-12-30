@@ -5,6 +5,8 @@
  * File: diario.js
  * Diario: salva, modifica, elimina registrazioni
  */
+// reparti di un Errore: gli stessi della scelta in index.html (inp-reparto)
+const REPARTI_ERRORE = ['Cassa', 'Sala', 'Rec', 'Guardaroba', 'Clientela', 'Staff', 'Altro'];
 
 // un salvataggio alla volta: il doppio click creava righe doppie (unaVoltaSola in utils.js)
 function salva() {
@@ -106,9 +108,11 @@ async function _salvaEsegui() {
     (await _diarioMalattiaSopraAss(nome, { dal: malDal || oggiLocale(), al: malAl || malDal || oggiLocale() }))
   )
     return;
-  const importo = parseFloat(document.getElementById('inp-importo').value) || 0;
+  // importo e reparto valgono solo per un Errore: scritti e poi cambiato tipo, restavano nascosti nei dati
+  const eErrore = tipoSelezionato === nomeCorrente('Errore');
+  const importo = (eErrore && parseFloat(document.getElementById('inp-importo').value)) || 0;
   const valuta = importo ? document.getElementById('inp-valuta').value : '';
-  const reparto = document.getElementById('inp-reparto').value;
+  const reparto = eErrore ? document.getElementById('inp-reparto').value : '';
   // Malattia (o Assenza) con range Dal/Al → crea registrazione per ogni giorno
   if (_diarioTipoConPeriodo(tipoSelezionato)) {
     if (malDal && malAl) {
@@ -720,17 +724,13 @@ function modificaRegistrazione(id) {
     escP(e.testo) +
     '</textarea></div>' +
     (e.tipo === nomeCorrente('Errore')
-      ? '<div style="display:flex;gap:10px;margin-top:8px"><div class="pwd-field" style="flex:1"><label>Reparto</label><select id="edit-reparto" style="width:100%;padding:6px;border:1px solid var(--line);border-radius:2px;background:var(--paper2);color:var(--ink)"><option value="">--</option><option' +
-        (e.reparto === 'Cassa' ? ' selected' : '') +
-        '>Cassa</option><option' +
-        (e.reparto === 'Sala' ? ' selected' : '') +
-        '>Sala</option><option' +
-        (e.reparto === 'Supervisione' ? ' selected' : '') +
-        '>Supervisione</option><option' +
-        (e.reparto === 'Bar' ? ' selected' : '') +
-        '>Bar</option><option' +
-        (e.reparto === 'Altro' ? ' selected' : '') +
-        '>Altro</option></select></div><div class="pwd-field" style="flex:1"><label>Importo</label><input type="number" id="edit-importo" value="' +
+      ? '<div style="display:flex;gap:10px;margin-top:8px"><div class="pwd-field" style="flex:1"><label>Reparto</label><select id="edit-reparto" style="width:100%;padding:6px;border:1px solid var(--line);border-radius:2px;background:var(--paper2);color:var(--ink)"><option value="">--</option>' +
+        // gli stessi reparti di quando si registra; un reparto salvato che non c e piu resta scelto (prima
+        // Rec, Guardaroba, Clientela e Staff si svuotavano salvando la modifica)
+        REPARTI_ERRORE.concat(e.reparto && !REPARTI_ERRORE.includes(e.reparto) ? [e.reparto] : [])
+          .map((r) => '<option' + (e.reparto === r ? ' selected' : '') + '>' + escP(r) + '</option>')
+          .join('') +
+        '</select></div><div class="pwd-field" style="flex:1"><label>Importo</label><input type="number" id="edit-importo" value="' +
         (e.importo || '') +
         '" step="0.01" min="0" style="width:100%;padding:6px;border:1px solid var(--line);border-radius:2px;background:var(--paper2);color:var(--ink)"></div><div class="pwd-field" style="flex:1"><label>Valuta</label><select id="edit-valuta" style="width:100%;padding:6px;border:1px solid var(--line);border-radius:2px;background:var(--paper2);color:var(--ink)"><option' +
         (e.valuta === 'CHF' || !e.valuta ? ' selected' : '') +

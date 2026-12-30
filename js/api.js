@@ -310,6 +310,7 @@ async function loadAll() {
       'conservazione_giorni_grazia',
       'piano_turni_bloccati_nuovi',
       'identita',
+      'reparti_colori_base',
     ]);
   } catch (e) {
     toastErrore('Caricamento dati non riuscito: ' + e.message);
@@ -348,6 +349,7 @@ async function loadAll() {
     consGrazia,
     bloccatiNuovi,
     identitaImp,
+    repColoriBase,
   ] = impostazioni;
   // identita del programma (nome, azienda, logo, colori): anche in localStorage per la schermata di accesso
   if (typeof identitaDaImpostazione === 'function') identitaDaImpostazione(identitaImp);
@@ -449,6 +451,13 @@ async function loadAll() {
     try {
       const rc = JSON.parse(repCfg);
       if (Array.isArray(rc)) repartiConfig = rc;
+    } catch (e) {}
+  if (repColoriBase)
+    try {
+      const col = JSON.parse(repColoriBase) || {};
+      REPARTI_BASE.forEach((r) => {
+        if (/^#[0-9a-f]{6}$/i.test(col[r.key] || '')) r.colore = col[r.key];
+      });
     } catch (e) {}
   if (repPag)
     try {

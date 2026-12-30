@@ -1008,7 +1008,7 @@ function renderMaisonGdOggi() {
       emptyH +=
         '<button onclick="cambiaGdMaison(0)" style="background:none;border:1px solid var(--accent2);border-radius:2px;cursor:pointer;padding:4px 10px;color:var(--accent2);font-size:var(--fs-sm,.8125rem);font-weight:600">Oggi</button>';
     emptyH +=
-      '</div></div><div style="padding:16px;text-align:center;color:var(--muted);font-size:var(--fs-md,.875rem)">Nessun costo Maison per questa GD</div>';
+      '</div></div><div style="padding:16px;text-align:center;color:var(--muted);font-size:var(--fs-md,.875rem)">Nessun costo Maison in questa giornata</div>';
     container.innerHTML = emptyH;
     container.style.display = '';
     const _ep = document.getElementById('gd-date-picker');

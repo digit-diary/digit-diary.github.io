@@ -3,7 +3,7 @@
  * © 2026 Suisse Prestige Sagl, Via Rinaldo Simen 18, 6900 Lugano, Svizzera. Tutti i diritti riservati.
  * Uso consentito solo con licenza (vedi il file LICENZA).
  * File: piano-extra.js
- * PIANO · copia/incolla a blocchi, annulla/ripristina, selezione sparsa, trova, migliora ore, formazione, scheda Crediti
+ * PIANO · copia/incolla a blocchi, annulla/ripristina, selezione sparsa, trova, migliora ore, formazione, scheda Riepilogo saldi
  * Parte del modulo Piano: i file piano-*.js si caricano in ordine (index.html) e condividono lo stesso ambito globale.
  */
 // ============================================================
@@ -4216,7 +4216,7 @@ async function _pianoCreditiDati(anno, soloNomi) {
   const saldo = _pianoSaldoAnnoPronto(anno) ? window._pianoSaldoAnnoDati : null;
   return nomi.map((n) => {
     const info = _pianoCollabInfo(n) || {};
-    const jolly = !!(info.is_jolly || info.impiego === 'jolly');
+    const jolly = !!info.is_jolly; // come Saldo e calendario: la stessa persona, lo stesso saldo
     const fisso = _pianoMaturaCgf(info); // stesso criterio della scheda Vacanze
     const eff = _pianoCongedoNpEffetti(n, anno);
     const dir =
@@ -4359,7 +4359,7 @@ async function _renderPianoCreditiTab() {
   const dati = await _pianoCreditiDati(anno);
   const saldoPronto = _pianoSaldoAnnoPronto(anno);
   let h =
-    '<div class="main-card"><div class="card-header" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">Crediti ' +
+    '<div class="main-card"><div class="card-header" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">Riepilogo saldi ' +
     anno +
     ' &middot; ' +
     escP(repartoLabel(_pianoReparto())) +
@@ -4387,7 +4387,7 @@ async function _renderPianoCreditiTab() {
   h +=
     '<p style="font-size:var(--fs-md,.875rem);color:var(--muted);line-height:1.55;margin-bottom:10px">Per ogni collaboratore quello che gli resta o che deve recuperare. <b>Vacanze</b>: giorni spettanti nell’anno meno le settimane registrate, più i giorni restituiti per malattia (scheda Vacanze). <b>CGF</b>: recuperi festivi maturati e goduti fino alla fine di ' +
     escP(meseLbl) +
-    ', mai i mesi futuri (scheda Festivi). <b>Saldo ore</b>: riporto più i mesi dell’anno, positivo = ore in più fatte, negativo = ore da fare (scheda Saldo; va calcolato con il pulsante). <b>Recupero</b>: scostamenti del mese aperto (scheda Recupero ore). <b>Congedo NP</b>: giorni di congedo non pagato nell’anno. Clic sulla riga per il dettaglio.</p>';
+    ', mai i mesi futuri (scheda Festivi). <b>Saldo ore</b>: riporto più i mesi dell’anno, positivo = ore in più fatte, negativo = ore da fare (scheda Saldo). <b>Recupero</b>: scostamenti del mese aperto (scheda Recupero ore). <b>Congedo NP</b>: giorni di congedo non pagato nell’anno. Clic sulla riga per il dettaglio.</p>';
   h +=
     '<div style="overflow:auto;max-height:72vh"><table id="piano-crediti-table" class="piano-table" style="min-width:1100px;font-size:var(--fs-sm,.8125rem)"><thead><tr>' +
     '<th style="text-align:left">Collaboratore</th><th>Funzione</th><th>%</th>' +
@@ -4402,7 +4402,14 @@ async function _renderPianoCreditiTab() {
       escP(d.nome) +
       '" style="cursor:pointer" onclick="pianoCreditiDettaglio(' +
       i +
-      ')"><td style="text-align:left;font-weight:600">' +
+      ')"><td' +
+      _pianoTelRiga([
+        d.vac ? 'vacanze ' + d.vac.resta : '',
+        d.cgf ? 'CGF ' + d.cgf.resta : '',
+        !d.jolly && saldoPronto && d.saldoOre != null ? 'saldo ' + (d.saldoOre > 0 ? '+' : '') + d.saldoOre + ' h' : '',
+        d.jolly ? 'jolly' : '',
+      ]) +
+      ' style="text-align:left;font-weight:600">' +
       escP(d.nome) +
       (d.senzaData
         ? ' <span title="Manca la data di assunzione: vacanze non calcolabili" style="color:var(--c-rosso,#c0392b)">*</span>'
@@ -4510,9 +4517,9 @@ function pianoCreditiStampa() {
     return;
   }
   w.document.write(
-    '<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><title>Crediti ' +
+    '<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><title>Riepilogo saldi ' +
       u.anno +
-      '</title><style>@page{size:A4 landscape;margin:10mm}body{font-family:Georgia,serif;font-size:11px;color:#000;margin:0}h1{font-size:15px;margin:0 0 4px}p{margin:0 0 8px;color:#333}table{border-collapse:collapse;width:100%}th,td{border:1px solid #888;padding:3px 5px;text-align:center}th{background:#eee}td:first-child{text-align:left;font-weight:700}</style></head><body><h1>Crediti ' +
+      '</title><style>@page{size:A4 landscape;margin:10mm}body{font-family:Georgia,serif;font-size:11px;color:#000;margin:0}h1{font-size:15px;margin:0 0 4px}p{margin:0 0 8px;color:#333}table{border-collapse:collapse;width:100%}th,td{border:1px solid #888;padding:3px 5px;text-align:center}th{background:#eee}td:first-child{text-align:left;font-weight:700}</style></head><body><h1>Riepilogo saldi ' +
       u.anno +
       ' · ' +
       escP(repartoNomeDocumento(_pianoReparto())) +
@@ -4551,9 +4558,9 @@ async function _pianoCreditiScheda(nome) {
     if (d.saldoOre != null) parti.push('saldo ore: <b>' + d.saldoOre + ' h</b>');
     if (d.cnp) parti.push('congedo non pagato: ' + d.cnp + ' giorni');
     el.innerHTML = parti.length
-      ? 'Crediti: ' +
+      ? 'Riepilogo saldi: ' +
         parti.join(' · ') +
-        ' <span style="color:var(--muted)">(dettaglio nella scheda Crediti del Piano)</span>'
+        ' <span style="color:var(--muted)">(dettaglio nella scheda Riepilogo saldi del Piano)</span>'
       : '';
   } catch (e) {
     el.innerHTML = '';

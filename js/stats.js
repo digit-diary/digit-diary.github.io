@@ -57,6 +57,8 @@ function renderStatistiche() {
         delete charts[id];
       }
     });
+    // anche le tabelle: prima restavano i nomi del periodo o del settore di prima
+    ['collab-table-wrap', 'errori-table-wrap'].forEach((id) => (document.getElementById(id).innerHTML = ''));
     return;
   }
   // Summary with month-over-month trends

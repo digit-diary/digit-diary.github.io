@@ -11,7 +11,7 @@
  *  - nomi segnati esplicitamente (data-collab, riga del calendario);
  *  - qualsiasi testo breve che coincide con il nome di un collaboratore.
  * I dati seguono i permessi: turni solo a chi vede il Piano, vacanze/CGF/saldo
- * solo a chi vede Crediti; i dati riservati (categoria, giubilei, storico HR)
+ * solo a chi vede Riepilogo saldi; i dati riservati (categoria, giubilei, storico HR)
  * restano nella scheda completa.
  */
 (function () {
@@ -235,7 +235,8 @@
     if (_vedeCrediti()) {
       const cr = lenti && lenti.crediti;
       if (!lenti)
-        h += '<div class="ms-blocco"><div class="ms-et">Crediti</div><div class="ms-attesa">caricamento...</div></div>';
+        h +=
+          '<div class="ms-blocco"><div class="ms-et">Riepilogo saldi</div><div class="ms-attesa">caricamento...</div></div>';
       else if (cr) {
         const voce = (et, v, u) =>
           v == null
@@ -244,7 +245,7 @@
         const saldo =
           cr.saldoOre != null ? voce('Saldo ore anno', (cr.saldoOre > 0 ? '+' : '') + cr.saldoOre, ' h') : '';
         h +=
-          '<div class="ms-blocco"><div class="ms-et">Crediti ' +
+          '<div class="ms-blocco"><div class="ms-et">Riepilogo saldi ' +
           _oggi().substring(0, 4) +
           '</div>' +
           voce('Vacanze restano', cr.vac ? cr.vac.resta : null, ' g') +

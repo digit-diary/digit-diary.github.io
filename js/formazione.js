@@ -656,7 +656,7 @@ function _renderProtocolliCard() {
   let h =
     '<div class="main-card"><div class="card-header">Schede di formazione da stampare</div><div style="padding:10px 16px">';
   h +=
-    '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-bottom:8px">Sono i documenti Word originali di <b>Piano &gt; Formulari</b> (cartella <b>Formazione</b>): si aprono identici, si stampano e il formatore li compila e li firma con l\'allievo. Un formulario caricato o sostituito in quella cartella compare subito anche qui. Il foglio firmato si allega alla scheda del collaboratore (Allegati HR).</p>';
+    '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-bottom:8px">Sono i documenti Word originali di <b>Piano &gt; Moduli da stampare</b> (cartella <b>Formazione</b>): si aprono identici, si stampano e il formatore li compila e li firma con l\'allievo. Un formulario caricato o sostituito in quella cartella compare subito anche qui. Il foglio firmato si allega alla scheda del collaboratore (Allegati HR).</p>';
   // riempito dopo il disegno: i formulari si leggono dal database
   h += '<div id="prot-formulari" style="font-size:var(--fs-md,.875rem);color:var(--muted)">Carico i formulari...</div>';
   if (chiavi.length) {
@@ -714,7 +714,7 @@ async function _protCaricaFormulari() {
     });
   if (!lista.length) {
     box.innerHTML =
-      'Nella cartella <b>Formazione</b> di Piano &gt; Formulari non ci sono ancora schede: caricale da lì (Carica formulario, cartella Formazione).';
+      'Nella cartella <b>Formazione</b> di Piano &gt; Moduli da stampare non ci sono ancora schede: caricale da lì (Carica formulario, cartella Formazione).';
     return;
   }
   const apri = (f) =>

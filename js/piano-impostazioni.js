@@ -1204,6 +1204,7 @@ async function salvaOreSettimanali(v) {
     return;
   }
   const primaO = _pianoOreSett;
+  if (n === primaO) return; // uscire dalla casella senza cambiare scriveva «41 → 41» nello Storico
   if (!(await salvaImp('piano_ore_settimanali', String(n)))) return renderPiano();
   _pianoOreSett = n;
   logAzione('Piano: ore settimanali', primaO + ' \u2192 ' + n);

@@ -12816,3 +12816,63 @@ button.brief-nota,
     padding: 14px 16px;
   }
 }
+
+/* TELEFONO (30/12/2026): i numeri che servono sotto il nome, senza scorrere di lato */
+@media (max-width: 700px) {
+  :is(#piano-saldoanno-table, #piano-saldo-table, #piano-crediti-table, #piano-statanno-table) td[data-tel]::after {
+    content: attr(data-tel);
+    display: block;
+    margin-top: 2px;
+    font-size: var(--fs-sm);
+    font-weight: 400;
+    color: var(--muted);
+    white-space: normal;
+  }
+  :is(#piano-saldoanno-table, #piano-saldo-table, #piano-crediti-table) :is(th, td):is(:nth-child(2), :nth-child(3)) {
+    display: none;
+  }
+  #piano-crediti-table :is(th, td):nth-child(1) {
+    min-width: 200px;
+  }
+  .benessere-tab :is(th, td):nth-child(3) {
+    min-width: 220px !important;
+  }
+  /* avvisi del Piano: una scheda per riga, il testo su tutta la larghezza */
+  .avv-tabella thead {
+    display: none;
+  }
+  .avv-tabella tbody tr:not([hidden]) {
+    display: block;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .avv-tabella tbody td {
+    display: inline-block;
+    padding: 2px 8px 2px 0;
+    border: 0;
+    white-space: normal;
+  }
+  .avv-tabella tbody td:last-child {
+    display: block;
+  }
+  /* moduli delle impostazioni in colonna: niente vuoti fra un campo e l altro */
+  :is(#page-impostazioni, #piano-config.imp-pagina) .sez-form .field {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+}
+/* barra del Piano su una riga anche sui portatili da 1366 */
+@media (min-width: 1300px) and (max-width: 1439px) {
+  .piano-tabs {
+    column-gap: 2px;
+  }
+  .piano-tabs button.piano-tab {
+    padding-left: 3px;
+    padding-right: 3px;
+    font-size: 0.8125rem;
+  }
+  .piano-tabgroup-label {
+    padding-left: 4px;
+    padding-right: 4px;
+  }
+}

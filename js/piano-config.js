@@ -2041,7 +2041,7 @@ async function _pianoFabbisognoDopoImport(wb, ym) {
           repartoLabel(rep) +
           ') non ha un fabbisogno e il file non ha la sezione PIANIFICAZIONE.\n\nLo creo dai turni del piano importato (quante persone per turno ogni giorno: ' +
           nuovi.length +
-          ' celle)? Serve per generare, migliorare e per l’Organico; si corregge poi in Piano > Fabbisogno.',
+          ' celle)? Serve per generare, migliorare e per Personale necessario; si corregge poi in Piano > Fabbisogno.',
         { titolo: 'Fabbisogno del mese', ok: 'Crea il fabbisogno' },
       ))
     )
