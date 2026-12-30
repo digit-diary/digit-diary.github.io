@@ -2136,7 +2136,7 @@ function _cassaVociDaTesto(text) {
       .filter(Boolean);
     for (const scritto of parts) {
       // EURO (31/12/2026): prima «Rossi -20 EUR» diventava 20 CHF
-      const RE_EUR = /€|\beuro?\b/gi;
+      const RE_EUR = /€|(?<![A-Za-zÀ-ü])euro?\b/gi;
       const valuta = RE_EUR.test(scritto) ? 'EUR' : 'CHF';
       const part = scritto
         .replace(/\u0001/g, '.')

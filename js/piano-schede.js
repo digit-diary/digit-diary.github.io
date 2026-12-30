@@ -1278,6 +1278,19 @@ function _pianoRigheDellaPersona(righe) {
   });
   return out;
 }
+// settore in cui si scrive un riporto nuovo: quello di casa della persona (se chi scrive ci puo
+// scrivere), non quello aperto
+function _pianoSettoreRiporto(nome) {
+  const c = _pianoCollabInfo(nome);
+  const casa = c ? _repartoDi(c) : _pianoReparto();
+  return _pianoRepartiAmmessi().includes(casa) ? casa : _pianoReparto();
+}
+// le altre righe della stessa persona e dello stesso anno (settori diversi): si toglie il valore
+// anche li, altrimenti il riporto tolto tornerebbe
+async function _pianoRiportiDoppi(tabella, nome, anno, id) {
+  const r = (await secGet(tabella + '?collaboratore=eq.' + encodeURIComponent(nome) + '&anno=eq.' + anno)) || [];
+  return r.filter((x) => x.id !== id);
+}
 // recuperi ore di un periodo: quelli del settore e quelli delle sue persone scritti altrove
 async function _pianoRecuperiPeriodo(da, a) {
   const r = (await secGet('piano_recupero_ore?data=gte.' + da + '&data=lte.' + a)) || [];
@@ -1338,6 +1351,8 @@ async function pianoSaldoIniziale(nome) {
   try {
     if (testo === '') {
       if (att) {
+        for (const x of await _pianoRiportiDoppi('piano_saldo_iniziale', nome, anno, att.id))
+          await secDel('piano_saldo_iniziale', 'id=eq.' + x.id);
         await secDel('piano_saldo_iniziale', 'id=eq.' + att.id);
         delete _pianoSaldoIniz[nome + '|' + anno];
         logAzione('Saldo: riporto tolto', nome + ' ' + anno + ' (era ' + att.ore + 'h)');
@@ -1362,7 +1377,8 @@ async function pianoSaldoIniziale(nome) {
         pz.length === 3 ? pz[2].padStart(4, '20') + '-' + pz[1].padStart(2, '0') + '-' + pz[0].padStart(2, '0') : null;
       const dati = {
         collaboratore: nome,
-        reparto_dip: _pianoReparto(),
+        // la riga resta del suo settore: correggendola da un altro non si sposta
+        reparto_dip: att ? _repartoDi(att) : _pianoSettoreRiporto(nome),
         anno: anno,
         ore: ore,
         data_riferimento: dataRif,
@@ -3367,6 +3383,14 @@ async function _applicaVacanzeMese(interattivo, opz) {
   // contato da questo mese: 0 = ultimo del mese prima, nGiorni + 1 = primo del mese dopo]
   const vacFuori = {};
   const primoG = new Date(ym + '-01T12:00:00');
+  // malattie dei mesi accanto: li la vacanza non vale (niente C del rientro da giorni malati)
+  const malFuori = {};
+  [-1, 1].forEach((k) => {
+    const x = new Date(anno, mese - 1 + k, 1, 12);
+    Object.keys(_pianoMalattieMese(dataLocaleISO(x).substring(0, 7))).forEach(
+      (c) => (malFuori[c.toLowerCase()] = true),
+    );
+  });
   vacanze.forEach((v) => {
     if (!nomiRep.includes(v.collaboratore)) return;
     if (!v.confermata) return; // provvisoria: resta in elenco, non va nel piano
@@ -3375,7 +3399,7 @@ async function _applicaVacanzeMese(interattivo, opz) {
       const p = dstr.split('-');
       const idx = Math.round((new Date(dstr + 'T12:00:00') - primoG) / 86400000) + 1;
       if ((idx < 1 && idx > -8) || (idx > nGiorni && idx <= nGiorni + 10))
-        if (_pianoOperativoIl(v.collaboratore, dstr))
+        if (_pianoOperativoIl(v.collaboratore, dstr) && !malFuori[(v.collaboratore + '|' + dstr).toLowerCase()])
           (vacFuori[v.collaboratore] = vacFuori[v.collaboratore] || new Set()).add(idx);
       if (parseInt(p[0]) !== anno || parseInt(p[1]) !== mese) return;
       if (!_pianoOperativoIl(v.collaboratore, dstr)) return; // fuori dal rapporto: niente V

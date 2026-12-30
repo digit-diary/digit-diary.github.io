@@ -1687,6 +1687,8 @@ async function salvaRiportoCgf() {
       if (testo === '') {
         if (att) {
           if (att.riporto == null) continue;
+          for (const x of await _pianoRiportiDoppi('piano_cgf_riporto', nome, anno, att.id))
+            if (x.riporto != null) await secPatch('piano_cgf_riporto', 'id=eq.' + x.id, { riporto: null });
           // la riga porta anche le vacanze dell anno prima: si toglie solo il numero dei CGF
           if (att.vacanze != null) {
             await secPatch('piano_cgf_riporto', 'id=eq.' + att.id, { riporto: null });
@@ -1714,7 +1716,7 @@ async function salvaRiportoCgf() {
       } else {
         const nuovo = await secPost('piano_cgf_riporto', {
           collaboratore: nome,
-          reparto_dip: _pianoReparto(),
+          reparto_dip: _pianoSettoreRiporto(nome),
           anno: anno,
           riporto: v,
           operatore: op,

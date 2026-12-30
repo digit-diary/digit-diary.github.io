@@ -2038,7 +2038,7 @@ async function _rapportoRimettiRegistrazione(rec) {
       voce = parola + ' ' + _rapportoVoceAssenza(rec, rg);
     } else {
       const segno = /eccedenza/i.test(rec.testo || '') ? '+' : '-';
-      voce = parola + ' ' + segno + (parseFloat(rec.importo) || 0).toFixed(2);
+      voce = parola + ' ' + segno + (parseFloat(rec.importo) || 0).toFixed(2) + (rec.valuta === 'EUR' ? ' EUR' : '');
     }
     await _rapportoScriviCampo(o, riga, String(vecchio || '').trim() ? String(vecchio).trim() + ', ' + voce : voce);
     logAzione('Rapporto aggiornato dal Diario', rec.nome + ' rimesso nel rapporto ' + o.turno + ' del ' + o.ds);
@@ -2081,7 +2081,7 @@ async function _rapportoCorreggiRegistrazione(rec, nomeVecchio, opz) {
       nuovo = parola + ' ' + _rapportoVoceAssenza(rec, rg);
     } else {
       const segno = /eccedenza/i.test(rec.testo || '') ? '+' : '-';
-      nuovo = parola + ' ' + segno + (parseFloat(rec.importo) || 0).toFixed(2);
+      nuovo = parola + ' ' + segno + (parseFloat(rec.importo) || 0).toFixed(2) + (rec.valuta === 'EUR' ? ' EUR' : '');
     }
     const r = _rapportoTogliNome(vecchio, nomeVecchio || rec.nome, nuovo);
     await _rapportoScriviCampo(o, riga, r.testo);

@@ -141,6 +141,7 @@ vm.runInContext(
       '_pianoCopreMalattiaDi',
       '_pianoChiCopre',
       '_pianoSostitutoAssente',
+      '_pianoCopriva',
       '_pianoPostoPieno',
       '_pianoTurniScopertiMalattia',
       '_pianoStatoTurniMalattia',

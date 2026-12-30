@@ -66,15 +66,16 @@ async function _chiusuraDati(anno) {
     await _pianoCaricaCgfRiporto(anno);
     const fine = anno + '-12-31';
     const cgf = _pianoContabilitaCgf(await _pianoCaricaRigheCgf(String(anno), fine), nomi, String(anno), fine);
-    const filtro = '?anno=eq.' + (anno + 1) + '&reparto_dip=eq.' + rep + '&limit=1000';
+    // la riga della persona, in qualunque settore sia scritta
+    const filtro = '?anno=eq.' + (anno + 1) + '&limit=5000';
     const [ripCgf, ripOre] = await Promise.all([
       secGet('piano_cgf_riporto' + filtro),
       secGet('piano_saldo_iniziale' + filtro),
     ]);
     const diCgf = {};
     const diOre = {};
-    (ripCgf || []).forEach((r) => (diCgf[r.collaboratore] = r));
-    (ripOre || []).forEach((r) => (diOre[r.collaboratore] = r));
+    Object.values(_pianoRigheDellaPersona(ripCgf)).forEach((r) => (diCgf[r.collaboratore] = r));
+    Object.values(_pianoRigheDellaPersona(ripOre)).forEach((r) => (diOre[r.collaboratore] = r));
     const dati = window._pianoSaldoAnnoDati;
     // mesi con il piano a meta: le ore dovute contano tutte, quelle scritte no (Tavoli: ottobre con
     // 18 giorni dava -70 ore a tutti). Per queste persone le ore non si propongono
@@ -341,7 +342,7 @@ function _chiusuraScritture(D, valori) {
         id: c ? c.id : null,
         dati: {
           collaboratore: r.nome,
-          reparto_dip: D.reparto,
+          reparto_dip: (c && c.reparto_dip) || D.reparto,
           anno: nuovo,
           riporto: v.cgf,
           vacanze: v.vacanze,
@@ -358,7 +359,7 @@ function _chiusuraScritture(D, valori) {
         id: o ? o.id : null,
         dati: {
           collaboratore: r.nome,
-          reparto_dip: D.reparto,
+          reparto_dip: (o && o.reparto_dip) || D.reparto,
           anno: nuovo,
           ore: v.ore,
           data_riferimento: D.anno + '-12-31',

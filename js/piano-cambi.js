@@ -434,6 +434,7 @@ async function apriCercaCambioLibero() {
   const testiViol = {};
   const chiaviAttorno = (nomeP, mappa, dstr) => {
     const out = new Set();
+    out.oltre = {}; // quanto sopra il massimo di ore (chi e gia oltre non deve peggiorare)
     const d0 = new Date(dstr + 'T12:00:00');
     const mesi = new Set([dstr.substring(0, 7)]);
     [-14, 14].forEach((off) => {
@@ -448,14 +449,16 @@ async function apriCercaCambioLibero() {
         d.setDate(d.getDate() + k - 1);
         return dataLocaleISO(d);
       };
-      _pianoChiaviViolazioni(
+      const chiaviM = _pianoChiaviViolazioni(
         nomeP,
         ymD,
         (k) => mappa[dIdx(k)],
         (k) => rigaPer[nomeP + '|' + dIdx(k)],
         ctxPer[ymD] || (ctxPer[ymD] = _pianoCtxViolazioni(ymD)),
         testiViol[ymD] || (testiViol[ymD] = {}),
-      ).forEach((k) => out.add(ymD + '|' + k));
+      );
+      chiaviM.forEach((k) => out.add(ymD + '|' + k));
+      Object.keys(chiaviM.oltre || {}).forEach((k) => (out.oltre[ymD + '|' + k] = chiaviM.oltre[k]));
     });
     return out;
   };
@@ -1556,7 +1559,23 @@ function _pianoChiCopre(righe, malato, dstr, codice, giri) {
     const c = _pianoChiCopre(qui, y.collaboratore, dstr, cod, (giri || 0) + 1);
     if (c) return c;
   }
-  return null;
+  // malato copriva a sua volta un collega assente: chi copre direttamente quel collega copre il posto
+  const suo = _pianoCopriva(
+    (righe || []).find(
+      (y) => (y.data === undefined || String(y.data).substring(0, 10) === dstr) && y.collaboratore === malato,
+    ),
+  );
+  return (
+    (suo && qui.find((y) => _pianoCopreMalattiaDi(y, suo) && (!cod || String(y.codice || '').toUpperCase() === cod))) ||
+    null
+  );
+}
+// chi copriva questa persona prima di essere assente ('' = nessuno)
+function _pianoCopriva(r) {
+  const sotto = r && r.prima_malattia;
+  if (!sotto || !_pianoCodiceAssenteTurno(r.codice)) return '';
+  const m = String(sotto.commento || '').match(/ - copre (.+?) \((?:assenza|non disponibile|malattia)\)/);
+  return m ? m[1] : '';
 }
 // y copriva malato e adesso e assente anche lui (sotto la sua malattia c e la nota «copre ...»)
 function _pianoSostitutoAssente(y, malato) {
@@ -1577,8 +1596,7 @@ function _pianoPostoPieno(dstr, codice) {
   if (!serve) return false;
   return (
     _pianoRighe.filter(
-      (r) =>
-        String(r.data).substring(0, 10) === dstr && r.codice === codice && _pianoSettoreTurno(r) === _pianoReparto(),
+      (r) => String(r.data).substring(0, 10) === dstr && r.codice === codice && _pianoCopreFabbisogno(r),
     ).length >= serve
   );
 }
@@ -2004,17 +2022,26 @@ function pianoAvvisoPiuTardi(nome) {
 // memoria: M con un turno nella nota «Ex» che nessun collega copre quel giorno
 function _pianoMalattieDaCoprire() {
   const righe = typeof _pianoRighe !== 'undefined' ? _pianoRighe : [];
-  return righe
-    .filter((r) => _pianoCodiceAssenteTurno(r.codice))
-    .map((r) => ({
-      nome: r.collaboratore,
-      data: String(r.data).substring(0, 10),
-      codice: _pianoSiglaSottoMalattia(r),
-      ass: r.codice === 'ASS', // assenza in attesa di certificato
-    }))
-    .filter((x) => x.codice && _pianoTurnoInfo(x.codice))
-    .filter((x) => !_pianoChiCopre(righe, x.nome, x.data, x.codice) && !_pianoPostoPieno(x.data, x.codice))
-    .sort((a, b) => (a.data < b.data ? -1 : a.data > b.data ? 1 : a.nome.localeCompare(b.nome)));
+  return (
+    righe
+      .filter((r) => _pianoCodiceAssenteTurno(r.codice))
+      // un sostituto assente: il posto e gia nell elenco con chi copriva
+      .filter((r) => {
+        const chi = _pianoCopriva(r);
+        return (
+          !chi || !righe.some((y) => y.collaboratore === chi && y.data === r.data && _pianoCodiceAssenteTurno(y.codice))
+        );
+      })
+      .map((r) => ({
+        nome: r.collaboratore,
+        data: String(r.data).substring(0, 10),
+        codice: _pianoSiglaSottoMalattia(r),
+        ass: r.codice === 'ASS', // assenza in attesa di certificato
+      }))
+      .filter((x) => x.codice && _pianoTurnoInfo(x.codice))
+      .filter((x) => !_pianoChiCopre(righe, x.nome, x.data, x.codice) && !_pianoPostoPieno(x.data, x.codice))
+      .sort((a, b) => (a.data < b.data ? -1 : a.data > b.data ? 1 : a.nome.localeCompare(b.nome)))
+  );
 }
 // apre Sostituisci chi e in malattia gia compilata (settore e mese del collaboratore) e
 // cerca subito i sostituti. ass: null = malattia, { codice: 'ND', nota } = non disponibilita
@@ -2284,7 +2311,14 @@ async function _copCercaMese(nome, tratto, simulate) {
   // contavano solo le ore dei turni: chi era al 60% o in vacanza sembrava sempre il piu scarico
   Object.keys(oreMese).forEach((n) => {
     const l = _pianoLimitiOre(n, _nGiorniMese);
-    oreMese[n] -= l.obiettivo != null ? l.obiettivo : ((l.min || 0) + (l.max || 0)) / 2;
+    // ausiliario senza regole di ore: l 80% di un tempo pieno, come di norma
+    const senza = l.min == null && l.max == null;
+    oreMese[n] -=
+      l.obiettivo != null
+        ? l.obiettivo
+        : senza
+          ? (_nGiorniMese / 7) * _pianoOreSett * 0.8
+          : ((l.min || 0) + (l.max || 0)) / 2;
   });
   const maxCons = parseInt(_pianoRegolaVal('max_consecutivi')) || 5;
   const minRiposo = parseFloat(_pianoRegolaVal('min_riposo_ore')) || 11;
@@ -2309,7 +2343,13 @@ async function _copCercaMese(nome, tratto, simulate) {
   // coprire una malattia e l ultima scelta, non un divieto
   const nuoveDi = (n) => _pianoViolazioniNuove(base[n] || new Set(), chiaviDi(n));
   const soloEccezione = (k) => k.includes('almeno # riposi a settimana');
-  const regolaOk = (n) => nuoveDi(n).every(soloEccezione);
+  const eccezioni = new Set(); // chi, nell ultima prova, resta con un solo riposo
+  const regolaOk = (n) => {
+    const v = nuoveDi(n);
+    const ok = v.every(soloEccezione);
+    if (ok && v.length) eccezioni.add(n);
+    return ok;
+  };
   // cella che si puo dare a un sostituto: vuota o un riposo non riservato. Restano fuori
   // vacanze, compleanno, celle con motivo e le C/WD che il programma ha messo protette
   // attorno alle vacanze (generate e protette); le C importate o scritte a mano si usano.
@@ -2460,13 +2500,15 @@ async function _copCercaMese(nome, tratto, simulate) {
         const cx = cella[x + '|' + g] || '';
         return cx && cx !== cod && _pianoTurnoInfo(cx) && !eRiservata(rigaDi[x + '|' + g]);
       });
+      // null = non va; altrimenti l elenco di chi resterebbe con un solo riposo
       const prova = (muta) => {
+        eccezioni.clear();
         const prima = Object.keys(muta).map((k) => [k, cella[k]]);
         Object.keys(muta).forEach((k) => (cella[k] = muta[k]));
         const ok = [...new Set(Object.keys(muta).map((k) => k.split('|')[0]))].every((n) => n === nome || regolaOk(n));
         const acc = ok && accompagnamentoOkSost(g);
         prima.forEach(([k, v]) => (v === undefined ? delete cella[k] : (cella[k] = v)));
-        return ok && acc;
+        return ok && acc ? [...eccezioni] : null;
       };
       const liberiPer = {}; // turno da ricoprire -> colleghi liberi idonei, dal meno carico
       for (const x of chiLavora) {
@@ -2479,8 +2521,18 @@ async function _copCercaMese(nome, tratto, simulate) {
           // libero di quel settore
           if (!_pianoRepartiAmmessi().includes(settX)) continue; // un piano che non puo modificare
           const y = await _copLiberoAltrove(settX, dstr, cx, x, nome, simulate);
-          if (y && prova({ [x + '|' + g]: cod, [nome + '|' + g]: 'M' }))
-            posti.push({ x: x, y: y.nome, cod: cx, era: y.era, settore: settX, riga: y.riga, p: 5000 + (y.ore || 0) });
+          const ecc = y && prova({ [x + '|' + g]: cod, [nome + '|' + g]: 'M' });
+          if (ecc)
+            posti.push({
+              x: x,
+              y: y.nome,
+              cod: cx,
+              era: y.era,
+              settore: settX,
+              riga: y.riga,
+              ecc: ecc,
+              p: 5000 + (y.ore || 0) + (ecc.length ? 1e7 : 0),
+            });
           continue;
         }
         const tx = _pianoTurnoInfo(cx);
@@ -2493,26 +2545,45 @@ async function _copCercaMese(nome, tratto, simulate) {
               p: (oreMese[y] || 0) + consecFinoA(y, g) * 10 + (_pianoSoloSeServe(y, cx) ? 1e6 : 0),
             }))
             .sort((a, b) => a.p - b.p));
+        let conEcc = null;
         for (const y of lib) {
           if (y.n === x) continue;
-          if (prova({ [x + '|' + g]: cod, [y.n + '|' + g]: cx, [nome + '|' + g]: 'M' })) {
-            posti.push({ x: x, y: y.n, cod: cx, era: cella[y.n + '|' + g] || '', settore: '', p: y.p });
+          const ecc = prova({ [x + '|' + g]: cod, [y.n + '|' + g]: cx, [nome + '|' + g]: 'M' });
+          if (!ecc) continue;
+          const posto = { x: x, y: y.n, cod: cx, era: cella[y.n + '|' + g] || '', settore: '', ecc: ecc, p: y.p };
+          if (!ecc.length) {
+            posti.push(posto);
+            conEcc = null;
             break;
           }
+          posto.p += 1e7;
+          if (!conEcc) conEcc = posto;
         }
+        if (conEcc) posti.push(conEcc);
       }
       posti.sort((a, b) => a.p - b.p);
       const s = posti.find((x) => x.x === scelto) || posti[0];
       if (s) {
         migliore = s.x;
-        catena = { tipo: 'posto', g1: g, turnoX: s.cod, con: s.y, eraCon: s.era, settore: s.settore, riga: s.riga };
+        catena = {
+          tipo: 'posto',
+          g1: g,
+          turnoX: s.cod,
+          con: s.y,
+          eraCon: s.era,
+          settore: s.settore,
+          riga: s.riga,
+          ecc: s.ecc,
+        };
       }
     }
     // SOLUZIONE A CATENA: nessun candidato diretto. Provo a liberare chi
     // avrebbe il giorno libero ma e' bloccato dal turno del giorno prima
     // (es. notte): quel turno si scambia con un collega o passa a un terzo,
     // sempre rispettando idoneita', riposo 11h e consecutivi.
-    if (!migliore) {
+    // prima senza eccezioni ai due riposi settimanali, poi (seconda passata) anche con
+    for (const conEccezioni of [false, true]) {
+      if (migliore) break;
       for (const x of nomi) {
         if (catena) break;
         if (x === nome) continue;
@@ -2561,13 +2632,19 @@ async function _copCercaMese(nome, tratto, simulate) {
           cella[z + '|' + (g - 1)] = codP;
           cella[x + '|' + g] = cod; // x copre la malattia il giorno g
           cella[nome + '|' + g] = 'M'; // il malato esce dal gruppo
-          const ok = regolaOk(x) && regolaOk(z) && accompagnamentoOkSost(g) && accompagnamentoOkSost(g - 1);
+          eccezioni.clear();
+          const ok =
+            regolaOk(x) &&
+            regolaOk(z) &&
+            (conEccezioni || !eccezioni.size) &&
+            accompagnamentoOkSost(g) &&
+            accompagnamentoOkSost(g - 1);
           cella[x + '|' + (g - 1)] = s1;
           cella[z + '|' + (g - 1)] = s2;
           cella[x + '|' + g] = sG;
           cella[nome + '|' + g] = sMal;
           if (ok) {
-            catena = { tipo: 'scambio', g1: g - 1, turnoX: codP, con: z, turnoCon: codS };
+            catena = { tipo: 'scambio', g1: g - 1, turnoX: codP, con: z, turnoCon: codS, ecc: [...eccezioni] };
             break;
           }
         }
@@ -2587,13 +2664,26 @@ async function _copCercaMese(nome, tratto, simulate) {
             cella[x + '|' + (g - 1)] = 'C'; // x liberato il giorno prima
             cella[x + '|' + g] = cod; // x copre la malattia
             cella[nome + '|' + g] = 'M'; // il malato esce dal gruppo
-            const ok = regolaOk(y) && regolaOk(x) && accompagnamentoOkSost(g) && accompagnamentoOkSost(g - 1);
+            eccezioni.clear();
+            const ok =
+              regolaOk(y) &&
+              regolaOk(x) &&
+              (conEccezioni || !eccezioni.size) &&
+              accompagnamentoOkSost(g) &&
+              accompagnamentoOkSost(g - 1);
             cella[y + '|' + (g - 1)] = sy;
             cella[x + '|' + (g - 1)] = sx1;
             cella[x + '|' + g] = sxG;
             cella[nome + '|' + g] = sMal2;
             if (ok) {
-              catena = { tipo: 'riassegna', g1: g - 1, turnoX: codP, con: y, eraCon: cella[y + '|' + (g - 1)] || '' };
+              catena = {
+                tipo: 'riassegna',
+                g1: g - 1,
+                turnoX: codP,
+                con: y,
+                eraCon: cella[y + '|' + (g - 1)] || '',
+                ecc: [...eccezioni],
+              };
               break;
             }
           }
@@ -2629,7 +2719,8 @@ async function _copCercaMese(nome, tratto, simulate) {
         sostituto: migliore,
         era: cella[migliore + '|' + g] || '',
         catena: catena,
-        unRiposo: !catena && !!unRiposo[migliore],
+        // chi resterebbe con un solo riposo quella settimana (direttiva 16-007: due, salvo eccezioni)
+        unRiposo: catena ? catena.ecc || [] : unRiposo[migliore] ? [migliore] : [],
         // chi altro andrebbe bene: si sceglie dalla finestra
         altri: (diretti.length ? diretti.map((x) => x.n) : posti.map((x) => x.x)).slice(0, 8),
       });
@@ -2757,8 +2848,10 @@ function _copMostra(nome, parti) {
             : escP(d.sostituto)) +
           _copEtichettaSettore(d.sostituto) +
           (d.era ? ' <span style="color:var(--muted);font-weight:400">(era ' + escP(d.era) + ')</span>' : '') +
-          (d.unRiposo
-            ? '<div style="font-weight:400;color:var(--c-rosso,#c0392b);font-size:var(--fs-sm,.8125rem)">Avrebbe un solo giorno di riposo in quella settimana: la direttiva 16-007 ne chiede due, salvo eccezioni</div>'
+          ((d.unRiposo || []).length
+            ? '<div style="font-weight:400;color:var(--c-rosso,#c0392b);font-size:var(--fs-sm,.8125rem)">Un solo giorno di riposo in quella settimana per ' +
+              escP(d.unRiposo.join(', ')) +
+              ': la direttiva 16-007 ne chiede due, salvo eccezioni</div>'
             : '') +
           // jolly chiamato che non e disponibile: ND con commento e nuova ricerca
           (_pianoEJolly(d.sostituto)
@@ -2971,7 +3064,13 @@ async function stampaPropostaCopertura() {
       .map((d) => [
         String(d.g).padStart(2, '0') + '.' + d.ym.substring(5, 7),
         d.salta ? '-' : d.codice + (d.orari ? ' ' + d.orari : ''),
-        d.salta ? d.salta : d.scoperto ? 'NESSUN SOSTITUTO' : d.sostituto + (d.era ? ' (era ' + d.era + ')' : ''),
+        d.salta
+          ? d.salta
+          : d.scoperto
+            ? 'NESSUN SOSTITUTO'
+            : d.sostituto +
+              (d.era ? ' (era ' + d.era + ')' : '') +
+              ((d.unRiposo || []).length ? '\nUn solo riposo in settimana: ' + d.unRiposo.join(', ') : ''),
         d.catena ? _copDescCatena(d) : '',
       ]),
     headStyles: { fillColor: [26, 74, 122], fontSize: 8 },

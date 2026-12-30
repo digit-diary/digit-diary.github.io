@@ -3579,6 +3579,13 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
   // malattie, congedi non pagati e giorni dopo la fine del rapporto: non assegnabili
   await pausaB();
   const malattie = Object.assign(_pianoMalattieMese(ym), _pianoAssenzeMese(ym), _pianoCnpMese(ym), _pianoFineMese(ym));
+  const soloAssenza = {};
+  {
+    const altre = Object.assign({}, _pianoMalattieMese(ym), _pianoCnpMese(ym), _pianoFineMese(ym));
+    Object.keys(_pianoAssenzeMese(ym)).forEach((k) => {
+      if (!altre[k]) soloAssenza[k] = true;
+    });
+  }
   // solo le malattie del Diario (nome minuscolo|data): nei giorni vuoti diventano M
   const malDiario = {};
   Object.keys(_pianoMalattieMese(ym)).forEach((k) => {
@@ -3656,7 +3663,12 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
     const pct = _pianoPercMese(n, ym);
     obiettivo[n] = _pianoObiettivoConSaldo(n, (_pianoGgDovuti(n, ym) / 7) * _pianoOreSett * pct, nGiorni);
   });
-  const gapOre = (n) => (obiettivo[n] || 0) - (oreMese[n] || 0);
+  // FESTIVI LAVORATI IN QUESTO MESE: il loro CGF si scrive alla fine della bozza, ma le sue ore si
+  // tengono da parte. Si conta dalle celle di adesso (un turno spostato si porta dietro la riserva)
+  // e solo i CGF che si potranno scrivere: credito rimasto e massimo al mese
+  const oreConRiserva = (n, festivoInPiu) => (oreMese[n] || 0) + (cgfDaScrivere ? cgfDaScrivere(n, festivoInPiu) : 0);
+  let cgfDaScrivere = null; // pronta quando si conoscono i CGF arretrati
+  const gapOre = (n) => (obiettivo[n] || 0) - oreConRiserva(n);
   // GIORNI GARANTITI (Fase 2 Tavoli, 19/11/2026): giorni JS in cui la persona ha la precedenza
   // (es. i jolly con venerdi, sabato e domenica sicuri); il resto come sempre
   const garantitoIl = (n, dowG) => {
@@ -3908,20 +3920,33 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
     fabbTot: fabbTot,
     chiusi: giorniChiusi,
   };
-  // ORE DEI CGF (31/12/2026): contano subito nelle ore del mese, altrimenti a fine bozza chi ha un
-  // CGF supera il massimo. Un festivo lavorato in questo mese tiene da parte le ore del suo CGF
-  // (riservaCgf), che si scrive alla fine
+  // ORE DEI CGF (31/12/2026): contano nelle ore del mese appena scritti, altrimenti a fine bozza chi
+  // ha un CGF supera il massimo
   const oreCgf = (n) =>
     _pianoOreSpecialeDelGiorno(
       { codice: 'CGF', collaboratore: n, data: ym + '-01' },
       _pianoCodiceInfo('CGF'),
       _pianoCollabInfo(n) || {},
     ) || 0;
-  const riservaCgf = {};
+  const giorniFestivi = [];
+  for (let g = 1; g <= nGiorni; g++) if (festiviCgf.has(ym + '-' + String(g).padStart(2, '0'))) giorniFestivi.push(g);
+  const maxCgfMese = parseInt(_pianoRegolaVal('cgf_max_mese'));
+  cgfDaScrivere = (n, festivoInPiu) => {
+    if (!giorniFestivi.length || !contoCgf[n]) return 0;
+    let lavorati = festivoInPiu ? 1 : 0;
+    giorniFestivi.forEach((g) => {
+      const c = cella[n + '|' + g];
+      if (c && _pianoTurnoInfo(c) && !malattie[n + '|' + ym + '-' + String(g).padStart(2, '0')]) lavorati++;
+    });
+    if (!lavorati) return 0;
+    let scritti = 0;
+    for (let g = 1; g <= nGiorni; g++) if (cella[n + '|' + g] === 'CGF') scritti++;
+    const posto = maxCgfMese > 0 ? Math.max(0, maxCgfMese - scritti) : 99;
+    return Math.min(Math.max(0, contoCgf[n].resta + lavorati - scritti), posto, lavorati) * oreCgf(n);
+  };
   const scriviCgf = (n, giorni) => {
     giorni.forEach((g) => {
-      if (riservaCgf[n] > 0) riservaCgf[n]--;
-      else oreMese[n] = (oreMese[n] || 0) + oreCgf(n);
+      oreMese[n] = (oreMese[n] || 0) + oreCgf(n);
       nuove.push({
         collaboratore: n,
         data: ym + '-' + String(g).padStart(2, '0'),
@@ -4275,7 +4300,8 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
           limN.obiettivo != null && !limN.jolly && !passataFinale
             ? Math.min(limN.max, Math.max(limN.max - (_pianoYtdMap[n] || 0), limN.min != null ? limN.min : 0))
             : limN.max;
-        if ((oreMese[n] || 0) + (oreDelta || 0) + (parseFloat(t.durata_ore) || 0) > maxEff) return false;
+        const festivoNuovo = festiviCgf.has(dstr) && !_pianoTurnoInfo(cella[n + '|' + g] || '');
+        if (oreConRiserva(n, festivoNuovo) + (oreDelta || 0) + (parseFloat(t.durata_ore) || 0) > maxEff) return false;
       }
     }
     // accompagnamento: nei gruppi indicati non puo essere il primo/solo
@@ -4556,7 +4582,7 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
             // le loro ore, i jolly coprono i buchi. Prima i fissi sotto il loro obiettivo,
             // poi i jolly sotto l 80%, poi i fissi gia arrivati (fino al loro massimo),
             // per ultimi i jolly oltre l 80% (solo se serve). WD = deve lavorare: prima.
-            const quota = (n) => (obiettivo[n] > 0 ? (oreMese[n] || 0) / obiettivo[n] : 9);
+            const quota = (n) => (obiettivo[n] > 0 ? oreConRiserva(n) / obiettivo[n] : 9);
             const classe = (n, j) => (cella[n + '|' + g] === 'WD' ? -1 : gapOre(n) > 0 ? (j ? 1 : 0) : j ? 3 : 2);
             const chiave = (n) => {
               const infoK = _pianoCollabInfo(n) || {};
@@ -4634,10 +4660,6 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
             assegnatiRun.add(scelto + '|' + g);
             registraAssegnazione(scelto, f.turno_codice, g);
             oreMese[scelto] = (oreMese[scelto] || 0) + (parseFloat(t.durata_ore) || 0);
-            if (festiviCgf.has(dstr) && contoCgf[scelto]) {
-              riservaCgf[scelto] = (riservaCgf[scelto] || 0) + 1;
-              oreMese[scelto] += oreCgf(scelto);
-            }
             if (eraWd && rigaDi[scelto + '|' + g]) {
               sostituzioniWd.push({ id: rigaDi[scelto + '|' + g].id, codice: f.turno_codice });
             } else {
@@ -4858,8 +4880,8 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
           .sort((x, y) => {
             const jx = (_pianoCollabInfo(x) || {}).is_jolly ? 1 : 0;
             const jy = (_pianoCollabInfo(y) || {}).is_jolly ? 1 : 0;
-            const qx = obiettivo[x] > 0 ? (oreMese[x] || 0) / obiettivo[x] : 9;
-            const qy = obiettivo[y] > 0 ? (oreMese[y] || 0) / obiettivo[y] : 9;
+            const qx = obiettivo[x] > 0 ? oreConRiserva(x) / obiettivo[x] : 9;
+            const qy = obiettivo[y] > 0 ? oreConRiserva(y) / obiettivo[y] : 9;
             return jy - jx || qy - qx;
           });
         let fatto = false;
@@ -4960,7 +4982,7 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
       const j = (_pianoCollabInfo(n) || {}).is_jolly ? 1 : 0;
       return gapOre(n) > 0 ? j : 2 + j;
     };
-    const quotaFine = (n) => (obiettivo[n] > 0 ? (oreMese[n] || 0) / obiettivo[n] : 9);
+    const quotaFine = (n) => (obiettivo[n] > 0 ? oreConRiserva(n) / obiettivo[n] : 9);
     for (const sc of scopertiFinali.slice()) {
       await pausaB();
       const cand = nomi
@@ -5456,7 +5478,8 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
           });
           continue;
         }
-        if (malattie[n + '|' + dstrG]) continue;
+        // assenza in attesa di certificato su un giorno senza turno: resta il C
+        if (malattie[n + '|' + dstrG] && !soloAssenza[n + '|' + dstrG]) continue;
         cella[n + '|' + g] = 'C';
         // COMPLEANNO: il congedo di quel giorno porta la nota, cosi' si vede
         // subito nel piano e nel briefing (la data di nascita e' in scheda)

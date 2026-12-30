@@ -1263,6 +1263,7 @@ function _briefFoto() {
     righe: _briefState.righe,
     cdManuale: !!_briefState.cdManuale,
     orari: _briefOrariSpeciali(),
+    piano: _briefState.piano || null, // tornando indietro torna anche l avviso «il piano e cambiato»
     pause: _briefState.pause && _briefState.pause.contenuto ? _briefState.pause.contenuto : null,
   });
 }
@@ -1316,6 +1317,7 @@ async function _briefApplicaFoto(json) {
   _briefState.righe = f.righe;
   _briefState.cdManuale = f.cdManuale;
   _briefState.orari = f.orari || {};
+  _briefState.piano = f.piano || null;
   clearTimeout(_briefSaveTimer);
   await briefSalvaBriefing();
   // pause: si riportano come erano (anche generate o eliminate)
@@ -2231,39 +2233,79 @@ async function briefAggiornaNomi() {
   _briefRicorda();
   const attese = {};
   _briefComponi(st.pianoRighe).forEach((r) => (attese[r.nomeFull] = r));
-  // dal piano arrivano nome, turno, orario e colore; il resto della riga (cassa, note) resta
+  // dal piano arrivano nome, turno, orario e colore; il resto della riga (note) resta. Il numero di
+  // cassa e del TURNO, non della persona: segue il turno
   const DAL_PIANO = ['nome', 'nomeFull', 'turno', 'oi', 'of', 'col', 'fm'];
-  const metti = (riga, nome) => DAL_PIANO.forEach((k) => (riga[k] = attese[nome][k]));
+  const casse = {}; // turno -> numeri di cassa lasciati liberi
+  const toccate = new Set();
+  const lascia = (riga) => {
+    if (toccate.has(riga)) return;
+    toccate.add(riga);
+    if (riga.cd) (casse[riga.turno] = casse[riga.turno] || []).push(riga.cd);
+    riga.cd = '';
+  };
+  const metti = (riga, nome) => {
+    lascia(riga);
+    DAL_PIANO.forEach((k) => (riga[k] = attese[nome][k]));
+  };
   const nuovi = cambi.filter((x) => x.a && !st.righe.some((r) => r.nomeFull === x.nome));
   const prendi = (turno) => {
     const i = nuovi.findIndex((x) => x.a === turno);
     return i < 0 ? null : nuovi.splice(i, 1)[0].nome;
   };
   const via = [];
-  cambi.forEach((x) => {
-    st.righe
-      .filter((r) => r.nomeFull === x.nome)
-      .forEach((r) => {
-        const turno = r.turno;
-        const altro = x.a && turno === x.a ? null : prendi(turno);
-        if (altro) {
-          metti(r, altro);
-          if (x.a) nuovi.push(x); // ha cambiato turno: la sua riga e del collega, lui si aggiunge
-        } else if (x.a) metti(r, x.nome);
-        else via.push(r);
-      });
-  });
+  const postoVuoto = (turno) =>
+    st.righe.find(
+      (r) => !r.nomeFull && String(r.nome).trim().toUpperCase() === 'XXX' && r.turno === turno && !via.includes(r),
+    );
+  const sue = cambi.map((x) => ({ x: x, righe: st.righe.filter((r) => r.nomeFull === x.nome) }));
+  sue.forEach((c) =>
+    c.righe.forEach((r) => {
+      const altro = c.x.a && r.turno === c.x.a ? null : prendi(r.turno);
+      if (altro) {
+        metti(r, altro);
+        if (c.x.a) nuovi.push(c.x); // ha cambiato turno: la sua riga e del collega, lui si aggiunge
+      } else if (c.x.a) {
+        // passa su un posto vuoto (XXX) del turno nuovo: quella riga non serve piu
+        const vuoto = postoVuoto(c.x.a);
+        metti(r, c.x.nome);
+        if (vuoto) {
+          lascia(vuoto);
+          via.push(vuoto);
+        }
+      } else {
+        lascia(r);
+        via.push(r);
+      }
+    }),
+  );
   st.righe = st.righe.filter((r) => !via.includes(r));
   // i posti XXX dello stesso turno si riempiono, gli altri nuovi si aggiungono
-  let aggiunte = false;
   nuovi.forEach((x) => {
-    const posto = st.righe.find((r) => !r.nomeFull && String(r.nome).trim().toUpperCase() === 'XXX' && r.turno === x.a);
+    const posto = postoVuoto(x.a);
     if (posto) return metti(posto, x.nome);
-    st.righe.push(Object.assign({}, attese[x.nome]));
-    aggiunte = true;
+    const riga = Object.assign({}, attese[x.nome]);
+    toccate.add(riga);
+    st.righe.push(riga);
   });
+  const primaScoperti = new Set(st.righe);
   await _briefAggiungiScoperti(st.righe, _briefData);
-  if (aggiunte) _briefOrdina(st.righe);
+  st.righe.forEach((r) => {
+    if (!primaScoperti.has(r)) toccate.add(r);
+    if (toccate.has(r) && !r.cd && (casse[r.turno] || []).length) r.cd = casse[r.turno].shift();
+  });
+  // cognomi uguali: si distinguono di nuovo (non quelli riscritti a mano)
+  const base = (r) => _cognomeDi(r.nomeFull).toUpperCase();
+  const legate = st.righe.filter(
+    (r) =>
+      r.nomeFull &&
+      String(r.nome || '')
+        .toUpperCase()
+        .startsWith(base(r)),
+  );
+  legate.forEach((r) => (r.nome = base(r)));
+  _briefNomiDistinti(legate);
+  _briefOrdina(st.righe);
   st.piano = _briefFotoPiano(st);
   await briefSalvaBriefing();
   logAzione(
