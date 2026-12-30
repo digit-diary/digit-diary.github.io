@@ -4930,12 +4930,12 @@ body.dark-theme .piano-fisse3 td:nth-child(-n + 3) {
 }
 
 /* ===== IMPOSTAZIONI · componenti uniformi (una sola lingua visiva) ===== */
-:is(#page-impostazioni, #piano-config.imp-pagina) .settings-section {
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .settings-section {
   padding: 22px 26px 24px;
   border-left: 3px solid var(--line);
   border-radius: 3px;
 }
-:is(#page-impostazioni, #piano-config.imp-pagina) .sez-head {
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .sez-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -4944,26 +4944,26 @@ body.dark-theme .piano-fisse3 td:nth-child(-n + 3) {
   padding-bottom: 12px;
   border-bottom: 1px solid var(--line);
 }
-:is(#page-impostazioni, #piano-config.imp-pagina) .sez-head h4 {
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .sez-head h4 {
   margin: 0 0 4px;
   padding: 0;
   border: 0;
   font-size: var(--fs-lg);
 }
-:is(#page-impostazioni, #piano-config.imp-pagina) .sez-desc {
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .sez-desc {
   margin: 0;
   color: var(--muted);
   font-size: var(--fs-md);
   line-height: 1.45;
   max-width: 860px;
 }
-:is(#page-impostazioni, #piano-config.imp-pagina) .sez-desc a {
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .sez-desc a {
   color: var(--accent2);
 }
-:is(#page-impostazioni, #piano-config.imp-pagina) .sez-azione {
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .sez-azione {
   flex-shrink: 0;
 }
-:is(#page-impostazioni, #piano-config.imp-pagina) .sez-sottotitolo {
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .sez-sottotitolo {
   margin: 18px 0 6px;
   font-size: var(--fs-xs);
   letter-spacing: 0.14em;
@@ -4971,25 +4971,25 @@ body.dark-theme .piano-fisse3 td:nth-child(-n + 3) {
   color: var(--muted);
   font-weight: 700;
 }
-:is(#page-impostazioni, #piano-config.imp-pagina) .sez-stato {
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .sez-stato {
   margin: 8px 0 0;
   font-size: var(--fs-sm);
   color: var(--muted);
 }
-:is(#page-impostazioni, #piano-config.imp-pagina) .sez-stato:empty {
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .sez-stato:empty {
   display: none;
 }
-:is(#page-impostazioni, #piano-config.imp-pagina) .sez-box {
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .sez-box {
   margin-top: 12px;
   padding: 12px 16px;
   background: var(--paper2);
   border-radius: 3px;
 }
-:is(#page-impostazioni, #piano-config.imp-pagina) .sez-azioni-riga {
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .sez-azioni-riga {
   margin-bottom: 12px;
 }
 /* moduli di inserimento: campi allineati, sfondo leggero */
-:is(#page-impostazioni, #piano-config.imp-pagina) .sez-form {
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .sez-form {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
@@ -4999,12 +4999,12 @@ body.dark-theme .piano-fisse3 td:nth-child(-n + 3) {
   background: var(--paper2);
   border-radius: 3px;
 }
-:is(#page-impostazioni, #piano-config.imp-pagina) .sez-form .field {
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .sez-form .field {
   flex: 1 1 180px;
   min-width: 160px;
   margin: 0;
 }
-:is(#page-impostazioni, #piano-config.imp-pagina) .sez-form .field label {
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .sez-form .field label {
   font-size: var(--fs-xs);
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -5012,10 +5012,10 @@ body.dark-theme .piano-fisse3 td:nth-child(-n + 3) {
   margin-bottom: 4px;
   display: block;
 }
-:is(#page-impostazioni, #piano-config.imp-pagina) .sez-form input[type='text'],
-:is(#page-impostazioni, #piano-config.imp-pagina) .sez-form input[type='password'],
-:is(#page-impostazioni, #piano-config.imp-pagina) .sez-form input[type='number'],
-:is(#page-impostazioni, #piano-config.imp-pagina) .sez-form select {
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .sez-form input[type='text'],
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .sez-form input[type='password'],
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .sez-form input[type='number'],
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .sez-form select {
   width: 100%;
   padding: 9px 10px;
   border: 1px solid var(--line);
@@ -5025,10 +5025,10 @@ body.dark-theme .piano-fisse3 td:nth-child(-n + 3) {
   font: inherit;
   font-size: var(--fs-md);
 }
-:is(#page-impostazioni, #piano-config.imp-pagina) .sez-form input[type='number'] {
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .sez-form input[type='number'] {
   max-width: 160px;
 }
-:is(#page-impostazioni, #piano-config.imp-pagina) .sez-form input[type='color'] {
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .sez-form input[type='color'] {
   width: 46px;
   height: 38px;
   padding: 2px;
@@ -5039,30 +5039,30 @@ body.dark-theme .piano-fisse3 td:nth-child(-n + 3) {
 }
 /* pulsanti delle Impostazioni: dal sistema unico in fondo al file (v440) */
 /* righe degli elenchi */
-:is(#page-impostazioni, #piano-config.imp-pagina) .tipo-list {
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .tipo-list {
   gap: 6px;
 }
-:is(#page-impostazioni, #piano-config.imp-pagina) .tipo-item,
-:is(#page-impostazioni, #piano-config.imp-pagina) .collab-riga {
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .tipo-item,
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .collab-riga {
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 3px;
   padding: 9px 12px;
   gap: 10px;
 }
-:is(#page-impostazioni, #piano-config.imp-pagina) .tipo-item:hover,
-:is(#page-impostazioni, #piano-config.imp-pagina) .collab-riga:hover {
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .tipo-item:hover,
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .collab-riga:hover {
   border-color: #b8aa95;
 }
-:is(#page-impostazioni, #piano-config.imp-pagina) .tipo-item .tipo-item-name {
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .tipo-item .tipo-item-name {
   font-size: var(--fs-base);
 }
-:is(#page-impostazioni, #piano-config.imp-pagina) .tipo-item-default {
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .tipo-item-default {
   font-weight: 400;
 }
-:is(#page-impostazioni, #piano-config.imp-pagina) .tipo-item select,
-:is(#page-impostazioni, #piano-config.imp-pagina) .tipo-item input[type='text'],
-:is(#page-impostazioni, #piano-config.imp-pagina) .tipo-item input[type='number'] {
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .tipo-item select,
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .tipo-item input[type='text'],
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .tipo-item input[type='number'] {
   padding: 5px 8px;
   border: 1px solid var(--line);
   border-radius: 2px;
@@ -5071,13 +5071,13 @@ body.dark-theme .piano-fisse3 td:nth-child(-n + 3) {
   font: inherit;
   font-size: var(--fs-md);
 }
-:is(#page-impostazioni, #piano-config.imp-pagina) .settings-btn-row {
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .settings-btn-row {
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
 }
 /* visibilita e permessi: riga compatta per voce */
-:is(#page-impostazioni, #piano-config.imp-pagina) .vis-riga {
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .vis-riga {
   display: grid;
   grid-template-columns: minmax(200px, 1fr) 220px;
   gap: 8px 16px;
@@ -5088,11 +5088,11 @@ body.dark-theme .piano-fisse3 td:nth-child(-n + 3) {
   border-radius: 3px;
   margin-bottom: 6px;
 }
-:is(#page-impostazioni, #piano-config.imp-pagina) .vis-riga .vis-nome {
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .vis-riga .vis-nome {
   font-weight: 600;
   font-size: var(--fs-md);
 }
-:is(#page-impostazioni, #piano-config.imp-pagina) .vis-riga select {
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .vis-riga select {
   width: 100%;
   padding: 6px 8px;
   border: 1px solid var(--line);
@@ -5102,7 +5102,7 @@ body.dark-theme .piano-fisse3 td:nth-child(-n + 3) {
   font: inherit;
   font-size: var(--fs-md);
 }
-:is(#page-impostazioni, #piano-config.imp-pagina) .vis-ops {
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .vis-ops {
   grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
@@ -5111,14 +5111,14 @@ body.dark-theme .piano-fisse3 td:nth-child(-n + 3) {
   background: var(--paper2);
   border-radius: 3px;
 }
-:is(#page-impostazioni, #piano-config.imp-pagina) .vis-ops label {
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .vis-ops label {
   display: flex;
   align-items: center;
   gap: 4px;
   font-size: var(--fs-sm);
   cursor: pointer;
 }
-:is(#page-impostazioni, #piano-config.imp-pagina) .vis-gruppo {
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .vis-gruppo {
   margin: 20px 0 8px;
   font-size: var(--fs-xs);
   letter-spacing: 0.14em;
@@ -5126,10 +5126,10 @@ body.dark-theme .piano-fisse3 td:nth-child(-n + 3) {
   color: var(--muted);
   font-weight: 700;
 }
-:is(#page-impostazioni, #piano-config.imp-pagina) .vis-gruppo:first-of-type {
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .vis-gruppo:first-of-type {
   margin-top: 0;
 }
-:is(#page-impostazioni, #piano-config.imp-pagina) .prof-riga {
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .prof-riga {
   display: grid;
   grid-template-columns: minmax(180px, 1fr) 260px;
   gap: 10px;
@@ -5140,7 +5140,7 @@ body.dark-theme .piano-fisse3 td:nth-child(-n + 3) {
   border-radius: 3px;
   margin-bottom: 6px;
 }
-:is(#page-impostazioni, #piano-config.imp-pagina) .prof-riga select {
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .prof-riga select {
   padding: 6px 8px;
   border: 1px solid var(--line);
   border-radius: 2px;
@@ -5150,11 +5150,11 @@ body.dark-theme .piano-fisse3 td:nth-child(-n + 3) {
   font-size: var(--fs-md);
 }
 @media (max-width: 700px) {
-  :is(#page-impostazioni, #piano-config.imp-pagina) .vis-riga,
-  :is(#page-impostazioni, #piano-config.imp-pagina) .prof-riga {
+  :is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .vis-riga,
+  :is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .prof-riga {
     grid-template-columns: 1fr;
   }
-  :is(#page-impostazioni, #piano-config.imp-pagina) .sez-head {
+  :is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .sez-head {
     flex-direction: column;
   }
 }
@@ -6996,8 +6996,8 @@ body.dark-theme .btn-login:hover,
 body.dark-theme .finestra-ok:hover {
   filter: brightness(0.92);
 }
-:is(#page-impostazioni, #piano-config.imp-pagina) .btn-salva,
-:is(#page-impostazioni, #piano-config.imp-pagina) .btn-add-tipo {
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .btn-salva,
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .btn-add-tipo {
   margin: 0;
 }
 
@@ -7064,7 +7064,7 @@ body.dark-theme .finestra-ok:hover {
 .btn-pericolo,
 .btn-secondario.btn-pericolo,
 .btn-export.btn-pericolo,
-:is(#page-impostazioni, #piano-config.imp-pagina) .btn-del-tipo.pericolo {
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .btn-del-tipo.pericolo {
   background: var(--paper);
   color: var(--muted);
   border-color: var(--line-forte);
@@ -11434,16 +11434,16 @@ tr.org-passato td {
 }
 
 /* ===== v484 · IMPOSTAZIONI: elenco a sinistra, una sezione alla volta ===== */
-:is(#page-impostazioni.active, #piano-config.imp-pagina) {
+:is(#page-impostazioni.active, #piano-config.imp-pagina, .guida-radice.imp-pagina) {
   display: grid;
   grid-template-columns: 236px minmax(0, 1fr);
   gap: 0 20px;
   align-items: start;
 }
-:is(#page-impostazioni, #piano-config.imp-pagina) > * {
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) > * {
   grid-column: 2;
 }
-:is(#page-impostazioni, #piano-config.imp-pagina) > .imp-indice {
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) > .imp-indice {
   grid-column: 1;
   grid-row: 1 / span 30;
   position: sticky;
@@ -11456,7 +11456,7 @@ tr.org-passato td {
   box-shadow: var(--ombra-1);
   padding: 12px 10px;
 }
-:is(#page-impostazioni, #piano-config.imp-pagina) > .settings-section {
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) > .settings-section {
   margin: 0;
 }
 .imp-cerca {
@@ -11548,7 +11548,7 @@ tr.org-passato td {
   gap: 0 14px;
   margin-bottom: 12px;
 }
-:is(#page-impostazioni, #piano-config.imp-pagina) .prof-riga {
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .prof-riga {
   grid-template-columns: minmax(120px, 1fr) minmax(150px, 210px);
 }
 /* permessi: una riga per voce, una colonna per operatore */
@@ -11601,7 +11601,7 @@ tr.org-passato td {
   padding: 4px 8px;
   text-align: left;
 }
-:is(#page-impostazioni, #piano-config.imp-pagina) .vis-tabella .vis-chi select {
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .vis-tabella .vis-chi select {
   width: 122px;
   padding: 4px 6px;
   border: 1px solid var(--line);
@@ -11615,13 +11615,13 @@ tr.org-passato td {
   text-align: center;
   min-width: 62px;
 }
-:is(#page-impostazioni, #piano-config.imp-pagina) .vis-tabella tbody .vis-nome {
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .vis-tabella tbody .vis-nome {
   font-weight: 400;
 }
-:is(#page-impostazioni, #piano-config.imp-pagina) .vis-tabella .vis-riga {
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .vis-tabella .vis-riga {
   display: table-row;
 }
-:is(#page-impostazioni, #piano-config.imp-pagina) .vis-tabella .vis-riga[hidden],
+:is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .vis-tabella .vis-riga[hidden],
 .vis-tabella tbody[hidden],
 .vis-tabella tbody.chiuso:not(.cercando) .vis-riga {
   display: none;
@@ -11915,10 +11915,10 @@ tbody.chiuso .vis-gruppo-riga .icx {
   }
 }
 @media (max-width: 900px) {
-  :is(#page-impostazioni.active, #piano-config.imp-pagina) {
+  :is(#page-impostazioni.active, #piano-config.imp-pagina, .guida-radice.imp-pagina) {
     display: block !important;
   }
-  :is(#page-impostazioni, #piano-config.imp-pagina) > .imp-indice {
+  :is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) > .imp-indice {
     position: static;
     max-height: none;
     margin-bottom: 12px;
@@ -11947,7 +11947,7 @@ tbody.chiuso .vis-gruppo-riga .icx {
   .vis-tabella .vis-chi {
     padding: 4px 2px;
   }
-  :is(#page-impostazioni, #piano-config.imp-pagina) .vis-tabella .vis-chi select {
+  :is(#page-impostazioni, #piano-config.imp-pagina, .guida-radice.imp-pagina) .vis-tabella .vis-chi select {
     width: 84px;
     padding: 4px 2px;
   }
@@ -12593,4 +12593,69 @@ button.brief-nota,
   margin: 6px 0 0;
   font-size: var(--fs-sm);
   color: var(--muted);
+}
+
+/* ===== v496 · GUIDA: elenco a sinistra, un capitolo alla volta ===== */
+.guida-destra {
+  min-width: 0;
+}
+.guida-cap[data-fuori] {
+  display: none;
+}
+.guida-destra .guida-cap {
+  margin-top: 0;
+}
+.guida-destra .guida-cap:not([data-fuori]) ~ .guida-cap:not([data-fuori]) {
+  margin-top: 14px;
+}
+.guida-strumenti {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.guida-strumenti .guida-nota {
+  flex: 1 1 auto;
+  margin: 0;
+}
+.guida-strumenti select {
+  padding: 6px 8px;
+  border: 1px solid var(--line-forte);
+  border-radius: var(--r-1);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-sm);
+}
+.guida-destra .guida-cap-corpo {
+  padding: 18px 24px;
+  font-size: var(--fs-base);
+  line-height: 1.6;
+}
+.guida-destra .guida-riga {
+  max-width: 80ch;
+  margin: 0 0 12px;
+  padding-left: 18px;
+}
+.guida-dopo {
+  padding: 0 24px 18px;
+}
+.guida-nessuno {
+  padding: 14px;
+  color: var(--muted);
+}
+@media (max-width: 900px) {
+  .guida-radice .imp-indice .imp-cerca {
+    display: block;
+    margin-bottom: 8px;
+  }
+  .guida-strumenti {
+    flex-wrap: wrap;
+  }
+  .guida-strumenti .guida-nota {
+    flex-basis: 100%;
+  }
+  .guida-destra .guida-cap-corpo {
+    padding: 14px 16px;
+  }
 }

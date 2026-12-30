@@ -1034,70 +1034,119 @@ function renderGuidaHtml(area) {
   if (!cap.length)
     return '<div class="main-card"><div style="padding:16px">Nessuna guida disponibile per il tuo profilo.</div></div>';
   const idDi = (t) => 'guida-' + t.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-  const vai = (c) =>
-    'onclick="document.getElementById(\'' + idDi(c.titolo) + "').scrollIntoView({behavior:'smooth',block:'start'})\"";
   const gruppi = GUIDA_GRUPPI.map((g) => ({ ...g, cap: cap.filter((c) => _guidaGruppo(c) === g.id) })).filter(
     (g) => g.cap.length,
   );
-  const inizio = cap.find((c) => c.titolo === 'Da dove iniziare');
   const istr = _istrGuidaHtml();
+  // ELENCO A SINISTRA E UN CAPITOLO ALLA VOLTA (richiesta del titolare 29/12/2026, come le Impostazioni).
+  // Il capitolo aperto l ultima volta si riapre; con la ricerca si vedono a destra tutti quelli trovati
+  const ordine = gruppi.flatMap((g) => g.cap.map((c) => idDi(c.titolo)));
+  const ricordato = localStorage.getItem('guida_capitolo');
+  const aperto = ordine.includes(ricordato) ? ricordato : ordine[0];
+  const nomi = {};
+  gruppi.forEach((g) => g.cap.forEach((c) => (nomi[idDi(c.titolo)] = _guidaEtichetta(c, g.id))));
   let h =
-    '<div class="guida-radice"><div class="main-card guida-indice"><div class="card-header guida-testa"><span>Guida del programma</span><span class="guida-strumenti" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end;min-width:0;flex:1 1 auto"><input type="search" class="campo-cerca" placeholder="Cerca nella guida (es. CGF, malattia, pause)" aria-label="Cerca nella guida" oninput="guidaCerca(this)" autocomplete="off"><select class="guida-stampa-scelta" aria-label="Cosa stampare" title="Cosa stampare" style="padding:6px 8px;border:1px solid var(--line);border-radius:2px;background:var(--paper);color:var(--ink);font-size:var(--fs-sm,.8125rem);max-width:100%"><option value="tutta">Tutta la guida</option><option value="parte">Solo il capitolo aperto o la ricerca</option></select><button type="button" class="btn-export" onclick="guidaStampa(this)" title="Stampa su fogli A4 o salva in PDF" style="font-size:var(--fs-sm,.8125rem);padding:6px 12px;white-space:nowrap"><i class="icx icx-stampa"></i> Stampa guida</button></span></div><div class="guida-indice-corpo">' +
-    (inizio
-      ? '<button type="button" class="guida-inizio" data-cap="' +
-        idDi(inizio.titolo) +
-        '" ' +
-        vai(inizio) +
-        '><span class="guida-inizio-tit">È la prima volta? Parti da qui</span><span class="guida-inizio-sub">Da dove iniziare: come è fatto il programma, cosa si salva da solo, Annulla, ricerca e dimensione del testo</span></button>'
-      : '') +
-    istr.voce +
-    '<p class="guida-nota">Qui trovi solo gli argomenti che riguardano quello che puoi fare tu.</p>' +
+    '<div class="guida-radice imp-pagina"><nav class="imp-indice" aria-label="Capitoli della guida">' +
+    '<input type="search" class="imp-cerca" placeholder="Cerca nella guida..." aria-label="Cerca nella guida" oninput="guidaCerca(this)" autocomplete="off">' +
+    '<select class="imp-scegli" aria-label="Capitolo della guida" onchange="guidaMostra(this.value,this)">' +
+    '<option value="guida-istruzioni-del-settore" class="guida-istr-voce" hidden disabled>Istruzioni del settore</option>' +
     gruppi
-      .filter((g) => g.cap.some((c) => c !== inizio))
       .map(
         (g) =>
-          '<section class="guida-gruppo" data-gruppo="' +
-          g.id +
-          '"><h3 class="guida-gruppo-tit">' +
+          '<optgroup label="' +
           escP(g.titolo) +
-          '</h3><div class="guida-voci">' +
+          '">' +
           g.cap
-            .filter((c) => c !== inizio)
-            .map(
-              (c) =>
-                '<button type="button" class="guida-voce" data-cap="' +
-                idDi(c.titolo) +
-                '" ' +
-                vai(c) +
-                '>' +
-                escP(_guidaEtichetta(c, g.id)) +
-                '</button>',
-            )
+            .map((c) => {
+              const id = idDi(c.titolo);
+              return (
+                '<option value="' + id + '"' + (id === aperto ? ' selected' : '') + '>' + escP(nomi[id]) + '</option>'
+              );
+            })
             .join('') +
-          '</div></section>',
+          '</optgroup>',
       )
       .join('') +
-    '</div></div>' +
+    '</select><div class="imp-elenco">' +
+    istr.voce +
+    gruppi
+      .map(
+        (g) =>
+          '<div class="imp-gruppo"><div class="imp-gruppo-tit">' +
+          escP(g.titolo) +
+          '</div>' +
+          g.cap
+            .map((c) => {
+              const id = idDi(c.titolo);
+              return (
+                '<button type="button" class="imp-voce' +
+                (id === aperto ? ' attiva' : '') +
+                '" data-cap="' +
+                id +
+                '"' +
+                (id === aperto ? ' aria-current="page"' : '') +
+                ' onclick="guidaMostra(this.dataset.cap,this)">' +
+                escP(nomi[id]) +
+                '</button>'
+              );
+            })
+            .join('') +
+          '</div>',
+      )
+      .join('') +
+    '</div></nav><div class="guida-destra"><div class="guida-strumenti"><p class="guida-nota">Qui trovi solo gli argomenti che riguardano quello che puoi fare tu.</p>' +
+    '<select class="guida-stampa-scelta" aria-label="Cosa stampare" title="Cosa stampare"><option value="parte">Solo questo capitolo o la ricerca</option><option value="tutta">Tutta la guida</option></select>' +
+    '<button type="button" class="btn-export" onclick="guidaStampa(this)" title="Stampa su fogli A4 o salva in PDF"><i class="icx icx-stampa"></i> Stampa</button></div>' +
     istr.capitolo;
   gruppi.forEach((g) => {
-    h += '<h2 class="guida-sezione" data-gruppo="' + g.id + '">' + escP(g.titolo) + '</h2>';
     g.cap.forEach((c) => {
+      const id = idDi(c.titolo);
+      const dopo = ordine[ordine.indexOf(id) + 1];
       h +=
         '<div class="main-card guida-cap" id="' +
-        idDi(c.titolo) +
+        id +
         '" data-gruppo="' +
         g.id +
-        '"><div class="card-header">' +
+        '"' +
+        (id === aperto ? '' : ' data-fuori="1"') +
+        '><div class="card-header">' +
         escP(c.titolo) +
         '</div><div class="guida-cap-corpo">' +
         c.righe.map((r) => '<p class="guida-riga">' + r + '</p>').join('') +
-        '</div></div>';
+        '</div>' +
+        (dopo
+          ? '<div class="guida-dopo"><button type="button" class="btn-export" data-cap-dopo="' +
+            dopo +
+            '" onclick="guidaMostra(this.dataset.capDopo,this)">Prossimo: ' +
+            escP(nomi[dopo]) +
+            '</button></div>'
+          : '') +
+        '</div>';
     });
   });
-  return (
-    h +
-    '<p class="guida-nessuno" hidden style="padding:14px;color:var(--muted)">Nessun argomento contiene questa parola.</p></div>'
-  );
+  return h + '<p class="guida-nessuno" hidden>Nessun argomento contiene questa parola.</p></div></div>';
+}
+// apre un capitolo (dall elenco, dalla tendina del telefono o da «Prossimo»)
+function guidaMostra(id, da) {
+  const radice = (da && da.closest && da.closest('.guida-radice')) || document.querySelector('.guida-radice');
+  const cap = radice && radice.querySelector('#' + id);
+  if (!cap) return;
+  radice.querySelectorAll('.guida-cap').forEach((c) => {
+    if (c === cap) c.removeAttribute('data-fuori');
+    else c.setAttribute('data-fuori', '1');
+  });
+  cap.querySelectorAll('.guida-riga').forEach((r) => (r.hidden = false));
+  radice.querySelectorAll('.imp-voce').forEach((b) => {
+    const on = b.dataset.cap === id;
+    b.classList.toggle('attiva', on);
+    if (on) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
+  });
+  const sel = radice.querySelector('.imp-scegli');
+  if (sel) sel.value = id;
+  localStorage.setItem('guida_capitolo', id);
+  const y = radice.getBoundingClientRect().top + window.scrollY - 60;
+  if (window.scrollY > y) window.scrollTo({ top: Math.max(0, y) });
 }
 // RICERCA NELLA GUIDA: restano visibili solo le righe che contengono la parola
 // (in tutti i capitoli), i capitoli senza righe si nascondono; nell indice restano le voci
@@ -1105,31 +1154,40 @@ function renderGuidaHtml(area) {
 function guidaCerca(inp) {
   const radice = inp.closest('.guida-radice');
   if (!radice) return;
-  const q = inp.value.trim().toLowerCase();
-  let tot = 0;
+  const parole = cercaNorma(inp.value).split(/\s+/).filter(Boolean);
+  const caps = [...radice.querySelectorAll('.guida-cap')].filter((c) => !c.hidden);
+  if (!parole.length) {
+    // ricerca vuota: si torna al capitolo scelto
+    radice.querySelectorAll('.guida-riga').forEach((r) => (r.hidden = false));
+    radice.querySelectorAll('.imp-voce[data-cap], .imp-gruppo').forEach((b) => (b.hidden = false));
+    const istrV = radice.querySelector('button.guida-istr-voce');
+    if (istrV) istrV.hidden = !caps.some((c) => c.id === istrV.dataset.cap);
+    const voce = radice.querySelector('.imp-voce.attiva') || radice.querySelector('.imp-voce:not([hidden])');
+    const nes = radice.querySelector('.guida-nessuno');
+    if (nes) nes.hidden = true;
+    if (voce) guidaMostra(voce.dataset.cap, radice);
+    return;
+  }
+  const c = (t) => parole.every((p) => cercaNorma(t).includes(p));
   const trovati = new Set();
-  radice.querySelectorAll('.main-card[id^="guida-"]').forEach((cap) => {
+  caps.forEach((cap) => {
+    const righe = [...cap.querySelectorAll('.guida-riga')];
+    const titolo = c(cap.querySelector('.card-header').textContent);
     let n = 0;
-    cap.querySelectorAll('.guida-riga').forEach((r) => {
-      const ok = !q || r.textContent.toLowerCase().includes(q);
+    righe.forEach((r) => {
+      const ok = titolo || c(r.textContent);
       r.hidden = !ok;
       if (ok) n++;
     });
-    const titoloOk = q && cap.querySelector('.card-header').textContent.toLowerCase().includes(q);
-    if (titoloOk) cap.querySelectorAll('.guida-riga').forEach((r) => (r.hidden = false));
-    cap.hidden = !(n || titoloOk || !q);
-    if (!cap.hidden) trovati.add(cap.id);
-    tot += n || titoloOk ? 1 : 0;
+    if (titolo || n) {
+      trovati.add(cap.id);
+      cap.removeAttribute('data-fuori');
+    } else cap.setAttribute('data-fuori', '1');
   });
-  radice.querySelectorAll('[data-cap]').forEach((b) => (b.hidden = !trovati.has(b.dataset.cap)));
-  radice.querySelectorAll('.guida-gruppo').forEach((g) => {
-    g.hidden = !g.querySelector('.guida-voce:not([hidden])');
-  });
-  radice.querySelectorAll('.guida-sezione').forEach((h) => {
-    h.hidden = !radice.querySelector('.guida-cap[data-gruppo="' + h.dataset.gruppo + '"]:not([hidden])');
-  });
+  radice.querySelectorAll('.imp-voce[data-cap]').forEach((b) => (b.hidden = !trovati.has(b.dataset.cap)));
+  radice.querySelectorAll('.imp-gruppo').forEach((g) => (g.hidden = !g.querySelector('.imp-voce:not([hidden])')));
   const nessuno = radice.querySelector('.guida-nessuno');
-  if (nessuno) nessuno.hidden = !q || tot > 0;
+  if (nessuno) nessuno.hidden = trovati.size > 0;
 }
 
 // STAMPA DELLA GUIDA (richiesta del titolare 12/10/2026): stessa strada delle altre stampe
@@ -1160,7 +1218,7 @@ async function _guidaVersione() {
 }
 // il capitolo in vista: quello che occupa la parte alta dello schermo
 function _guidaCapInVista(radice) {
-  const caps = [...radice.querySelectorAll('.guida-cap')].filter((c) => !c.hidden && c.offsetParent !== null);
+  const caps = [...radice.querySelectorAll('.guida-cap')].filter((c) => !c.hidden && !c.dataset.fuori);
   const soglia = Math.min(160, window.innerHeight / 3);
   return caps.find((c) => c.getBoundingClientRect().bottom > soglia) || caps[0] || null;
 }
@@ -1188,13 +1246,13 @@ function _guidaStampaHtml(radice, modo, versione) {
   try {
     logo = id.logoUrl ? new URL(id.logoUrl, location.href).href : '';
   } catch (e) {}
-  const q = ((radice.querySelector('.guida-testa .campo-cerca') || {}).value || '').trim();
+  const q = ((radice.querySelector('.imp-cerca') || {}).value || '').trim();
   let caps = [...radice.querySelectorAll('.guida-cap')];
   let sottotitolo = 'Tutta la guida';
   let soloRighe = false;
   if (modo === 'parte') {
     if (q) {
-      caps = caps.filter((c) => !c.hidden);
+      caps = caps.filter((c) => !c.hidden && !c.dataset.fuori);
       soloRighe = true;
       sottotitolo = 'Risultati della ricerca «' + q + '»';
     } else {
@@ -1498,31 +1556,33 @@ function _istrAggiornaDom() {
   const corpo = _istrCorpoHtml();
   document.querySelectorAll('.guida-radice').forEach((radice) => {
     const card = radice.querySelector('#guida-istruzioni-del-settore');
-    const voce = radice.querySelector('.guida-istr-voce');
+    const voci = radice.querySelectorAll('.guida-istr-voce');
     if (!corpo) {
-      [card, voce].forEach((x) => x && x.remove());
+      [card, ...voci].forEach((x) => x && x.remove());
       return;
     }
     if (card) {
       card.querySelector('.guida-cap-corpo').innerHTML = corpo;
       card.hidden = false;
     }
-    if (voce) voce.hidden = false;
+    voci.forEach((v) => {
+      v.hidden = false;
+      v.disabled = false;
+    });
+    if (localStorage.getItem('guida_capitolo') === 'guida-istruzioni-del-settore' && !radice.dataset.istr) {
+      radice.dataset.istr = '1';
+      guidaMostra('guida-istruzioni-del-settore', radice);
+    }
   });
 }
 // parte della Guida: voce evidenziata nell indice + capitolo in cima, riempiti appena
 // arrivano le istruzioni dal database (subito dalla memoria se gia lette)
 function _istrGuidaHtml() {
-  const vai =
-    "onclick=\"document.getElementById('guida-istruzioni-del-settore').scrollIntoView({behavior:'smooth',block:'start'})\"";
   setTimeout(() => _istrCarica().then(_istrAggiornaDom), 0);
   return {
-    voce:
-      '<button type="button" class="guida-inizio guida-istr-voce" data-cap="guida-istruzioni-del-settore" hidden ' +
-      vai +
-      '><span class="guida-inizio-tit"><i class="icx icx-clipboard"></i> Istruzioni del settore</span><span class="guida-inizio-sub">Le regole interne del tuo settore, scritte e aggiornate dai responsabili</span></button>',
+    voce: '<button type="button" class="imp-voce guida-istr-voce" data-cap="guida-istruzioni-del-settore" hidden onclick="guidaMostra(this.dataset.cap,this)">Istruzioni del settore</button>',
     capitolo:
-      '<div class="main-card guida-cap guida-istr" id="guida-istruzioni-del-settore" data-gruppo="istr" hidden><div class="card-header">Istruzioni del settore</div><div class="guida-cap-corpo">' +
+      '<div class="main-card guida-cap guida-istr" id="guida-istruzioni-del-settore" data-gruppo="istr" data-fuori="1" hidden><div class="card-header">Istruzioni del settore</div><div class="guida-cap-corpo">' +
       (_istrCache ? _istrCorpoHtml() : '') +
       '</div></div>',
   };
