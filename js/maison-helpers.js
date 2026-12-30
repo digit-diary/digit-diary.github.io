@@ -4238,6 +4238,8 @@ window.addEventListener('load', async () => {
       }
     } catch (e) {}
   }
+  // database vuoto: prima installazione guidata al posto dell accesso (js/primo-avvio.js)
+  if (defCheck && defCheck.is_default) return primoAvvio();
   // Populate login dropdown
   aggiornaLoginOperatori();
   if (_senzaRete) return _avvioSenzaRete();

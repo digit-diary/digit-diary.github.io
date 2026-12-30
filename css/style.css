@@ -13072,6 +13072,45 @@ button.dash-kpi:focus-visible {
   justify-content: center;
   gap: 8px;
   margin-top: 20px;
+/* primo avvio su un database vuoto (js/primo-avvio.js) */
+.pa-box {
+  max-width: 460px;
+  text-align: left;
+}
+.pa-box .pa-passo {
+  margin: 0 0 4px;
+  color: var(--accent2);
+  font-weight: 600;
+}
+.pa-box input {
+  text-align: left;
+  letter-spacing: 0;
+}
+.pa-aiuto {
+  display: block;
+  color: var(--muted);
+  margin-top: 4px;
+}
+.pa-logo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.pa-logo img {
+  max-width: 120px;
+  max-height: 64px;
+  object-fit: contain;
+}
+.pa-spunta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0;
+  cursor: pointer;
+}
+.pa-box .pa-spunta input {
+  width: auto;
+  margin: 0;
 }
 
 .brief-cambi {

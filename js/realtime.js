@@ -529,7 +529,8 @@ async function _ensureToken() {
 function genCode() {
   const c = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let r = '';
-  for (let i = 0; i < 8; i++) r += c[Math.floor(Math.random() * c.length)];
+  // numeri casuali di sicurezza (32 lettere: nessuna piu probabile delle altre)
+  crypto.getRandomValues(new Uint8Array(8)).forEach((n) => (r += c[n % c.length]));
   return r;
 }
 

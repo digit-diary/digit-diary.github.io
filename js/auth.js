@@ -375,40 +375,6 @@ function _rientroCambioPassword(nome) {
   }
   forzaCambioPwdOperatore(nome);
 }
-async function eseguiPrimoCambio() {
-  const p1 = document.getElementById('new-pwd-1').value,
-    p2 = document.getElementById('new-pwd-2').value,
-    err = document.getElementById('pwd-modal-error');
-  if (regolaPassword(p1)) {
-    err.textContent = regolaPassword(p1);
-    return;
-  }
-  if (p1 !== p2) {
-    err.textContent = 'Non coincidono';
-    return;
-  }
-  // solo l impronta nuova (PBKDF2): la vecchia SHA-256 non si salva piu
-  const nhV2 = await secureHash(p1, '__master__'),
-    nc = genCode();
-  // il codice di recupero si mostra SOLO se il database l ha salvato: un codice
-  // mostrato ma non salvato non servirebbe a nulla il giorno che serve
-  try {
-    await _rpcConEsito('setup_master_pwd', {
-      p_default_hash: DEFAULT_PWD_HASH,
-      p_new_hash: null,
-      p_new_recovery: nc,
-      p_new_hash_v2: nhV2,
-    });
-  } catch (e) {
-    err.textContent = 'Password NON salvata: ' + (e.message || e);
-    return;
-  }
-  document.getElementById('pwd-modal-content').innerHTML =
-    '<h3>Password impostata!</h3><div class="recovery-code-box"><div class="code">' +
-    nc +
-    '</div><small>Salvalo in un posto sicuro.</small></div><div class="pwd-modal-btns"><button class="btn-modal-ok" onclick="document.getElementById(\'pwd-modal\').classList.add(\'hidden\');chiediOperatore()">OK</button></div>';
-  toast('Password impostata!');
-}
 function cambiaPassword() {
   const b = document.getElementById('pwd-modal-content');
   b.innerHTML =
