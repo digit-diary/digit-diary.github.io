@@ -311,7 +311,8 @@ function _fziCalcola() {
   // specialita nuove: chiave dal titolo (come "Aggiungi competenza")
   const nuoveComp = [];
   z.colonne.forEach((col) => {
-    col.chiave = col.comp === '__nuova' ? _fziChiaveComp(col.base) : col.comp;
+    col.chiave =
+      col.comp === '__nuova' ? _compChiaveLibera(_fziChiaveComp(col.base), z.rep, getCompetenzeConfigAll()) : col.comp;
     if (col.comp === '__nuova' && col.chiave && !comps.some((k) => k.key === col.chiave)) {
       if (!nuoveComp.some((x) => x.key === col.chiave))
         nuoveComp.push({ key: col.chiave, label: col.base, livello: 0 });

@@ -655,7 +655,11 @@ function _pianoCollegamentoValido(chiave, gruppo) {
   const reps = Object.keys(tutte).filter((r) => (tutte[r] || []).some((k) => k.key === chiave));
   // tolta da Formazione: le spunte restano salvate ma non aprono piu turni (prima il Piano la usava
   // ancora). Senza la configurazione letta non si decide niente
-  if (!reps.length) return !(typeof competenzeConfig !== 'undefined' && competenzeConfig);
+  if (!reps.length) {
+    const cfg = typeof competenzeConfig !== 'undefined' ? competenzeConfig : null;
+    // di un settore non ancora letto (elenco dei settori in arrivo): si lascia com e
+    return !cfg || Object.values(cfg).some((l) => Array.isArray(l) && l.some((k) => k && k.key === chiave));
+  }
   return pianoTurniCache.some(
     (t) => t.attivo !== false && reps.includes(_repartoDi(t)) && (t.gruppo || '').toUpperCase() === g,
   );

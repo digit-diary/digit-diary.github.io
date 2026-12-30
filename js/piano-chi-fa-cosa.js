@@ -323,6 +323,9 @@ function pcfcVai(i) {
   let consiglio = '';
   let trova = null;
   if (sp.dove === 'formazione') {
+    // la tabella sta nella scheda Competenze; la ricerca lasciata aperta nasconderebbe la riga
+    window._fzScheda = 'comp';
+    window._fzCerca = '';
     switchPage('formazione');
     const comps = sp.comps && sp.comps.length ? sp.comps : _pcfcCompetenzeDelGruppo(gr).map((c) => c.key);
     const nomiC = comps.map(_pcfcEtichettaCompetenza).join(' o ');

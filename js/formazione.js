@@ -1340,7 +1340,9 @@ function renderFormazione() {
         scala.length +
         '" class="fz-gruppo-scala">Scala dei livelli <span>dal primo all’ultimo</span></th><th colspan="' +
         special.length +
-        '" class="fz-gruppo-spec">Specialità <span>senza livello</span></th><th colspan="2"></th></tr>'
+        '" class="fz-gruppo-spec">Specialità <span>senza livello</span></th><th class="fz-col-livello"></th>' +
+        (incVis ? '<th></th>' : '') +
+        '</tr>'
       : '') +
     '<tr><th>Collaboratore</th>';
   comps.forEach((k) => {
@@ -1792,6 +1794,7 @@ function renderFormazione() {
       'Chi sa fare cosa',
       'Persone per livello',
       'Punti',
+      'Assegna',
       'Registra',
       'Affiancamenti',
       'Schede di formazione',
@@ -2178,7 +2181,7 @@ async function _toggleCompetenzaEsegui(collabId, key, cb) {
     // Punti automatici per competenza certificata
     if (attiva) {
       const az = getPuntiConfig().azioni.find((a) => a.key === 'competenza');
-      if (az && az.punti) {
+      if (az && az.punti && incentiviAttivi('competenza')) {
         if (
           await chiediConferma(
             'Assegnare ' +
@@ -2389,7 +2392,11 @@ async function _insertPuntiEvento(nome, punti, azione, descrizione, rif) {
     _notificaIncentivo(
       nome,
       '+' + punti + ' punti',
-      (descrizione || azione) + ' · totale ' + puntiTotali(nome) + ' punti',
+      (descrizione || azione) +
+        ' · totale ' +
+        (_oggi.substring(0, 4) === oggiLocale().substring(0, 4) ? '' : _oggi.substring(0, 4) + ' ') +
+        puntiTotali(nome, _oggi.substring(0, 4)) +
+        ' punti',
       true,
     );
   return true;
@@ -3581,6 +3588,15 @@ async function spostaCompetenzaCfg(rep, idx, dir) {
   logAzione('Competenza spostata', rep + ': ' + l[j].label);
   renderFormazione();
 }
+// competenze tolte: { settore: [{ key, label }] }
+async function _compTolte() {
+  try {
+    const v = JSON.parse((await getImp('competenze_tolte')) || '{}');
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  } catch (e) {
+    return {};
+  }
+}
 // chiave di una competenza nuova: unica fra i settori (le spunte stanno sulla persona, per chiave)
 function _compChiaveLibera(key, rep, cfg) {
   const altrove = (k) =>
@@ -3609,7 +3625,10 @@ async function aggiungiCompetenzaCfg(rep) {
     .replace(/^_+|_+$/g, '');
   const gia = cfg[rep].findIndex((k) => k.key === key || _compNomeNorm(k.label) === _compNomeNorm(nome));
   // la stessa chiave in un altro settore (due «Reception») mescolava spunte e turni dei due settori
-  key = _compChiaveLibera(key, rep, cfg);
+  const tolta =
+    gia < 0 ? ((await _compTolte())[rep] || []).find((x) => _compNomeNorm(x.label) === _compNomeNorm(nome)) : null;
+  const inUso = tolta && Object.keys(cfg).some((r) => (cfg[r] || []).some((x) => x.key === tolta.key));
+  key = tolta && !inUso ? tolta.key : _compChiaveLibera(key, rep, cfg);
   if (gia >= 0) {
     const g = cfg[rep][gia];
     if ((parseInt(g.livello) || 0) === lv) toast('"' + g.label + '" esiste già in ' + _compLvTesto(lv));
@@ -3782,16 +3801,30 @@ async function rimuoviCompetenzaCfg(rep, idx) {
   const cfg = getCompetenzeConfigAll();
   const k = cfg[rep][idx];
   if (!k) return;
+  const gruppo = typeof _pianoCompetenzeGruppi === 'function' ? _pianoCompetenzeGruppi()[k.key] : '';
   if (
     !(await chiediConferma(
       'Rimuovere "' +
         k.label +
-        '"?\n\nSparisce dalla tabella e il Piano non la usa più per i turni. Le spunte restano salvate: tornano se rimetti una voce con lo stesso nome.',
+        '"?\n\nSparisce dalla tabella e il Piano non la usa più.' +
+        (gruppo
+          ? ' Per i turni ' +
+            gruppo +
+            ', se nessun’altra voce li apre, decideranno le aree della persona e i turni già fatti.'
+          : '') +
+        '\n\nLe spunte restano salvate: tornano se rimetti una voce con lo stesso nome.',
     ))
   )
     return;
   cfg[rep] = cfg[rep].filter((_, i) => i !== idx);
   await saveCompetenzeConfig(cfg);
+  // la chiave si ricorda: rimettendo lo stesso nome tornano le spunte e il collegamento ai turni
+  const tolte = await _compTolte();
+  tolte[rep] = (tolte[rep] || [])
+    .filter((x) => _compNomeNorm(x.label) !== _compNomeNorm(k.label))
+    .concat({ key: k.key, label: k.label })
+    .slice(-50);
+  await salvaImp('competenze_tolte', JSON.stringify(tolte));
   logAzione('Competenza config rimossa', rep + ': ' + k.label);
   renderFormazione();
 }
@@ -4741,6 +4774,7 @@ async function certificaCompetenzaDaPiano(nome, key, chiediPunti, opz) {
     if (
       az &&
       az.punti &&
+      incentiviAttivi('competenza') &&
       (await chiediConferma(
         'Assegnare ' + az.punti + ' punti a ' + nome + ' per "' + (compAtt ? compAtt.label : key) + '"?',
       ))

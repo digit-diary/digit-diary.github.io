@@ -792,7 +792,7 @@ async function esportaReportDirezionePDF() {
         .map(Number)
         .sort((a, b) => a - b)
         .map((n) => livelloSigla(n, r.key) + ': ' + liv[n])
-        .join(', ') + (parziali ? ' (parziali: ' + parziali + ')' : '');
+        .join(', ') + (parziali ? ' (manca un livello sotto: ' + parziali + ')' : '');
     righeOrganico.push([r.label, collabs.length, fissi, jolly, senzaImpiego || '-', partTime, livTesto || '-']);
     tot.collab += collabs.length;
 

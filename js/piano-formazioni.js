@@ -2637,13 +2637,16 @@ async function formazioneSegnaSvolta(id, automatica) {
   }
   const puoCert = isAdmin() || (typeof puoModificare === 'function' && puoModificare('gestione_competenze'));
   const puoPunti = isAdmin() || (typeof puoModificare === 'function' && puoModificare('gestione_punti'));
+  // la domanda viene prima di ogni scrittura: Annulla lascia la formazione com era
+  const conSotto = puoCert && !automatica ? await _formChiediLivelliSotto(f) : 'no';
+  if (!conSotto) return false;
   const formatori = [...new Set((d.giorni || []).map((g) => g.formatore))];
   const periodo = _formPeriodo(f);
   const testo = 'Formazione ' + ((d.comp || {}).label || '') + ' ' + periodo + ' · formatore: ' + formatori.join(', ');
   try {
     if (typeof _insertHrEvento === 'function')
       await _insertHrEvento(d.allievo, 'formazione', testo, ((d.giorni || []).slice(-1)[0] || {}).data);
-    const certificata = puoCert ? !!(await _formCertificaCompetenza(f, periodo, automatica)) : false;
+    const certificata = puoCert ? await _formCertificaCompetenza(f, periodo, conSotto) : false;
     if (puoPunti && typeof incentiviAttivi === 'function' && typeof _insertPuntiEvento === 'function') {
       const cfgP = getPuntiConfig();
       const ultimo = ((d.giorni || []).slice(-1)[0] || {}).data;
@@ -2678,31 +2681,38 @@ async function formazioneSegnaSvolta(id, automatica) {
     return false;
   }
 }
-// competenza della formazione certificata nella scheda dell allievo (livelli sotto compresi)
-async function _formCertificaCompetenza(f, periodo, automatica) {
+// livelli sotto quello della formazione che l allievo non ha ancora (competenze del settore della
+// formazione, non quello aperto nell app)
+function _formLivelliSotto(f) {
+  const d = f.dati || {};
+  const c = collaboratoriCache.find((x) => x.nome === d.allievo);
+  if (!c || !d.comp || !d.comp.key) return [];
+  const comps = _formCompetenzeSettore(f.reparto_dip || 'slots');
+  const lv = parseInt((comps.find((k) => k.key === d.comp.key) || {}).livello) || 0;
+  return comps.filter((k) => {
+    const l = parseInt(k.livello) || 0;
+    return l > 0 && l < lv && (c.competenze || {})[k.key] !== true;
+  });
+}
+// la stessa domanda della tabella di Formazione: 'si' | 'no' | null (annullato)
+async function _formChiediLivelliSotto(f) {
+  const sotto = _formLivelliSotto(f);
+  if (!sotto.length) return 'no';
+  return _fzChiediGradiniSotto(
+    f.dati.allievo,
+    f.dati.comp.label,
+    sotto.map((k) => k.label),
+  );
+}
+// competenza della formazione certificata nella scheda dell allievo; conSotto = 'si' anche i livelli
+// sotto. Quando la formazione si chiude da sola non c e nessuno a cui chiedere: solo quella fatta
+async function _formCertificaCompetenza(f, periodo, conSotto) {
   const d = f.dati || {};
   const c = collaboratoriCache.find((x) => x.nome === d.allievo);
   if (!c || !d.comp || !d.comp.key) return false;
   const nuove = Object.assign({}, c.competenze || {});
+  if (conSotto === 'si') _formLivelliSotto(f).forEach((k) => (nuove[k.key] = true));
   nuove[d.comp.key] = true;
-  // livelli sotto ancora vuoti: si chiede, come nella tabella di Formazione. Quando la formazione si
-  // chiude da sola non c e nessuno a cui chiedere: si spunta solo la competenza fatta davvero
-  // competenze del settore della formazione (non quello aperto nell app)
-  const comps = _formCompetenzeSettore(f.reparto_dip || 'slots');
-  const lv = parseInt((comps.find((k) => k.key === d.comp.key) || {}).livello) || 0;
-  const sotto = comps.filter((k) => {
-    const l = parseInt(k.livello) || 0;
-    return l > 0 && l < lv && nuove[k.key] !== true;
-  });
-  if (sotto.length && !automatica) {
-    const risp = await _fzChiediGradiniSotto(
-      d.allievo,
-      d.comp.label,
-      sotto.map((k) => k.label),
-    );
-    if (!risp) return null;
-    if (risp === 'si') sotto.forEach((k) => (nuove[k.key] = true));
-  }
   await secPatch('collaboratori', 'id=eq.' + c.id, { competenze: nuove });
   c.competenze = nuove;
   logAzione('Competenza certificata', d.allievo + ' · ' + d.comp.label + ' (formazione ' + periodo + ')');
@@ -2726,9 +2736,9 @@ async function formazioneCertifica(id) {
   )
     return;
   try {
-    const fatta = await _formCertificaCompetenza(f, _formPeriodo(f));
-    if (fatta === null) return; // annullato alla domanda sui livelli sotto
-    if (!fatta) {
+    const conSotto = await _formChiediLivelliSotto(f);
+    if (!conSotto) return;
+    if (!(await _formCertificaCompetenza(f, _formPeriodo(f), conSotto))) {
       toastErrore('Allievo o competenza non trovati');
       return;
     }
