@@ -769,6 +769,7 @@ function _ricercaPreferitoRange(nomi, storia, ym) {
       .filter(Boolean),
   );
   const out = {};
+  const fino = _pianoStoriaFino(ym); // solo mesi veri, non le bozze dei mesi futuri
   nomi.forEach((n) => {
     const info = (typeof _pianoCollabInfo === 'function' && _pianoCollabInfo(n)) || {};
     if (!info.prefers_l1 || !sigle.size) return;
@@ -777,7 +778,7 @@ function _ricercaPreferitoRange(nomi, storia, ym) {
     (storia || []).forEach((r) => {
       if (r.collaboratore !== n) return;
       const m = String(r.data).substring(0, 7);
-      if (m >= ym) return;
+      if (m + '-01' >= fino) return;
       giorniMese[m] = (giorniMese[m] || 0) + 1;
       if (sigle.has(String(r.codice || '').toUpperCase())) perMese[m] = (perMese[m] || 0) + 1;
     });

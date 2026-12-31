@@ -94,15 +94,16 @@ const PIANO_SCHEMA_PESI = {
 // abitudini dai mesi passati (piano del settore, ultimi 6 mesi): per persona la quota di giorni
 // lavorati per giorno della settimana, la lunghezza tipica dei blocchi e dei riposi, la quota di notti
 async function _pianoAbitudini(ym, rep) {
-  const da = new Date(ym + '-01T12:00:00');
+  const fino = _pianoStoriaFino(ym); // solo mesi veri, non le bozze dei mesi futuri
+  const da = new Date(fino + 'T12:00:00');
   da.setMonth(da.getMonth() - 6);
   const righe =
     (await secGet(
       'piano?data=gte.' +
         dataLocaleISO(da) +
         '&data=lt.' +
-        ym +
-        '-01&reparto_dip=eq.' +
+        fino +
+        '&reparto_dip=eq.' +
         encodeURIComponent(rep) +
         '&select=collaboratore,data,codice&limit=40000',
     )) || [];

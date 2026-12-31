@@ -26,6 +26,16 @@ function _pianoOggiStr() {
   const d = new Date();
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
+// MESI VERI (indicazione del titolare 31/12/2026: per imparare si guarda da dicembre indietro, le
+// bozze dei mesi futuri non contano). Primo giorno che NON conta come abitudine preparando il mese
+// ym: valgono i mesi finiti e quello in corso dal giorno 15; mai ym e i mesi dopo.
+function _pianoStoriaFino(ym, oggi) {
+  const o = String(oggi || _pianoOggiStr());
+  const d = new Date(o.substring(0, 7) + '-01T12:00:00');
+  if (parseInt(o.substring(8, 10)) >= 15) d.setMonth(d.getMonth() + 1);
+  const lim = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-01';
+  return lim < ym + '-01' ? lim : ym + '-01';
+}
 function _pianoYmOggi() {
   return _pianoOggiStr().substring(0, 7);
 }

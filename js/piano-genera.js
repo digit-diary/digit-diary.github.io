@@ -3568,12 +3568,15 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
   // tutte le assegnazioni passate del settore (le più recenti prima)
   const storia =
     (await secGet('piano?data=lt.' + da + '&reparto_dip=eq.' + _pianoReparto() + '&order=data.desc&limit=20000')) || [];
+  const storiaFino = _pianoStoriaFino(ym);
   const idoneita = {}; // nome -> Set(gruppi)
   const familiarita = {}; // nome|codice -> n
   storia.concat(_pianoRighe).forEach((r) => {
     const t = _pianoTurnoInfo(r.codice);
     if (!t) return;
     (idoneita[r.collaboratore] = idoneita[r.collaboratore] || new Set()).add(t.gruppo);
+    // chi fa di solito quel turno: solo dai mesi veri (le celle del mese aperto come prima)
+    if (r.data >= storiaFino && r.data < da) return;
     familiarita[r.collaboratore + '|' + r.codice] = (familiarita[r.collaboratore + '|' + r.codice] || 0) + 1;
   });
   // malattie, congedi non pagati e giorni dopo la fine del rapporto: non assegnabili
