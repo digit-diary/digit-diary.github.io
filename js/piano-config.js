@@ -3541,9 +3541,10 @@ function _pianoDurataAttesa(t) {
   let f = _pianoOra(t.ora_fine);
   if (i == null || f == null) return null;
   if (f <= i) f += 24;
-  const eff = f - i;
-  const nott = _pianoOreNotturneTurno(t);
-  return Math.round((eff + _pianoNotteRecupero(nott)) * 100) / 100;
+  // al millesimo, senza arrotondare prima il supplemento: 15:30-01:15 vale 9.975, non 9.98
+  const p = parseFloat(_pianoRegolaVal('notte_percentuale'));
+  const perc = !isNaN(p) && p > 0 ? p : 10;
+  return Math.round((f - i + (_pianoOreNotturneTurno(t) * perc) / 100) * 1000) / 1000;
 }
 // Ore decimali scritte come le legge una persona: 8.5 -> "8h30".
 // Serve a controllare i turni in sessantesimi, che e' come si ragiona sui turni.
@@ -3573,7 +3574,7 @@ async function pianoVerificaDurateNotte() {
     const attesa = _pianoDurataAttesa(t);
     const dich = parseFloat(t.durata_ore);
     if (attesa == null || isNaN(dich)) return;
-    const diff = Math.round((attesa - dich) * 100) / 100;
+    const diff = Math.round((attesa - dich) * 1000) / 1000;
     // si segnala QUALUNQUE scarto che valga almeno mezzo minuto: un turno fatto
     // 200 volte in un anno con un minuto di troppo sono piu' di tre ore nel
     // saldo di qualcuno, quindi gli arrotondamenti di uno o due minuti non si
@@ -3655,7 +3656,7 @@ async function pianoCorreggiDurateNotte() {
     !(await chiediConferma(
       'Aggiorno la durata di ' +
         lista.length +
-        ' turni con il supplemento notturno compreso?\n\nLe ore già salvate nei piani non cambiano da sole: il nuovo valore vale dai prossimi conteggi.',
+        ' turni con il supplemento notturno compreso?\n\nLe ore nuove valgono per tutti i giorni con questo orario, anche quelli già passati: i saldi delle persone che hanno fatto questi turni possono cambiare.',
     ))
   )
     return;

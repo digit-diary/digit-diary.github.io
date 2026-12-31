@@ -711,11 +711,11 @@ function GUIDA_CAPITOLI() {
       titolo: 'Piano: controllo delle durate dei turni (in ore e minuti)',
       vis: () => _guidaVis('piano'),
       righe: [
-        "Nella scheda <b>Turni</b> il bottone <b>Controlla le durate dei turni</b> confronta, per ogni turno con orario, la durata scritta con quella che risulta dall'orologio più il supplemento del <b>10%</b> sulle ore notturne (23:00-06:00).",
+        "Nella scheda <b>Turni</b> il bottone <b>Controlla le durate dei turni</b> confronta, per ogni turno con orario, la durata scritta con quella che risulta dall'orologio più il supplemento del <b>10%</b> sulle ore notturne (23:00-06:00). Il 10% vale per <b>tutti i settori</b>, anche quelli nuovi.",
         'La tabella mostra tutto sia in <b>ore e minuti</b> (8h30) sia in decimali (8.5), perché sui turni si ragiona in sessantesimi ma il programma calcola in decimali: così i due modi si vedono affiancati e non ci si sbaglia.',
         "Anche nella tabella dei <b>Turni</b> ogni durata mostra l'equivalente: <b>8.33 = 8h20</b>, perché 20 minuti sono un terzo di ora. Se una durata sembra non coincidere con la tabella cartacea, quasi sempre è solo il formato: il numero è lo stesso.",
-        'Vengono segnalati solo gli scarti di <b>almeno tre minuti</b>: sotto è arrotondamento, non un errore.',
-        'Il bottone che corregge riscrive la durata dei turni, quindi cambia i conteggi delle ore: si usa solo dopo aver controllato riga per riga. Un turno può avere una durata diversa per accordi particolari, per esempio pause non pagate.',
+        'Vengono segnalati gli scarti da <b>circa mezzo minuto</b> in su: sotto è arrotondamento, non un errore.',
+        'Il bottone che corregge riscrive la durata dei turni, quindi cambia i conteggi delle ore, <b>anche dei giorni già passati</b> con quell’orario: si usa solo dopo aver controllato riga per riga. Un turno può avere una durata diversa per accordi particolari, per esempio pause non pagate.',
       ],
     },
     {
