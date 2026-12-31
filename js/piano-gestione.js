@@ -868,9 +868,9 @@ function _renderPianoTurniCard() {
   h +=
     '<div class="add-tipo-row" style="margin-top:8px"><div class="field"><label>Codice</label><input type="text" id="pt-nuovo-codice" placeholder="S9" style="width:80px"></div>' +
     '<div class="field"><label>Area</label><input type="text" id="pt-nuovo-gruppo" placeholder="SALA" style="width:110px"></div>' +
-    '<div class="field"><label>Inizio</label><input type="time" id="pt-nuovo-inizio"></div>' +
-    '<div class="field"><label>Fine</label><input type="time" id="pt-nuovo-fine"></div>' +
-    '<div class="field"><label>Ore</label><input type="number" step="0.25" id="pt-nuovo-ore" value="8.25" style="width:70px"></div>' +
+    '<div class="field"><label>Inizio</label><input type="time" id="pt-nuovo-inizio" oninput="_pianoTurnoNuovoOre()"></div>' +
+    '<div class="field"><label>Fine</label><input type="time" id="pt-nuovo-fine" oninput="_pianoTurnoNuovoOre()"></div>' +
+    '<div class="field"><label>Ore</label><input type="number" step="0.25" id="pt-nuovo-ore" title="Si calcolano da Inizio e Fine, supplemento di notte compreso. Si possono cambiare a mano; svuotando la casella si ricalcolano" oninput="_pianoTurnoNuovoOre(true)" onchange="_pianoTurnoNuovoOre()" style="width:70px"> <span id="pt-nuovo-hm" style="font-size:var(--fs-sm,.8125rem);color:var(--muted);white-space:nowrap"></span></div>' +
     '<button class="btn-add-tipo" onclick="aggiungiPianoTurno()">+ Aggiungi turno</button></div>';
   h += '</div></div>';
   return h;
@@ -883,6 +883,23 @@ function _pianoTurnoHmVivo(id, valore) {
   if (!el) return;
   const v = parseFloat(String(valore).replace(',', '.'));
   el.textContent = '= ' + (isNaN(v) ? '-' : _pianoOreHm(v));
+}
+// ORE DEL TURNO NUOVO: si calcolano da inizio e fine (supplemento di notte compreso). Prima la
+// casella partiva da 8.25 e chi non la toccava salvava un turno di 6 ore come 8.25 (AX, 16-22).
+// Le ore scritte a mano restano; svuotando la casella torna il calcolo.
+function _pianoTurnoNuovoOre(scritte) {
+  const el = document.getElementById('pt-nuovo-ore');
+  if (!el) return;
+  if (scritte) el.dataset.mano = el.value === '' ? '' : '1';
+  else if (!el.dataset.mano) {
+    const ore = _pianoDurataAttesa({
+      ora_inizio: (document.getElementById('pt-nuovo-inizio') || {}).value || '',
+      ora_fine: (document.getElementById('pt-nuovo-fine') || {}).value || '',
+    });
+    el.value = ore == null ? '' : ore;
+  }
+  const hm = document.getElementById('pt-nuovo-hm');
+  if (hm) hm.textContent = el.value === '' ? '' : '= ' + _pianoOreHm(el.value);
 }
 // MEMORIA DI QUELLO CHE SI E' CAMBIATO ADESSO.
 // Turni, regole e impostazioni del piano si salvano da soli appena si tocca un
@@ -1406,18 +1423,18 @@ async function aggiungiPianoTurno() {
   const gruppo = ((document.getElementById('pt-nuovo-gruppo') || {}).value || '').trim().toUpperCase();
   const inizio = (document.getElementById('pt-nuovo-inizio') || {}).value || '';
   const fine = (document.getElementById('pt-nuovo-fine') || {}).value || '';
-  const oreV = parseFloat((document.getElementById('pt-nuovo-ore') || {}).value) || 8.25;
   if (!codice || !gruppo || !inizio || !fine) {
     toastErrore('Compila sigla, gruppo, ora di inizio e ora di fine');
     return;
   }
-  const oreTxt = (document.getElementById('pt-nuovo-ore') || {}).value;
+  let oreTxt = (document.getElementById('pt-nuovo-ore') || {}).value;
+  if (oreTxt === '' || oreTxt == null) oreTxt = _pianoDurataAttesa({ ora_inizio: inizio, ora_fine: fine });
   for (const [campo, val] of [
     ['codice', codice],
     ['gruppo', gruppo],
     ['ora_inizio', inizio],
     ['ora_fine', fine],
-    ['durata_ore', oreTxt === '' || oreTxt == null ? String(oreV) : oreTxt],
+    ['durata_ore', oreTxt],
   ]) {
     const errore = _pianoValidaTurno(campo, val, null);
     if (errore) {
@@ -1432,7 +1449,7 @@ async function aggiungiPianoTurno() {
       gruppo: gruppo,
       ora_inizio: inizio,
       ora_fine: fine,
-      durata_ore: oreV,
+      durata_ore: parseFloat(oreTxt),
       tipo: _pianoOra(inizio) >= 15 || oltre23 ? 'NOTTURNO' : 'DIURNO',
       oltre23: oltre23,
       colore: PIANO_COLORI_GRUPPO[gruppo] || '#EEEEEE',
