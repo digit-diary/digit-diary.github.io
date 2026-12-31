@@ -3052,7 +3052,131 @@ function _peGeneraSlotsUna(righeTutte, dstr, forzaBG1) {
 // pausa a tutti, poi la seconda), non nella prima ora ne nell ultima mezz ora, almeno un ora fra
 // due pause. Se cambia l orario di chi da i cambi, si sposta anche la sua colonna. Cio che non
 // trova posto passa al completamento, come sempre. Senza orari speciali: niente cambia.
-const _PE_SPEC = { DOPO: 60, PRIMA_FINE: 30, FRAZIONI: { 1: [0.5], 2: [0.34, 0.67], 3: [0.22, 0.5, 0.78] } };
+// LE PAUSE IN FILA di una colonna (apertura in ritardo, 1. gennaio 2027): lavori = le pause di chi
+// comincia insieme (almeno FILA_MIN persone), le righe fisse restano dove sono (le pause di S1). Si
+// cerca l ordine con le attese piu corte per tutti: prima pausa, fra le due, fino a fine turno; chi puo
+// fa prima il quarto d ora e dopo la mezz ora. Ritorna le righe, o null se non ci stanno tutte
+function _peFilaPause(col, lavori, occupato) {
+  const altri = lavori.filter((l) => l.x.pos !== 'PAUSA');
+  if (altri.length !== lavori.length) return null; // cambia anche l orario di chi da i cambi
+  const persone = [...new Set(altri.map((l) => l.x))];
+  if (persone.length < _PE_SPEC.FILA_MIN) return null;
+  const ini0 = persone[0].p.ini;
+  if (!persone.every((x) => x.p.tardi && x.p.ini === ini0)) return null;
+  // items: indice del lavoro, oppure -1 = un quarto d ora libero
+  const libero = [];
+  const da = Math.ceil(col.da / 15) * 15;
+  for (let t = da; t + 15 <= col.a; t += 15) if (!occupato(t, t + 15)) libero.push(t);
+  const metti = (ordine) => {
+    const righe = [];
+    let t = da;
+    const fine = new Map();
+    for (const k of ordine) {
+      if (k < 0) {
+        t += 15;
+        continue;
+      }
+      const l = altri[k];
+      const minimo = Math.max(l.x.p.ini + _PE_SPEC.FILA_DOPO, fine.has(l.x) ? fine.get(l.x) + 60 : 0);
+      let q = Math.max(t, minimo);
+      while (q + l.dur <= col.a && occupato(q, q + l.dur)) q += 15;
+      if (q + l.dur > Math.min(col.a, l.x.p.fin - _PE_SPEC.PRIMA_FINE)) return null;
+      righe.push({ l: l, ini: q, fin: q + l.dur });
+      fine.set(l.x, q + l.dur);
+      t = q + l.dur;
+    }
+    return righe;
+  };
+  const costo = (ordine) => {
+    const righe = metti(ordine);
+    if (!righe) return Infinity;
+    let c = 0;
+    persone.forEach((x) => {
+      let prima = x.p.ini;
+      righe
+        .filter((r) => r.l.x === x)
+        .forEach((r) => {
+          c += Math.pow(Math.max(0, r.ini - prima - 120), 2);
+          prima = r.fin;
+        });
+      c += Math.pow(Math.max(0, x.p.fin - prima - 120), 2);
+    });
+    // si comincia subito, senza lasciare vuoto l inizio
+    if (libero.length) c += Math.max(0, righe[0].ini - libero[0]) * 400;
+    // rec e casse C0 e C23: prima la mezz ora e poi i quarti d ora, come nei giorni normali
+    persone.forEach((x) => {
+      const suoi = righe.filter((r) => r.l.x === x);
+      if (['R22', 'C0', 'C23'].includes(x.pos) && suoi.some((r, i) => i && r.l.dur > suoi[i - 1].l.dur)) c += 20000;
+    });
+    // tempo libero tutto insieme, non a pezzetti
+    righe.forEach((r, i) => {
+      if (i && r.ini > righe[i - 1].fin && !occupato(righe[i - 1].fin, r.ini)) c += 600;
+    });
+    // a parita: le stesse sigle una dopo l altra (R22 e R22), nell ordine di sempre
+    righe.forEach((r, i) => {
+      if (i && righe[i - 1].l.x.pos !== r.l.x.pos) c += 60;
+      c += Math.abs(r.l.ordine - i) * 0.5;
+    });
+    return c;
+  };
+  const minuti = altri.reduce((t, l) => t + l.dur, 0);
+  const vuoti = Math.max(0, Math.min(8, libero.length - minuti / 15));
+  const giri = (scambia) =>
+    altri
+      .map((l, k) => ({ k: k, giro: scambia(l) ? 1 - l.giro : l.giro, ordine: l.ordine }))
+      .sort((a, b) => a.giro - b.giro || a.ordine - b.ordine)
+      .map((x) => x.k)
+      .concat(new Array(vuoti).fill(-1));
+  const meta = Math.ceil(persone.length / 2);
+  let meglio = null;
+  let cMeglio = Infinity;
+  [() => false, (l) => persone.indexOf(l.x) >= meta, (l) => persone.indexOf(l.x) < meta, () => true].forEach((f) => {
+    let o = giri(f);
+    let c = costo(o);
+    for (let giro = 0; giro < 60; giro++) {
+      let no = null;
+      let nc = c;
+      for (let i = 0; i < o.length; i++)
+        for (let j = 0; j < o.length; j++) {
+          if (i === j) continue;
+          // scambio (i < j) o spostamento da i a j
+          const varianti = [];
+          if (i < j && o[i] !== o[j]) {
+            const s = o.slice();
+            [s[i], s[j]] = [s[j], s[i]];
+            varianti.push(s);
+          }
+          const m = o.slice();
+          m.splice(j, 0, m.splice(i, 1)[0]);
+          varianti.push(m);
+          varianti.forEach((v) => {
+            const cv = costo(v);
+            if (cv < nc - 1e-9) {
+              nc = cv;
+              no = v;
+            }
+          });
+        }
+      if (!no) break;
+      o = no;
+      c = nc;
+    }
+    if (c < cMeglio) {
+      cMeglio = c;
+      meglio = o;
+    }
+  });
+  if (!meglio) return null;
+  return metti(meglio).map((r) => ({ pos: r.l.x.pos, ini: r.ini, fin: r.fin, per: r.l.x.per }));
+}
+const _PE_SPEC = {
+  TAVOLI: 840,
+  FILA_DOPO: 30,
+  FILA_MIN: 4,
+  DOPO: 60,
+  PRIMA_FINE: 30,
+  FRAZIONI: { 1: [0.5], 2: [0.34, 0.67], 3: [0.22, 0.5, 0.78] },
+};
 function _peOrariSpecialiApplica(c, ctx, righe, dstr) {
   const spec = (typeof _briefOrariSpeciali === 'function' && _briefOrariSpeciali()) || {};
   const PC = window.PauseControlli;
@@ -3067,7 +3191,8 @@ function _peOrariSpecialiApplica(c, ctx, righe, dstr) {
   nuove.forEach((p) => {
     if (p.ini == null || (!spec[nn(p.turno)] && !p.daNota) || p.turno === 'JG') return;
     const v = vecchie.find((x) => x.nome === p.nome);
-    if (!v || v.ini !== p.ini || v.fin !== p.fin) toccate[nn(p.nome)] = p;
+    if (!v || v.ini !== p.ini || v.fin !== p.fin)
+      toccate[nn(p.nome)] = Object.assign(p, { tardi: !!v && p.ini > v.ini });
   });
   if (!Object.keys(toccate).length) return;
   // sigle con un orario diverso dal solito oggi (riquadro ORARI o nota)
@@ -3087,8 +3212,11 @@ function _peOrariSpecialiApplica(c, ctx, righe, dstr) {
       return toccate[n] && v ? toccate[n].ini - v.ini : null;
     });
     const uguale = slitta.every((d) => d != null && d === slitta[0]);
-    if (uguale && chi.every((n) => (toccate[n].attese || []).includes(30))) {
-      const d = Math.sign(slitta[0]) * su15(Math.abs(slitta[0]));
+    const d = uguale ? Math.sign(slitta[0]) * su15(Math.abs(slitta[0])) : 0;
+    // C4 (cassa tavoli) alle 14.00 apre i tavoli: le pause del rec e della sala le da solo se finisce
+    // prima, la sua compresa. Aprendo piu tardi (es. 13.30) non ne da nessuna: passano a S1
+    const inTempo = bg.righe.every((x) => x.fin + d <= _PE_SPEC.TAVOLI);
+    if (uguale && inTempo && chi.every((n) => (toccate[n].attese || []).includes(30))) {
       bg.righe.forEach((x) => {
         x.ini += d;
         x.fin += d;
@@ -3196,7 +3324,11 @@ function _peOrariSpecialiApplica(c, ctx, righe, dstr) {
       (!l.x.fine || t >= l.x.fine + PC.DISTANZA_MIN) &&
       t + l.dur <= l.x.p.fin - _PE_SPEC.PRIMA_FINE &&
       !occupato(t, t + l.dur);
-    [...new Set(lavori.map((l) => l.giro))]
+    // APERTURA IN RITARDO: chi da i cambi (S1) ha tutte le pause di un reparto intero che comincia
+    // insieme: le mette in fila, senza buchi all inizio, come in un giorno normale
+    const fila = _peFilaPause(col, lavori, occupato);
+    if (fila) fila.forEach((x) => col.fisse.push(x));
+    [...new Set((fila ? [] : lavori).map((l) => l.giro))]
       .sort((a, b) => a - b)
       .forEach((giro) => {
         const del = lavori.filter((l) => l.giro === giro).sort((a, b) => a.ordine - b.ordine);
