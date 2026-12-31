@@ -829,6 +829,8 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       await window.Annulla.senzaTraccia(() => _diarioNdRiallinea(regND));
     const toccaPiano = [...tab].some((t) => /^piano_|^collab_congedi/.test(t));
     if (toccaPiano && typeof _pianoCaricaCfg === 'function') await _pianoCaricaCfg();
+    // proposte accettate o scartate (js/piano-impara.js)
+    if (typeof pianoImparatoCarica === 'function') await pianoImparatoCarica();
     // saldi, recuperi, ore reali e timbrature tenuti in memoria: dopo Annulla si rileggono
     if (toccaPiano && typeof _pianoTimbrateCambiate === 'function') {
       _pianoTimbrateCambiate();

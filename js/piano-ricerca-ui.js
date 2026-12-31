@@ -493,6 +493,10 @@ async function _ricercaPrepara(opz) {
   // mesi passati (media e scarto della storia, es. 3-13 L1 al mese -> da 4 a 10); fuori costa
   // RICERCA_PESI.turnoPreferito per turno (sotto un buco nei blocchi, un posto e ogni regola)
   const prefRange = _ricercaPreferitoRange(nomi, storia || [], ym);
+  // STILE dei piani fatti a mano e correzioni accettate (js/piano-impara.js): solo preferenze
+  await pianoImparatoCarica();
+  const stileDi = _pianoStile(storia, _pianoStoriaFino(ym), (c) => !!_pianoTurnoInfo(c));
+  const imparatoDi = _pianoImparatoPerNome(rep);
   // REGOLE della persona, con lo stesso controllo di "Valida regole"
   const ctx = _pianoCtxViolazioni(ym);
   const obiettivo = {};
@@ -709,6 +713,8 @@ async function _ricercaPrepara(opz) {
     conRiempimento: conRiempimento,
     mobile: mobile,
     righeDi: righeDi,
+    // cosa si e imparato: lo usa solo il ritocco finale (_ricercaAbitudini, js/piano-impara.js)
+    imparato: { stile: stileDi, si: imparatoDi },
     righePersona: righePersona,
     dettaglioPersona: dettaglioPersona,
     // le regole con i conti per tipo ({ costo, conti }): le usa Migliora (pianoRicercaCalcola)
@@ -1016,7 +1022,7 @@ async function pianoRicercaCalcola(secondi, onPasso, opz) {
   );
   const fermata = !!window._ricercaFerma;
   const righeDopo = _ricercaRigheDa(prep, ris.stato);
-  const dopo = _ricercaMisuraUfficiale(righeDopo, fabbOriginale, prep.riservati);
+  let dopo = _ricercaMisuraUfficiale(righeDopo, fabbOriginale, prep.riservati);
   // si usa solo se non rompe nessun vincolo (gli stessi del motore: nessun tipo di regola di
   // legge aumenta, le regole vere in tutto nemmeno, posti scoperti, riservati e doppioni
   // non aumentano) e qualcosa migliora; le regole di qualita hanno il loro peso nel
@@ -1033,13 +1039,32 @@ async function pianoRicercaCalcola(secondi, onPasso, opz) {
         'sabati oltre le 23 a chi è indietro ' + prima.sabati + ' → ' + dopo.sabati + ' senza posti coperti in più',
       );
   }
-  const migliore =
+  let migliore =
     !motivi.length &&
     (dopo.regole < prima.regole ||
       dopo.scoperti < prima.scoperti ||
       dopo.oreSotto < prima.oreSotto ||
       ris.dopo.punteggio < ris.prima.punteggio);
+  // IL PIANO IMPARA (js/piano-impara.js): sul piano gia scelto, scambi verso i turni che ognuno fa di
+  // solito e le correzioni accettate. Mai a danno di niente: si tengono solo se nessun conto peggiora
+  let abitudini = 0;
+  if (prep.valuta && !opz.prepara && !opz.costoPersona && !opz.iterazioni && !fermata) {
+    const base = migliore ? ris.stato : prep.problema.stato;
+    const confronto = migliore ? dopo : prima;
+    const imp = await _ricercaAbitudini(prep, base, passoRif);
+    if (imp.scambi) {
+      const m = _ricercaMisuraUfficiale(_ricercaRigheDa(prep, imp.stato), fabbOriginale, prep.riservati);
+      if (!_ricercaPeggiora(confronto, m)) {
+        abitudini = imp.scambi;
+        if (!migliore) motivi.length = 0;
+        migliore = true;
+        dopo = m;
+        ris.cambi = _ricercaCambiFra(prep.problema.stato, imp.stato);
+      }
+    }
+  }
   return {
+    abitudini: abitudini,
     prep: prep,
     prima: prima,
     dopo: dopo,
@@ -1182,6 +1207,7 @@ async function pianoMigliora(opz) {
     (nottiAccese
       ? riga('Squilibrio delle notti fra colleghi (più basso è meglio)', res.notti.prima, res.notti.dopo)
       : '\n• Divisione delle notti: non considerata (impostazione nelle Regole a 0)') +
+    (res.abitudini ? '\n• Turni scambiati per seguire le abitudini, senza peggiorare niente: ' + res.abitudini : '') +
     '\n• Celle cambiate: ' +
     res.cambi.length +
     (res.variante ? ' (tentativo ' + (res.variante + 1) + ')' : '') +

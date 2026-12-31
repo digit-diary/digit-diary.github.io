@@ -769,6 +769,7 @@ function _pianoCampoOk(info, valore) {
 let _pianoOreSett = 41; // ore settimanali contratto (imp 'piano_ore_settimanali')
 async function _pianoCaricaCfg() {
   if (_pianoCfgCaricata) return;
+  await pianoImparatoCarica(); // correzioni accettate (js/piano-impara.js)
   const [
     turni,
     codici,

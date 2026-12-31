@@ -439,6 +439,11 @@ const RG_FUNZIONI = [
     { tab: 'impostazioni', pimp: 'pimp-ore' },
   ],
   ['Generazione automatica', 'bozza da sola prepara mese dopo', { tab: 'impostazioni', pimp: 'pimp-automatica' }],
+  [
+    'Cosa ha imparato il programma',
+    'impara correzioni a mano abitudini proposte bozza',
+    { tab: 'impostazioni', pimp: 'pimp-impara' },
+  ],
   ['Motore avanzato', 'solver server interno it', { tab: 'impostazioni', pimp: 'pimp-motore' }],
   ['Esporta e modelli', 'importa excel file import export template csv', { tab: 'impostazioni', pimp: 'pimp-esporta' }],
 ];

@@ -91,12 +91,12 @@ const PIANO_SCHEMA_PESI = {
   sabatoTardi: 150, // domenica persa per il sabato oltre le 23 (avviso) // per ora oltre il massimo della settimana (stima)
 };
 
-// abitudini dai mesi passati (piano del settore, ultimi 6 mesi): per persona la quota di giorni
+// abitudini dai mesi passati (piano del settore, ultimi 12 mesi, solo celle fatte a mano): per persona la quota di giorni
 // lavorati per giorno della settimana, la lunghezza tipica dei blocchi e dei riposi, la quota di notti
 async function _pianoAbitudini(ym, rep) {
   const fino = _pianoStoriaFino(ym); // solo mesi veri, non le bozze dei mesi futuri
   const da = new Date(fino + 'T12:00:00');
-  da.setMonth(da.getMonth() - 6);
+  da.setMonth(da.getMonth() - 12);
   const righe =
     (await secGet(
       'piano?data=gte.' +
@@ -105,10 +105,11 @@ async function _pianoAbitudini(ym, rep) {
         fino +
         '&reparto_dip=eq.' +
         encodeURIComponent(rep) +
-        '&select=collaboratore,data,codice&limit=40000',
+        '&select=collaboratore,data,codice,generato&limit=40000',
     )) || [];
   const per = {};
   righe.forEach((r) => {
+    if (r.generato) return; // le celle messe dal programma non sono un abitudine
     const p = (per[r.collaboratore] = per[r.collaboratore] || {
       lav: [0, 0, 0, 0, 0, 0, 0],
       tot: [0, 0, 0, 0, 0, 0, 0],
