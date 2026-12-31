@@ -225,34 +225,75 @@ function _paPasso2() {
   );
   document.getElementById('pa-indietro').onclick = _paPassoSettori;
 }
+// Password, azienda e settori si salvano INSIEME, prima di mostrare il codice: chi ricaricava la
+// pagina sul codice restava con nome, logo e settori predefiniti e la guida non tornava piu.
+let _paCodice = ''; // pieno = la password e gia stata creata
 async function _paCrea() {
   const p1 = document.getElementById('pa-pwd-1').value;
-  const regola = regolaPassword(p1);
-  if (regola) return _paErrore(regola, 'pa-pwd-1');
-  if (p1 !== document.getElementById('pa-pwd-2').value) return _paErrore('Le due password non sono uguali', 'pa-pwd-2');
   const b = document.getElementById('pa-crea');
   const ind = document.getElementById('pa-indietro');
-  b.disabled = ind.disabled = true;
-  _paErrore('');
-  const codice = genCode();
-  try {
-    await _rpcConEsito('setup_master_pwd', {
-      p_default_hash: DEFAULT_PWD_HASH,
-      p_new_hash: null,
-      p_new_recovery: codice,
-      p_new_hash_v2: await secureHash(p1, '__master__'),
-    });
-  } catch (e) {
-    b.disabled = ind.disabled = false;
-    // intanto qualcun altro l ha gia impostata: si va all accesso normale
-    const c = await sbRpc('is_default_master_pwd', { p_default_hash: DEFAULT_PWD_HASH }).catch(() => null);
-    if (c && !c.is_default) return location.reload();
-    return _paErrore('Password non salvata: ' + erroreInChiaro((e && e.message) || e));
+  if (!_paCodice) {
+    const regola = regolaPassword(p1);
+    if (regola) return _paErrore(regola, 'pa-pwd-1');
+    if (p1 !== document.getElementById('pa-pwd-2').value)
+      return _paErrore('Le due password non sono uguali', 'pa-pwd-2');
+    b.disabled = ind.disabled = true;
+    _paErrore('');
+    const codice = genCode();
+    try {
+      await _rpcConEsito('setup_master_pwd', {
+        p_default_hash: DEFAULT_PWD_HASH,
+        p_new_hash: null,
+        p_new_recovery: codice,
+        p_new_hash_v2: await secureHash(p1, '__master__'),
+      });
+    } catch (e) {
+      b.disabled = ind.disabled = false;
+      // intanto qualcun altro l ha gia impostata: si va all accesso normale
+      const c = await sbRpc('is_default_master_pwd', { p_default_hash: DEFAULT_PWD_HASH }).catch(() => null);
+      if (c && !c.is_default) return location.reload();
+      return _paErrore('Password non salvata: ' + erroreInChiaro((e && e.message) || e));
+    }
+    _paCodice = codice;
+    // creata: non si cambia piu qui, il pulsante serve solo a riprovare il resto
+    document.getElementById('pa-pwd-1').disabled = document.getElementById('pa-pwd-2').disabled = true;
   }
-  _paPasso3(p1, codice);
+  b.disabled = true;
+  _paErrore('');
+  const errore = await _paCompleta(p1).catch((e) => erroreInChiaro((e && e.message) || e));
+  document.getElementById('login-overlay').classList.remove('hidden');
+  if (errore) {
+    b.disabled = false;
+    b.textContent = 'Riprova';
+    return _paErrore('Password creata, ma manca il resto: ' + errore + '. Non chiudere la pagina e premi Riprova.');
+  }
+  _paPasso3(_paCodice);
+}
+// entra come amministratore e salva settori e azienda; ritorna il testo dell errore, vuoto se tutto e salvato
+async function _paCompleta(pwd) {
+  if (!isAdmin()) {
+    document.getElementById('login-nome').value = '';
+    document.getElementById('pwd-input').value = pwd;
+    await checkPwd();
+    if (!isAdmin()) return document.getElementById('login-error').textContent || 'accesso non riuscito';
+  }
+  const settori = _paSettoriConfig(_paSettori);
+  if (!(await salvaImp('reparti_config', JSON.stringify(settori))) || !(await salvaImp('reparti_base', '[]')))
+    return 'settori non salvati';
+  repartiConfig = settori;
+  settoriBaseImposta('[]');
+  currentReparto = settorePredefinito();
+  _salvaCacheReparti();
+  const id = _identitaPulisci(
+    Object.assign({}, _paDati, { logo: (_identitaBozza || {}).logo || _paLogoDaSigla(_paDati.sigla) }),
+  );
+  if (!(await salvaImp('identita', JSON.stringify(id)))) return 'nome e logo dell’azienda non salvati';
+  identitaImposta(id);
+  logAzione('Primo avvio', _paDati.azienda);
+  return '';
 }
 // ---- 4. codice di recupero, poi si entra
-function _paPasso3(pwd, codice) {
+function _paPasso3(codice) {
   _paDisegna(
     4,
     'Codice di recupero',
@@ -261,36 +302,15 @@ function _paPasso3(pwd, codice) {
       codice +
       '</div></div><label class="pa-spunta"><input type="checkbox" id="pa-salvato"> L’ho scritto in un posto sicuro</label>',
     '<button type="submit" class="btn-modal-ok" id="pa-entra">Entra nel programma</button>',
-    async () => {
+    () => {
       if (!document.getElementById('pa-salvato').checked)
         return _paErrore('Prima scrivi il codice e metti la spunta', 'pa-salvato');
-      const b = document.getElementById('pa-entra');
-      b.disabled = true;
-      document.getElementById('pwd-input').value = pwd;
-      await checkPwd();
-      if (!isAdmin()) {
-        b.disabled = false;
-        return _paErrore(document.getElementById('login-error').textContent || 'Accesso non riuscito: riprova');
-      }
-      const settori = _paSettoriConfig(_paSettori);
-      if (!(await salvaImp('reparti_config', JSON.stringify(settori))) || !(await salvaImp('reparti_base', '[]'))) {
-        b.disabled = false;
-        return _paErrore('Settori non salvati: riprova');
-      }
-      repartiConfig = settori;
-      settoriBaseImposta('[]');
-      currentReparto = settorePredefinito();
-      _salvaCacheReparti();
-      const id = _identitaPulisci(
-        Object.assign({}, _paDati, { logo: (_identitaBozza || {}).logo || _paLogoDaSigla(_paDati.sigla) }),
-      );
-      if (await salvaImp('identita', JSON.stringify(id))) identitaImposta(id);
       setReparto(currentReparto);
       if (typeof applicaRepartoVisibilita === 'function') applicaRepartoVisibilita();
       popolaLoginSettore();
-      logAzione('Primo avvio', _paDati.azienda);
       document.getElementById('primo-avvio').remove();
       document.querySelector('#login-overlay .login-box').style.display = '';
+      document.getElementById('login-overlay').classList.add('hidden');
     },
   );
 }

@@ -69,14 +69,42 @@ eq(
 eq(sc([T('01', null, null, 7)]), -1, 'solo il totale delle ore');
 eq(sc([T('01', '12:00', '12:00')]), -8, 'entrata e uscita uguali: zero ore, non 24');
 eq(
-  c._pianoScostamentiTimbrati(mese, [T('07', '12:00', '16:00')], [], true).length,
+  sc([T('04', '12:00', '21:30')], [{ collaboratore: 'A', data: '2027-03-04', ore: 3 }]),
   0,
-  'statistiche: solo giorni con sigla',
+  'assenza con recupero gia scritto: vale il totale piu alto',
 );
 const g = (dt, oin) => c._pianoGiornoDellaTimbrata({ nome: 'A', dt: '2027-03-' + dt, oin }, mese);
 eq(
   [g('06', '00:30'), g('06', '12:00'), g('02', '00:30'), g('06', '05:00')],
   ['2027-03-05', '2027-03-06', '2027-03-02', '2027-03-06'],
   'rientro dopo mezzanotte: turno della sera prima',
+);
+// ---- importazione
+TURNI.X = { ora_inizio: '00:00', ora_fine: '04:00', durata: 4.4 };
+const F = (dt, oin, oout) => ({ nome: 'A', dt: '2027-03-' + dt, oin, oout });
+const prep = (l, righe, gia) => {
+  const x = c._pianoPreparaTimbrate(l, righe || mese, gia || []);
+  return [x.valide.map((v) => v.dt.slice(8) + ' ' + v.oin), x.incompleti.map((y) => y.slice(-2)), x.compilati.length];
+};
+const notti = [R('N', '05'), R('N', '06')];
+eq(prep([F('05', '20:00', '00:00'), F('06', '00:30', null)]), [[], ['05'], 0], 'manca l uscita dopo mezzanotte');
+eq(prep([F('05', '20:00', null), F('06', '00:30', '04:00')]), [[], ['05'], 0], 'manca l uscita della sera');
+eq(prep([F('05', '20:00', null), F('06', null, '04:20')], notti), [[], ['05'], 0], 'la sola uscita e del turno prima');
+eq(
+  prep([F('05', '20:00', '00:00'), F('06', '00:30', null), F('06', '20:00', '04:00')], notti),
+  [['06 20:00'], ['05'], 0],
+  'il turno buono della sera dopo si importa',
+);
+eq(prep([F('05', '23:55', '04:00')], [R('X', '06')]), [['06 23:55'], [], 0], 'turno che comincia a mezzanotte');
+eq(
+  somma(c._pianoScostamentiTimbrati([R('X', '06')], [T('06', '23:55', '04:00')], [])),
+  0,
+  'turno di mezzanotte: ore contate una volta',
+);
+eq(prep([F('01', '12:05', '20:00')], mese, [T('01', '12:00', '18:00')]), [[], [], 1], 'giorno corretto a mano: resta');
+eq(
+  prep([F('01', '12:00', '15:00'), F('01', '15:30', '20:00')], mese, [T('01', '12:00', '15:00')]),
+  [['01 15:30'], [], 0],
+  'file piu completo dello stesso giorno: si aggiunge il resto',
 );
 process.exit(ko ? 1 : 0);

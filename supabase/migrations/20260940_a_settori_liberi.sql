@@ -388,7 +388,7 @@ BEGIN
       END IF;
       IF p_azione = 'update' AND p_data ?| ARRAY['solo_diurni', 'solo_notti', 'turni_solo_a_mano', 'turni_bloccati',
            'turni_consentiti', 'prefers_l1', 'accoglienza', 'accompagnamento_settori', 'giorni_lavoro',
-           'giorni_settimana', 'settori_piano']
+           'giorni_settimana', 'settori_piano', 'giorni_garantiti', 'turni_vietati_giorni']
          AND NOT (_sessione_permesso(p_token, 'gestione_piano') OR _hr_modifica(p_token)) THEN
         RAISE EXCEPTION 'Permesso mancante: preferenze del piano';
       END IF;
