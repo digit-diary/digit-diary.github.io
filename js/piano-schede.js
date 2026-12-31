@@ -16,10 +16,13 @@ async function _pianoCaricaTimbrature() {
   const ym = _pianoMeseSel;
   const da = ym + '-01';
   const a = ym + '-' + String(_pianoUltimoGiorno(ym)).padStart(2, '0');
-  _pianoTimbrature =
-    (await secGet(
-      'piano_timbrature?data=gte.' + da + '&data=lte.' + a + '&reparto_dip=eq.' + _pianoReparto() + '&limit=3000',
-    )) || [];
+  // le timbrature del settore e quelle delle sue persone scritte altrove
+  const r = (await secGet('piano_timbrature?data=gte.' + da + '&data=lte.' + a + '&limit=5000')) || [];
+  _pianoTimbrature = r.filter((x) => {
+    if (_repartoDi(x) === _pianoReparto()) return true;
+    const c = _pianoCollabInfo(x.collaboratore);
+    return !!c && _pianoAppartieneAlReparto(c);
+  });
 }
 async function eliminaTimbratura(id) {
   if (!puoGestirePiano()) return;
@@ -28,6 +31,7 @@ async function eliminaTimbratura(id) {
   try {
     await secDel('piano_timbrature', 'id=eq.' + id);
     _pianoTimbrature = _pianoTimbrature.filter((x) => x.id !== id);
+    _pianoTimbrateCambiate();
     logAzione('Timbratura eliminata', t.collaboratore + ' ' + t.data);
     toast('Timbratura eliminata');
     caricaConfrontoTimbrature();
@@ -35,41 +39,150 @@ async function eliminaTimbratura(id) {
     toast('Errore eliminazione');
   }
 }
-function _pianoOreTimbrata(entrata, uscita) {
-  const e = _pianoOra(entrata);
-  const u = _pianoOra(uscita);
-  if (e == null || u == null) return 0;
-  return Math.round((u >= e ? u - e : 24 + u - e) * 100) / 100;
+// Intervallo timbrato CON LA REGOLA DEL TURNO: chi timbra PRIMA dell inizio del proprio turno
+// (meno di 6 ore) conta dall inizio del turno; l uscita oltre la fine conta tutta. Un intervallo
+// tutto prima del turno resta com e. Ore del giorno in decimali (oltre 24 = dopo mezzanotte).
+function _pianoIntervalloTimbrato(entrata, uscita, inizioTurno) {
+  let da = _pianoOra(entrata);
+  let a = _pianoOra(uscita);
+  if (da == null || a == null) return null;
+  if (a < da) a += 24;
+  if (inizioTurno != null) {
+    const anticipo = (((inizioTurno - da) % 24) + 24) % 24;
+    if (anticipo > 0 && anticipo < 6 && a - da > anticipo) da += anticipo;
+    // la seconda parte di un turno di notte (00:30-04:00) sta dopo la prima, non prima
+    if (da < inizioTurno - 6) {
+      da += 24;
+      a += 24;
+    }
+  }
+  return { da: da, a: a };
 }
-// Ore timbrate CON LA REGOLA DEL TURNO: chi timbra PRIMA dell'inizio del
-// proprio turno viene conteggiato dall'inizio turno (la timbratura resta
-// registrata com'è); l'uscita oltre il fine turno conta tutta (straordinario).
-// Con JG o altri codici senza orari (o senza turno) si conta dalla timbratura.
-function _pianoOreTimbrataPerGiorno(nome, dstr, entrata, uscita) {
-  const r = _pianoRighe.find((x) => x.collaboratore === nome && x.data === dstr);
-  // orario personalizzato (es. JG con inizio dichiarato): stesso aggancio del turno
-  if (r && !_pianoTurnoInfo(r.codice) && r.ora_inizio) {
-    const e0 = _pianoOra(entrata);
-    const i0 = _pianoOra(r.ora_inizio);
-    if (e0 != null && i0 != null) {
-      const anticipo = i0 - e0;
-      if (anticipo > 0 && anticipo < 6) return _pianoOreTimbrata(r.ora_inizio, uscita);
-    }
-    return _pianoOreTimbrata(entrata, uscita);
-  }
-  const t = r ? _pianoTurnoInfo(r.codice) : null;
-  if (t && t.ora_inizio) {
-    const e = _pianoOra(entrata);
-    const inizio = _pianoOra(t.ora_inizio);
-    if (e != null && inizio != null) {
-      // "prima dell'inizio" tenendo conto della mezzanotte: se la differenza
-      // è piccola (< 6h) l'entrata anticipata si aggancia all'inizio turno
-      const anticipo = inizio - e;
-      const eEff = anticipo > 0 && anticipo < 6 ? t.ora_inizio.substring(0, 5) : entrata;
-      return _pianoOreTimbrata(eEff, uscita);
-    }
-  }
-  return _pianoOreTimbrata(entrata, uscita);
+// Ore contate per un giorno: somma degli intervalli (quelli sovrapposti una volta sola) piu il
+// 10% delle ore notturne, come nella durata dei turni del piano
+function _pianoOreIntervalli(intervalli) {
+  const uniti = [];
+  intervalli
+    .filter((x) => x && x.a > x.da)
+    .sort((x, y) => x.da - y.da)
+    .forEach((x) => {
+      const u = uniti[uniti.length - 1];
+      if (u && x.da < u.a) u.a = Math.max(u.a, x.a);
+      else uniti.push({ da: x.da, a: x.a });
+    });
+  const hm = (v) => {
+    const m = Math.round(v * 60) % 1440;
+    return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+  };
+  const ore = uniti.reduce(
+    (t, x) =>
+      t + (x.a - x.da) + _pianoNotteRecupero(_pianoOreNotturneTurno({ ora_inizio: hm(x.da), ora_fine: hm(x.a) })),
+    0,
+  );
+  return Math.round(ore * 100) / 100;
+}
+// inizio del turno di una riga del piano (orario scritto sulla cella, poi quello del giorno)
+function _pianoInizioTurnoRiga(r) {
+  if (!r) return null;
+  if (r.ora_inizio) return _pianoOra(r.ora_inizio);
+  const t = _pianoTurnoInfoRiga(r);
+  const eff = t ? _pianoTurnoDelGiorno(t, String(r.data).substring(0, 10)) : null;
+  return eff ? _pianoOra(eff.ora_inizio) : null;
+}
+// ore di UNA timbratura (quelle salvate con la riga)
+function _pianoOreTimbrataPerGiorno(nome, dstr, entrata, uscita, righe) {
+  const r = (righe || _pianoRighe).find(
+    (x) => x.collaboratore === nome && String(x.data).substring(0, 10) === dstr && _pianoInizioTurnoRiga(x) != null,
+  );
+  return _pianoOreIntervalli([_pianoIntervalloTimbrato(entrata, uscita, _pianoInizioTurnoRiga(r))]);
+}
+// GIORNI TIMBRATI A CONFRONTO CON IL PIANO (31/12/2026). La timbratura sostituisce le ore del SUO
+// giorno, non quelle di tutto il mese: prima una sola timbratura cancellava dal saldo vacanze,
+// malattie e tutti i giorni non timbrati. In un giorno di assenza pagata (malattia, vacanza, CGF)
+// vale il numero piu alto: chi va a casa malato non perde le ore della malattia.
+// Ritorna 'nome|data' -> { collaboratore, data, ore, piano, conta, sigla, conRiga }
+function _pianoGiorniTimbrati(righe, timbrate) {
+  const righeDi = {};
+  (righe || []).forEach((r) => {
+    const k = r.collaboratore + '|' + String(r.data).substring(0, 10);
+    (righeDi[k] = righeDi[k] || []).push(r);
+  });
+  const perGiorno = {};
+  (timbrate || []).forEach((t) => {
+    const k = t.collaboratore + '|' + String(t.data).substring(0, 10);
+    (perGiorno[k] = perGiorno[k] || []).push(t);
+  });
+  const out = {};
+  Object.keys(perGiorno).forEach((k) => {
+    const lista = perGiorno[k];
+    const rr = righeDi[k] || [];
+    const nome = lista[0].collaboratore;
+    const dstr = String(lista[0].data).substring(0, 10);
+    const diTurno = rr.find((r) => _pianoInizioTurnoRiga(r) != null);
+    const inizio = _pianoInizioTurnoRiga(diTurno);
+    const conOrari = lista.map((t) => _pianoIntervalloTimbrato(t.ora_entrata, t.ora_uscita, inizio));
+    // senza orari (righe arrivate solo con il totale) vale il totale scritto
+    const soloOre = lista.reduce((s, t, i) => s + (conOrari[i] ? 0 : parseFloat(t.ore) || 0), 0);
+    const ore = Math.round((_pianoOreIntervalli(conOrari) + soloOre) * 100) / 100;
+    const info = _pianoCollabInfo(nome, dstr) || {};
+    const pct = parseFloat(info.percentuale) || 1;
+    const piano = rr.reduce((s, r) => s + _pianoOreDiRiga(r, pct), 0);
+    const lavoro = !rr.length || rr.some((r) => _pianoIsLavoro(r.codice));
+    out[k] = {
+      collaboratore: nome,
+      data: dstr,
+      ore: ore,
+      piano: piano,
+      conta: lavoro ? ore : Math.max(ore, piano),
+      sigla: rr.map((r) => r.codice).join(' '),
+      conRiga: rr.length > 0,
+    };
+  });
+  return out;
+}
+// Le timbrature come scostamenti dal piano, nella stessa forma del Recupero ore: chi somma piano e
+// recuperi aggiunge queste righe e ottiene le ore vere. Nei giorni timbrati il recupero scritto a
+// mano non conta una seconda volta (la timbratura lo contiene gia).
+function _pianoScostamentiTimbrati(righe, timbrate, recuperi, soloConRiga) {
+  if (!timbrate || !timbrate.length) return [];
+  const rec = {};
+  (recuperi || []).forEach((x) => {
+    const k = x.collaboratore + '|' + String(x.data).substring(0, 10);
+    rec[k] = (rec[k] || 0) + (parseFloat(x.ore) || 0);
+  });
+  return Object.entries(_pianoGiorniTimbrati(righe, timbrate))
+    .filter(([, g]) => g.conRiga || !soloConRiga)
+    .map(([k, g]) => {
+      const r = rec[k] || 0;
+      // assenza pagata con meno ore timbrate: resta il piano con il suo recupero
+      const ore = g.conta === g.piano && g.ore !== g.piano ? 0 : g.conta - g.piano - r;
+      return { collaboratore: g.collaboratore, data: g.data, ore: Math.round(ore * 10000) / 10000 };
+    });
+}
+// timbrature del mese per calendario e scheda Saldo (riletta quando cambia qualcosa)
+let _pianoTimbMese = [];
+let _pianoTimbMeseKey = '';
+async function _pianoCaricaTimbMese(ym) {
+  if (_pianoTimbMeseKey === ym) return;
+  const a = ym + '-' + String(_pianoUltimoGiorno(ym)).padStart(2, '0');
+  _pianoTimbMese = (await secGet('piano_timbrature?data=gte.' + ym + '-01&data=lte.' + a)) || [];
+  _pianoTimbMeseKey = ym;
+}
+// nome -> ore da aggiungere al piano del mese per le timbrature
+function _pianoScostamentiMese(ym) {
+  const out = {};
+  if (_pianoTimbMeseKey !== ym || !_pianoTimbMese.length) return out;
+  _pianoScostamentiTimbrati(_pianoRighe, _pianoTimbMese, Object.values(_pianoRecupero)).forEach(
+    (x) => (out[x.collaboratore] = (out[x.collaboratore] || 0) + x.ore),
+  );
+  return out;
+}
+// dopo ogni timbratura scritta o tolta: saldi e statistiche si rifanno
+function _pianoTimbrateCambiate() {
+  _pianoTimbMeseKey = '';
+  _pianoYtdKey = '';
+  window._pianoSaldoAnnoDati = null;
+  window._pianoStatCache = null;
 }
 function _renderPianoTimbratureCard() {
   if (!puoGestirePiano() && !isAdmin()) return '';
@@ -123,15 +236,33 @@ async function aggiungiTimbratura() {
       ora_uscita: uscita,
       ore: _pianoOreTimbrataPerGiorno(nome, data, entrata, uscita),
       fonte: 'manuale',
-      reparto_dip: _pianoReparto(),
+      reparto_dip: _pianoSettoreRiporto(nome),
       operatore: getOperatore(),
     });
+    _pianoTimbrateCambiate();
     logAzione('Timbratura registrata', nome + ' ' + data + ' ' + entrata + '-' + uscita);
     toast('Timbratura registrata');
     caricaConfrontoTimbrature();
   } catch (e) {
-    toast('Errore (timbratura già presente per quel giorno?)');
+    if (/duplicate key|already exists|23505/i.test((e && e.message) || ''))
+      toastErrore('Questa persona ha già una timbratura quel giorno con la stessa ora di entrata');
+    else toastErrore('Timbratura NON registrata: ' + ((e && e.message) || e), 8000);
   }
+}
+// Il giorno a cui appartiene una timbratura del file: un entrata dopo mezzanotte, dentro il turno
+// cominciato la sera prima, e di quel turno (rientro dalla pausa alle 00:30)
+function _pianoGiornoDellaTimbrata(v, righe) {
+  const e = _pianoOra(v.oin);
+  if (e == null || e >= 12) return v.dt;
+  const di = (d) => righe.find((r) => r.collaboratore === v.nome && String(r.data).substring(0, 10) === d);
+  const oggi = _pianoInizioTurnoRiga(di(v.dt));
+  if (oggi != null && oggi - e < 6 && oggi < 12) return v.dt; // comincia un turno di mattina
+  const ieri = _pianoGiornoPrima(v.dt);
+  const r = di(ieri);
+  const i = _pianoInizioTurnoRiga(r);
+  if (i == null) return v.dt;
+  const fine = i + _pianoOreEffettiveTurno(_pianoTurnoInfoRiga(r), r);
+  return fine > 24 && e + 24 < fine ? ieri : v.dt;
 }
 async function importaTimbrature(input) {
   if (!_pianoAzioneAutoConsentita('import')) return; // azione automatica: permesso apposito
@@ -200,27 +331,61 @@ async function importaTimbrature(input) {
         return (m[3].length === 2 ? '20' + m[3] : m[3]) + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');
       return null;
     };
-    const valide = [];
+    const lette = [];
     const scartate = [];
+    // un giorno con un entrata senza uscita (o il contrario) non e completo: resta tutto al piano,
+    // altrimenti conterebbe solo mezza giornata
+    const incompleti = new Set();
     data.slice(1).forEach((row) => {
       const nome = matchNome(row[iNome]);
       const dt = normData(row[iData]);
       const oin = normOra(row[iIn]);
       const oout = normOra(row[iOut]);
-      if (nome && dt && oin && oout) valide.push({ nome, dt, oin, oout });
+      if (nome && dt && oin && oout) lette.push({ nome, dt, oin, oout });
+      else if (nome && dt && (oin || oout)) incompleti.add(nome + '|' + dt);
       else if (String(row[iNome] || '').trim()) scartate.push(String(row[iNome]));
     });
+    const valide = lette.filter((v) => !incompleti.has(v.nome + '|' + v.dt));
     if (!valide.length) {
       toast('Nessuna riga valida nel file');
       return;
     }
+    // il piano dei giorni del file (anche di altri mesi e settori), dal giorno prima: serve l inizio
+    // del turno, e chi rientra dalla pausa dopo mezzanotte sta nel turno della sera prima
+    const giorni = valide.map((v) => v.dt).sort();
+    const nomiFile = [...new Set(valide.map((v) => v.nome))];
+    await _pianoCaricaFestivita(parseInt(giorni[0]));
+    if (giorni[giorni.length - 1].substring(0, 4) !== giorni[0].substring(0, 4))
+      await _pianoCaricaFestivita(parseInt(giorni[giorni.length - 1]));
+    const righeFile =
+      (await secGet(
+        'piano?collaboratore=in.(' +
+          nomiFile.map((n) => encodeURIComponent(n)).join(',') +
+          ')&data=gte.' +
+          _pianoGiornoPrima(giorni[0]) +
+          '&data=lte.' +
+          giorni[giorni.length - 1],
+      )) || [];
+    _pianoRegistraGiorniTurno(righeFile);
+    valide.forEach((v) => (v.dt = _pianoGiornoDellaTimbrata(v, righeFile)));
     if (
       !(await chiediConferma(
         'Importare ' +
           valide.length +
           ' timbrature?' +
           (scartate.length ? '\n(' + scartate.length + ' righe scartate: nome/data non riconosciuti)' : '') +
-          '\nLe timbrature già presenti per lo stesso giorno non vengono toccate.',
+          (incompleti.size
+            ? '\n' +
+              incompleti.size +
+              (incompleti.size === 1 ? ' giorno incompleto' : ' giorni incompleti') +
+              ' (manca un’entrata o un’uscita): per questi restano le ore del piano. ' +
+              [...incompleti]
+                .slice(0, 5)
+                .map((k) => k.split('|')[0] + ' ' + k.split('|')[1].split('-').reverse().join('.'))
+                .join(', ') +
+              (incompleti.size > 5 ? '…' : '')
+            : '') +
+          '\nLe timbrature già presenti non vengono toccate.',
       ))
     )
       return;
@@ -236,9 +401,9 @@ async function importaTimbrature(input) {
             data: v.dt,
             ora_entrata: v.oin,
             ora_uscita: v.oout,
-            ore: _pianoOreTimbrataPerGiorno(v.nome, v.dt, v.oin, v.oout),
+            ore: _pianoOreTimbrataPerGiorno(v.nome, v.dt, v.oin, v.oout, righeFile),
             fonte: 'import',
-            reparto_dip: _pianoReparto(),
+            reparto_dip: _pianoSettoreRiporto(v.nome),
             operatore: getOperatore(),
           }).then(
             () => 1,
@@ -253,6 +418,7 @@ async function importaTimbrature(input) {
       );
       ok += esiti.reduce((s, x) => s + x, 0);
     }
+    _pianoTimbrateCambiate();
     logAzione('Timbrature importate', ok + '/' + valide.length + ' da ' + file.name);
     toast('Importate ' + ok + ' timbrature' + (doppie ? ' (' + doppie + ' già presenti, saltate)' : ''));
     if (errori.length)
@@ -281,29 +447,22 @@ async function caricaConfrontoTimbrature() {
       '.</p>';
     return;
   }
-  // ore pianificate per collaboratore (turni del mese)
+  // ore del piano negli STESSI giorni timbrati: il confronto con tutto il mese dava una differenza
+  // enorme a chi ha solo qualche giorno timbrato
   const pianOre = {};
-  _pianoRighe.forEach((r) => {
-    const t = _pianoTurnoInfo(r.codice);
-    if (t) pianOre[r.collaboratore] = (pianOre[r.collaboratore] || 0) + _pianoOreDiRiga(r); // come Calendario e Saldo (chiusure tardi, orari propri)
-  });
   const timbOre = {};
   const timbGg = {};
-  _pianoTimbrature.forEach((t) => {
-    timbOre[t.collaboratore] = (timbOre[t.collaboratore] || 0) + (parseFloat(t.ore) || 0);
-    timbGg[t.collaboratore] = (timbGg[t.collaboratore] || 0) + 1;
-  });
-  // pianificato per giorno (per il dettaglio, come timbrate.html di Turnivo)
-  const pianoGiorno = {}; // nome|data -> {codice, ore}
-  _pianoRighe.forEach((r) => {
-    const t = _pianoTurnoInfo(r.codice);
-    if (t) pianoGiorno[r.collaboratore + '|' + r.data] = { codice: r.codice, ore: _pianoOreDiRiga(r) };
+  const giorniT = _pianoGiorniTimbrati(_pianoRighe, _pianoTimbrature);
+  Object.values(giorniT).forEach((g) => {
+    pianOre[g.collaboratore] = (pianOre[g.collaboratore] || 0) + g.piano;
+    timbOre[g.collaboratore] = (timbOre[g.collaboratore] || 0) + g.ore;
+    timbGg[g.collaboratore] = (timbGg[g.collaboratore] || 0) + 1;
   });
   const perNomeT = {};
   _pianoTimbrature.forEach((t) => (perNomeT[t.collaboratore] = (perNomeT[t.collaboratore] || []).concat(t)));
   let h =
     '<div style="display:flex;margin-top:8px"><input type="text" class="campo-cerca" placeholder="Cerca collaboratore..." aria-label="Cerca collaboratore" oninput="pianoTabellaFiltra(this.value,\'piano-timb-table\')"></div>' +
-    '<div style="overflow-x:auto;margin-top:8px"><table class="piano-table" id="piano-timb-table" style="min-width:560px;font-size:var(--fs-md,.875rem)"><thead><tr><th style="text-align:left">Collaboratore</th><th>Giorni timbrati</th><th>Ore timbrate</th><th>Ore pianificate</th><th>Differenza</th></tr></thead><tbody>';
+    '<div style="overflow-x:auto;margin-top:8px"><table class="piano-table" id="piano-timb-table" style="min-width:560px;font-size:var(--fs-md,.875rem)"><thead><tr><th style="text-align:left">Collaboratore</th><th>Giorni timbrati</th><th>Ore timbrate</th><th>Ore del piano, stessi giorni</th><th>Differenza</th></tr></thead><tbody>';
   let iDet = 0;
   ordineCollabPiano(Object.keys(timbOre), _pianoReparto()).forEach((n) => {
     const diff = Math.round((timbOre[n] - (pianOre[n] || 0)) * 10) / 10;
@@ -332,28 +491,29 @@ async function caricaConfrontoTimbrature() {
       '<table class="piano-table" style="min-width:100%;font-size:var(--fs-sm,.8125rem)"><thead><tr><th>Giorno</th><th>Turno</th><th>Entrata</th><th>Uscita</th><th>Ore eff.</th><th>Ore pian.</th><th>Diff</th><th></th></tr></thead><tbody>';
     (perNomeT[n] || [])
       .slice()
-      .sort((x, y) => x.data.localeCompare(y.data))
-      .forEach((t) => {
-        const p = pianoGiorno[n + '|' + t.data];
-        const dg = Math.round(((parseFloat(t.ore) || 0) - (p ? p.ore : 0)) * 100) / 100;
+      .sort((x, y) => x.data.localeCompare(y.data) || x.id - y.id)
+      .forEach((t, i, lista) => {
+        // un giorno puo avere piu intervalli: ore, piano e differenza una volta sola
+        const g = giorniT[n + '|' + String(t.data).substring(0, 10)];
+        const primo = i === 0 || lista[i - 1].data !== t.data;
+        const dg = primo ? Math.round((g.ore - g.piano) * 100) / 100 : 0;
         det +=
           '<tr><td>' +
-          t.data.split('-')[2] +
+          (primo ? t.data.split('-')[2] : '') +
           '</td><td>' +
-          escP(p ? p.codice : '-') +
+          (primo ? escP(g.sigla || '-') : '') +
           '</td><td>' +
           escP((t.ora_entrata || '').substring(0, 5)) +
           '</td><td>' +
           escP((t.ora_uscita || '').substring(0, 5)) +
           '</td><td style="font-weight:700">' +
-          (parseFloat(t.ore) || 0).toFixed(2) +
+          (primo ? g.ore.toFixed(2) : '') +
           '</td><td>' +
-          (p ? p.ore.toFixed(2) : '') +
+          (primo && g.piano ? g.piano.toFixed(2) : '') +
           '</td><td style="color:' +
           (dg > 0 ? 'var(--c-verde,#2c6e49)' : dg < 0 ? 'var(--c-rosso,#c0392b)' : 'var(--muted)') +
           '">' +
-          (dg > 0 ? '+' : '') +
-          dg.toFixed(2) +
+          (primo ? (dg > 0 ? '+' : '') + dg.toFixed(2) : '') +
           '</td><td><button class="btn-del-tipo pericolo" onclick="eliminaTimbratura(' +
           t.id +
           ')">Elimina</button></td></tr>';
@@ -368,7 +528,9 @@ async function caricaConfrontoTimbrature() {
   });
   h += '</tbody></table></div>';
   h +=
-    '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-top:6px">Differenza = timbrate − pianificate del mese (' +
+    '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-top:6px">Un giorno può avere più entrate e uscite (la pausa pranzo non conta). Le ore comprendono il ' +
+    (parseFloat(_pianoRegolaVal('notte_percentuale')) || 10) +
+    '% del lavoro notturno, come i turni. Nel saldo la timbratura vale per il suo giorno: gli altri giorni restano quelli del piano. Differenza = timbrate − piano (' +
     meseInParole(_pianoMeseSel, true) +
     ', ' +
     escP(repartoLabel(_pianoReparto())) +
@@ -581,9 +743,11 @@ async function caricaStatisticheAnnoPiano(forza) {
         'piano_fabbisogni?data=gte.' + anno + '-01-01&data=lte.' + anno + '-12-31&reparto_dip=eq.' + rep + '',
       )) || [];
     const rc = await _pianoRecuperiPeriodo(anno + '-01-01', anno + '-12-31');
+    const tb = (await secGet('piano_timbrature?data=gte.' + anno + '-01-01&data=lte.' + anno + '-12-31')) || [];
+    const rcT = rc.concat(_pianoScostamentiTimbrati(rg, tb, rc, true)); // ore vere dei giorni timbrati
     const cgfR = await _pianoCaricaRigheCgf(anno, anno + '-12-31');
     const rt = (await secGet('piano_ore_mese?anno_mese=gte.' + anno + '-01&anno_mese=lte.' + anno + '-12')) || [];
-    window._pianoStatCache = { anno: anno, reparto: rep, righe: rg, fabb: fb, rec: rc, rett: rt, cgf: cgfR };
+    window._pianoStatCache = { anno: anno, reparto: rep, righe: rg, fabb: fb, rec: rcT, rett: rt, cgf: cgfR };
   }
   const cache = window._pianoStatCache;
   // il filtro vale solo dentro l'anno che si sta guardando
@@ -1446,14 +1610,9 @@ async function _pianoSaldoAnnoCalcola(anno) {
     const k = r.collaboratore + '|' + mm;
     perMese[k] = (perMese[k] || 0) + _pianoOreDiRiga(r, pct);
   });
-  rec.forEach((x) => {
+  rec.concat(_pianoScostamentiTimbrati(righe, timb, rec)).forEach((x) => {
     const k = x.collaboratore + '|' + String(x.data).substring(5, 7);
     perMese[k] = (perMese[k] || 0) + (parseFloat(x.ore) || 0);
-  });
-  const timbMese = {};
-  timb.forEach((t) => {
-    const k = t.collaboratore + '|' + String(t.data).substring(5, 7);
-    timbMese[k] = (timbMese[k] || 0) + (parseFloat(t.ore) || 0);
   });
   const rettMese = {};
   rett.forEach(
@@ -1468,7 +1627,8 @@ async function _pianoSaldoAnnoCalcola(anno) {
   (delSettore || []).forEach((r) => (mesiSettore[String(r.data).substring(5, 7)] = true));
   const visti = new Set();
   const giorniScritti = {};
-  righe.forEach((r) => {
+  // un giorno timbrato e un giorno compilato anche senza sigla nel piano
+  righe.concat(timb).forEach((r) => {
     const g = r.collaboratore + '|' + r.data;
     if (visti.has(g)) return;
     visti.add(g);
@@ -1479,7 +1639,6 @@ async function _pianoSaldoAnnoCalcola(anno) {
     mesiSettore: mesiSettore,
     giorniScritti: giorniScritti,
     perMese: perMese,
-    timbMese: timbMese,
     rettMese: rettMese,
     mesiConPiano: mesiConPiano,
     anno: anno,
@@ -1487,13 +1646,12 @@ async function _pianoSaldoAnnoCalcola(anno) {
   };
 }
 // Saldo di un mese: le stesse precedenze della scheda Saldo (ore reali scritte
-// a mano, poi timbrature, poi piano) meno le ore dovute.
+// a mano, poi giorno per giorno timbrature o piano) meno le ore dovute.
 function _pianoSaldoDelMese(dati, nome, mm, info) {
   if (!dati.mesiConPiano[mm]) return null;
   const k = nome + '|' + mm;
   const pct = _pianoPercMese(nome, dati.anno + '-' + mm); // la percentuale di quel mese
   let op = dati.perMese[k] || 0;
-  if (dati.timbMese[k] != null) op = dati.timbMese[k];
   if (dati.rettMese[k] != null) op = dati.rettMese[k];
   if (!op && dati.rettMese[k] == null) return null; // 0 ore scritte a mano valgono 0
   const gg = _pianoGgDovuti(nome, dati.anno + '-' + mm); // meno i giorni di congedo non pagato
@@ -1672,14 +1830,9 @@ async function _renderPianoSaldoTab() {
   );
   await _pianoAggiornaYtd(nomi);
   await _pianoCaricaOreMese(_pianoMeseSel);
-  // come Turnivo: ore LAVORATE = timbrate del mese se presenti, altrimenti piano
-  const da = ym + '-01';
-  const aFine = ym + '-' + String(nGiorni).padStart(2, '0');
-  const timbrateMese = (await secGet('piano_timbrature?data=gte.' + da + '&data=lte.' + aFine + '')) || [];
-  const timbNome = {};
-  timbrateMese.forEach(
-    (t) => (timbNome[t.collaboratore] = (timbNome[t.collaboratore] || 0) + (parseFloat(t.ore) || 0)),
-  );
+  // ore LAVORATE: nei giorni timbrati la timbratura, negli altri il piano
+  await _pianoCaricaTimbMese(ym);
+  const timbNome = _pianoScostamentiMese(ym);
   let h = _renderPianoSaldoAnnoCard();
   h +=
     '<div class="main-card"><div class="card-header" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">Saldo ore · ' +
@@ -1689,7 +1842,7 @@ async function _renderPianoSaldoTab() {
   h +=
     // scorrimento DENTRO il riquadro: l'intestazione resta in alto e le prime
     // tre colonne (nome, funzione, percentuale) restano ferme a sinistra
-    '<div style="overflow:auto;max-height:72vh;padding:0 6px 8px"><table id="piano-saldo-table" class="piano-table piano-fisse3" style="min-width:760px;font-size:var(--fs-sm,.8125rem)"><thead><tr><th style="text-align:left">Collaboratore</th><th>Fun</th><th>%</th><th>Ore dovute</th><th title="Timbrate se presenti, altrimenti piano">Ore lavorate</th><th>Saldo mese</th><th title="Da gennaio alla fine del mese, con il riporto (YTD nel calendario)">Saldo anno</th></tr></thead><tbody>';
+    '<div style="overflow:auto;max-height:72vh;padding:0 6px 8px"><table id="piano-saldo-table" class="piano-table piano-fisse3" style="min-width:760px;font-size:var(--fs-sm,.8125rem)"><thead><tr><th style="text-align:left">Collaboratore</th><th>Fun</th><th>%</th><th>Ore dovute</th><th title="Nei giorni timbrati la timbratura, negli altri il piano">Ore lavorate</th><th>Saldo mese</th><th title="Da gennaio alla fine del mese, con il riporto (YTD nel calendario)">Saldo anno</th></tr></thead><tbody>';
   let totD = 0;
   let totP = 0;
   let totS = 0;
@@ -1711,7 +1864,7 @@ async function _renderPianoSaldoTab() {
       op += _pianoOreDiRiga(r, pct);
     });
     op += _pianoRecuperoTotale(nome, ym); // scostamenti giornalieri
-    if (timbNome[nome] != null) op = timbNome[nome]; // timbrate del mese: hanno la precedenza
+    op += timbNome[nome] || 0; // giorni timbrati al posto del piano
     // ore reali scritte a mano: precedenza su tutto, come nel calendario
     const rettSaldo = _pianoRettificaMese(nome);
     if (rettSaldo) op = Math.round(parseFloat(rettSaldo.ore_reali) * 100) / 100;
@@ -1779,7 +1932,7 @@ async function _renderPianoSaldoTab() {
   h +=
     '</tbody></table></div><p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);padding:8px 14px">Dovute = giorni/7 × ' +
     _pianoOreSett +
-    'h × percentuale (jolly esclusi). Pianificate = ore turni + codici speciali (V, M... scalati per percentuale). YTD = cumulato da gennaio: nei mesi passati valgono le ore timbrate se presenti, altrimenti il piano. Clic su "Saldo mese" per scrivere le ore reali del mese: un mese già chiuso si corregge solo indicando il motivo.</p></div>';
+    'h × percentuale (jolly esclusi). Pianificate = ore turni + codici speciali (V, M... scalati per percentuale). YTD = cumulato da gennaio: nei giorni timbrati valgono le ore timbrate, negli altri il piano. Clic su "Saldo mese" per scrivere le ore reali del mese: un mese già chiuso si corregge solo indicando il motivo.</p></div>';
   return h;
 }
 

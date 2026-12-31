@@ -2645,8 +2645,8 @@ function _pianoRettificaMese(nome, ym) {
 }
 
 // YTD saldo cumulato da gennaio al mese precedente (port di
-// compute_ytd_saldo_map di Turnivo): per ogni mese usa le ore timbrate se
-// presenti, altrimenti le ore piano (turni + codici speciali scalati);
+// compute_ytd_saldo_map di Turnivo): ogni giorno vale la timbratura se c e,
+// altrimenti le ore del piano (turni + codici speciali scalati);
 // saldo_mese = ore - dovute; jolly esclusi.
 // Dal 02.10.2026 comprende il RIPORTO della scheda Saldo (piano_saldo_iniziale):
 // riporto + mesi non gia compresi nel riporto, esattamente come la scheda Saldo.
@@ -2765,11 +2765,6 @@ async function _pianoAggiornaYtdEsegui(nomi) {
     const o = _pianoOreDiRiga(r, pct);
     if (o) perMese[r.collaboratore + '|' + m] = (perMese[r.collaboratore + '|' + m] || 0) + o;
   });
-  const timbMese = {}; // nome|m -> ore timbrate
-  (timbrate || []).forEach((t) => {
-    const m = parseInt(t.data.split('-')[1]);
-    timbMese[t.collaboratore + '|' + m] = (timbMese[t.collaboratore + '|' + m] || 0) + (parseFloat(t.ore) || 0);
-  });
   // ore reali scritte a mano nei mesi passati: hanno la precedenza su tutto,
   // perche' sono il totale verificato da chi gestisce il piano
   const rettMese = {}; // nome|m -> ore reali
@@ -2781,7 +2776,9 @@ async function _pianoAggiornaYtdEsegui(nomi) {
   // scostamenti giornalieri dei mesi gia' passati (scheda Recupero ore)
   const recMese = {}; // nome|m -> ore in piu'/in meno
   const recAnno = (await _pianoRecuperiPeriodo(_daA, fine)).filter((x) => String(x.data) < fine);
-  recAnno.forEach((x) => {
+  // i giorni timbrati: la timbratura al posto delle ore del piano di quel giorno
+  const scost = (timbrate || []).length ? _pianoScostamentiTimbrati(righe || [], timbrate, recAnno) : [];
+  recAnno.concat(scost).forEach((x) => {
     const m = parseInt(String(x.data).split('-')[1]);
     const k = x.collaboratore + '|' + m;
     recMese[k] = (recMese[k] || 0) + (parseFloat(x.ore) || 0);
@@ -2800,8 +2797,7 @@ async function _pianoAggiornaYtdEsegui(nomi) {
       if (_pianoMeseDentroRiporto(n, anno, String(m).padStart(2, '0'))) continue; // gia nel riporto
       if (!mesiConPiano[m]) continue;
       const k = n + '|' + m;
-      const effettive =
-        rettMese[k] != null ? rettMese[k] : timbMese[k] != null ? timbMese[k] : (perMese[k] || 0) + (recMese[k] || 0);
+      const effettive = rettMese[k] != null ? rettMese[k] : (perMese[k] || 0) + (recMese[k] || 0);
       if (!effettive && rettMese[k] == null) continue;
       // la percentuale di QUEL mese (senza percentuale vale 100%, come nel calcolo del mese)
       const pct = _pianoPercMese(n, anno + '-' + String(m).padStart(2, '0'));
@@ -4107,6 +4103,8 @@ async function _renderPianoCore() {
 
       await _pianoAggiornaYtd(nomi);
       await _pianoCaricaOreMese(_pianoMeseSel);
+      await _pianoCaricaTimbMese(ym);
+      const _timbCal = _pianoScostamentiMese(ym);
       const _oggiCal = oggiLocale();
       nomi.forEach((nome) => {
         const ne = _jsArg(nome);
@@ -4284,7 +4282,7 @@ async function _renderPianoCore() {
         const _rett = _pianoRettificaMese(nome);
         // scostamenti giornaliati (scheda Recupero ore): sommati alle ore del
         // piano, cosi' il saldo e' aggiornato giorno per giorno
-        const _rec = _pianoRecuperoTotale(nome, ym);
+        const _rec = _pianoRecuperoTotale(nome, ym) + (_timbCal[nome] || 0); // con i giorni timbrati
         // UN solo arrotondamento, a una cifra, come la scheda Saldo (D30: 184.548 diventava 184.55 e poi
         // 184.6 qui, 184.5 nel Saldo): qui si toglie solo il rumore dei decimali
         const orePianificate = Math.round((ore + oreSpec + _rec) * 10000) / 10000;

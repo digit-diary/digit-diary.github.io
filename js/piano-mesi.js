@@ -115,6 +115,7 @@ function _pianoMesiAzzeraCache() {
     Object.keys(_pianoDomAnnoCache).forEach((k) => delete _pianoDomAnnoCache[k]);
   if (typeof _pianoYtdKey !== 'undefined') _pianoYtdKey = '';
   if (typeof _pianoOreMeseKey !== 'undefined') _pianoOreMeseKey = '';
+  if (typeof _pianoTimbMeseKey !== 'undefined') _pianoTimbMeseKey = '';
   _pianoViolCelle = {};
   _pianoViolLista = null;
 }

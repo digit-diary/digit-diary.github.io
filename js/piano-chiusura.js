@@ -85,7 +85,7 @@ async function _chiusuraDati(anno) {
         const mm = String(m).padStart(2, '0');
         const k = nome + '|' + mm;
         const scritti = (dati.giorniScritti || {})[k] || 0;
-        if (!scritti || dati.rettMese[k] != null || dati.timbMese[k] != null) continue;
+        if (!scritti || dati.rettMese[k] != null) continue;
         if (_pianoMeseDentroRiporto(nome, anno, mm)) continue;
         if (scritti < _pianoGgDovuti(nome, anno + '-' + mm) * 0.9) out.push(MESI_FULL[m - 1]);
       }
