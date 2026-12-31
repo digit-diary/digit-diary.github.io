@@ -575,16 +575,20 @@ async function _ricercaPrepara(opz) {
     const mese = righePersona(n, mappa);
     const viol = _pianoViolazioniPersona(n, mese, mese.concat(bordoDi[n] || []), ctx);
     let costo = 0;
+    // le parti che non sono violazioni, una per una: il ritocco delle abitudini (js/piano-impara.js)
+    // vuole che non salga nessuna (in un costo solo si compenserebbero)
+    const voci = { blocchi: 0, riposi: 0, ore: 0, soloSe: 0, preferito: 0 };
     viol.forEach((v) => (costo += _ricercaPuntiDi(v.msg)));
     // modello 4+2 / 5+2: un blocco accettato ma non preferito (5 invece di 4) vale un quarto di buco
     if (pesoBlOra)
       _pianoBlocchiPersona(n, mese, bordoDi[n] || [], ym, parBl, true).forEach(
-        (b) => (costo += pesoBlOra * _pianoPesoBuco(b)),
+        (b) => (voci.blocchi += pesoBlOra * _pianoPesoBuco(b)),
       );
     // RIPOSI TROPPO LUNGHI (decisione del titolare 23/10/2026, js/piano-blocchi.js): i giorni liberi di
     // fila oltre il massimo della persona costano, vacanze e assenze escluse
     if (riposoMaxDi[n])
-      costo += RICERCA_PESI.riposoLungo * _pianoRiposiLunghi(tipiRiposi(n, mese), 14, 13 + nGiorni, riposoMaxDi[n]);
+      voci.riposi =
+        RICERCA_PESI.riposoLungo * _pianoRiposiLunghi(tipiRiposi(n, mese), 14, 13 + nGiorni, riposoMaxDi[n]);
     if (obiettivo[n] != null) {
       const infoO = _pianoCollabInfo(n) || {};
       const pct = parseFloat(infoO.percentuale) || 1;
@@ -592,19 +596,25 @@ async function _ricercaPrepara(opz) {
       const scarto = ore - obiettivo[n];
       // i fissi devono raggiungere le ore (sotto pesa il doppio); i jolly coprono i
       // buchi: costa solo andare oltre l 80% (decisione del titolare 08/10/2026)
-      costo += RICERCA_PESI.oraObiettivo * (infoO.is_jolly ? Math.max(0, scarto) : scarto < 0 ? -2 * scarto : scarto);
+      voci.ore = RICERCA_PESI.oraObiettivo * (infoO.is_jolly ? Math.max(0, scarto) : scarto < 0 ? -2 * scarto : scarto);
     }
     if (soloSeServeDi[n])
       mese.forEach((r) => {
-        if (soloSeServeDi[n].has(String(r.codice || '').toUpperCase())) costo += RICERCA_PESI.soloSeServe;
+        if (soloSeServeDi[n].has(String(r.codice || '').toUpperCase())) voci.soloSe += RICERCA_PESI.soloSeServe;
       });
     const pr = prefRange[n];
     if (pr) {
       const k = mese.filter((r) => pr.sigle.has(String(r.codice || '').toUpperCase())).length;
-      if (k < pr.min) costo += RICERCA_PESI.turnoPreferito * (pr.min - k);
-      else if (k > pr.max) costo += RICERCA_PESI.turnoPreferito * 0.5 * (k - pr.max);
+      if (k < pr.min) voci.preferito = RICERCA_PESI.turnoPreferito * (pr.min - k);
+      else if (k > pr.max) voci.preferito = RICERCA_PESI.turnoPreferito * 0.5 * (k - pr.max);
     }
-    return { costo: costo, conti: _ricercaContiDi(viol) };
+    // un addendo alla volta, nello stesso ordine di sempre: la ricerca resta identica cella per cella
+    costo += voci.blocchi;
+    costo += voci.riposi;
+    costo += voci.ore;
+    costo += voci.soloSe;
+    costo += voci.preferito;
+    return { costo: costo, conti: _ricercaContiDi(viol), voci: voci };
   };
   const costoPersona = (n, mappa) => valutaPersona(n, mappa).costo;
   // REGOLE FRA PERSONE nel giorno (accompagnamento, limiti per gruppo): solo se il
@@ -1015,12 +1025,11 @@ async function pianoRicercaCalcola(secondi, onPasso, opz) {
   passoRif(0);
   const ris = await motore.risultatoAsync(
     (f) => {
-      passoRif(f || 0);
+      passoRif(0.8 * (f || 0));
       return pianoCedi();
     },
     () => !!window._ricercaFerma,
   );
-  const fermata = !!window._ricercaFerma;
   const righeDopo = _ricercaRigheDa(prep, ris.stato);
   let dopo = _ricercaMisuraUfficiale(righeDopo, fabbOriginale, prep.riservati);
   // si usa solo se non rompe nessun vincolo (gli stessi del motore: nessun tipo di regola di
@@ -1048,21 +1057,40 @@ async function pianoRicercaCalcola(secondi, onPasso, opz) {
   // IL PIANO IMPARA (js/piano-impara.js): sul piano gia scelto, scambi verso i turni che ognuno fa di
   // solito e le correzioni accettate. Mai a danno di niente: si tengono solo se nessun conto peggiora
   let abitudini = 0;
-  if (prep.valuta && !opz.prepara && !opz.costoPersona && !opz.iterazioni && !fermata) {
+  let ritoccoIntero = true;
+  const eccesso2 = Object.assign({}, eccesso);
+  const punteggio = { prima: ris.prima.punteggio, dopo: ris.dopo.punteggio };
+  const notti = { prima: ris.prima.notti || 0, dopo: ris.dopo.notti || 0 };
+  if (prep.valuta && !opz.prepara && !opz.costoPersona && !opz.iterazioni && !troncata && !window._ricercaFerma) {
     const base = migliore ? ris.stato : prep.problema.stato;
     const confronto = migliore ? dopo : prima;
-    const imp = await _ricercaAbitudini(prep, base, passoRif);
+    // al massimo meta del tempo scelto (almeno 10 secondi): su un PC lento si tiene quello che c e
+    const imp = await _ricercaAbitudini(prep, base, {
+      onPasso: (f) => passoRif(0.8 + 0.2 * f),
+      msMax: Math.max(10, secondi / 2) * 1000,
+    });
+    ritoccoIntero = imp.finito;
     if (imp.scambi) {
       const m = _ricercaMisuraUfficiale(_ricercaRigheDa(prep, imp.stato), fabbOriginale, prep.riservati);
-      if (!_ricercaPeggiora(confronto, m)) {
+      const nottiBase = _ricercaNotti(prep, base);
+      const nottiNuove = _ricercaNotti(prep, imp.stato);
+      if (!_ricercaPeggiora(confronto, m) && nottiNuove <= nottiBase + 1e-6) {
         abitudini = imp.scambi;
-        if (!migliore) motivi.length = 0;
+        if (!migliore) {
+          // la ricerca era stata scartata: si riparte dal piano di prima, con i suoi numeri
+          motivi.length = 0;
+          eccesso2.dopo = eccesso.prima;
+          punteggio.dopo = punteggio.prima;
+          notti.dopo = notti.prima;
+        }
         migliore = true;
         dopo = m;
+        if (pn >= 0 ? pn > 0 : true) notti.dopo = Math.round(nottiNuove * 100) / 100;
         ris.cambi = _ricercaCambiFra(prep.problema.stato, imp.stato);
       }
     }
   }
+  const fermata = !!window._ricercaFerma;
   return {
     abitudini: abitudini,
     prep: prep,
@@ -1070,9 +1098,9 @@ async function pianoRicercaCalcola(secondi, onPasso, opz) {
     dopo: dopo,
     cambi: ris.cambi,
     iterazioni: ris.iterazioni,
-    punteggio: { prima: ris.prima.punteggio, dopo: ris.dopo.punteggio },
-    eccesso: eccesso,
-    notti: { prima: ris.prima.notti || 0, dopo: ris.dopo.notti || 0 },
+    punteggio: punteggio,
+    eccesso: eccesso2,
+    notti: notti,
     migliore: migliore,
     // vincoli rotti dal risultato (vuoto se applicabile): il motore restituisce solo piani
     // ammessi, quindi qui resta qualcosa solo se il conteggio ufficiale vede altro
@@ -1080,8 +1108,8 @@ async function pianoRicercaCalcola(secondi, onPasso, opz) {
     seme: seme,
     variante: variante,
     // ripetibile: lavoro completo (non fermato, non frenato dal tempo)
-    ripetibile: !troncata && !fermata,
-    troncata: troncata,
+    ripetibile: !troncata && !fermata && ritoccoIntero,
+    troncata: troncata || (!ritoccoIntero && !fermata),
   };
 }
 

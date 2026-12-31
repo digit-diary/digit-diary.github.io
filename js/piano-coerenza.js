@@ -1040,6 +1040,12 @@ async function _coerenzaUnisciEsegui() {
     return;
   }
   toast('«' + es.togli + '» unita in «' + es.tieni + '»: la scheda tolta è nel Cestino');
+  // le preferenze imparate della scheda tolta passano a quella che resta (js/piano-impara.js)
+  try {
+    await pianoImparatoUnisci(a.togli.id, a.tieni.id);
+  } catch (e) {
+    console.warn('preferenze imparate non spostate', e);
+  }
   // dati in memoria come nel database (elenchi, Diario, piano)
   try {
     if (typeof loadAll === 'function') await loadAll();

@@ -136,21 +136,48 @@ function _ricercaCambiFra(prima, dopo) {
   );
   return out;
 }
-// RITOCCO FINALE: scambi nello stesso giorno fra due persone (turno con turno, o turno con riposo). La
-// copertura resta identica: cambia solo chi fa cosa. Uno scambio si tiene solo se avvicina a cio che si
-// e imparato E nessun conto peggiora: ne il costo di ognuna delle due (regole, riposi, blocchi, ore,
-// preferenze), ne le regole fra persone, ne quelle del mese, ne la divisione delle notti.
-async function _ricercaAbitudini(prep, stato, onPasso) {
+// squilibrio delle notti fra colleghi: lo stesso conto del motore e del riepilogo (quota di notti sui
+// turni di tutto il mese, celle fisse comprese, rispetto alla media del gruppo)
+function _ricercaContaNotti(P, mappa) {
+  const x = { notti: 0, turni: 0 };
+  Object.keys(mappa).forEach((d) => {
+    const v = P.tipoNotte(mappa[d]);
+    if (v == null) return;
+    x.turni++;
+    if (v) x.notti++;
+  });
+  return x;
+}
+function _ricercaNotti(prep, stato) {
+  const P = prep.problema;
+  const conti = {};
+  P.persone.forEach((n) => (conti[n] = _ricercaContaNotti(P, stato[n])));
+  return PianoRicerca.scartoNotti(conti, P.gruppoEquita).totale;
+}
+// RITOCCO FINALE: scambi nello stesso giorno fra due persone (turno con turno; turno con riposo solo per
+// un giorno accettato come libero). La copertura resta identica: cambia solo chi fa cosa. Uno scambio
+// si tiene solo se avvicina a cio che si e imparato E niente peggiora, voce per voce: regole, blocchi,
+// riposi, ore, turni preferiti e «solo se serve» di ognuna delle due persone, regole fra persone, regole
+// del mese, divisione delle notti. opz: { onPasso(frazione), msMax }. finito = false: fermato prima
+async function _ricercaAbitudini(prep, stato, opz) {
+  opz = opz || {};
   const P = prep.problema;
   const I = prep.imparato || { stile: {}, si: {} };
   const s = {};
   P.persone.forEach((n) => (s[n] = Object.assign({}, stato[n])));
-  const nomi = P.persone.filter((n) => I.stile[n] || I.si[n]);
   let scambi = 0;
-  if (!nomi.length) return { stato: s, scambi: 0 };
+  if (!P.persone.some((n) => I.stile[n] || I.si[n])) return { stato: s, scambi: 0, finito: true };
   const lont = (n, c, dow) => _pianoLontananza(c, dow, I.stile[n], I.si[n]);
+  const gruppo = {};
   const vP = {};
-  P.persone.forEach((n) => (vP[n] = prep.valuta.persona(n, s[n])));
+  const cN = {};
+  P.persone.forEach((n) => {
+    gruppo[n] = P.gruppoEquita(n);
+    vP[n] = prep.valuta.persona(n, s[n]);
+    cN[n] = _ricercaContaNotti(P, s[n]);
+  });
+  const costoNotti = (conti, gruppi) =>
+    PianoRicerca.scartoNotti(conti, (n) => (gruppi.includes(gruppo[n]) ? gruppo[n] : null)).totale;
   const perNomeDi = (d) => {
     const x = {};
     P.persone.forEach((n) => (x[n] = s[n][d] || ''));
@@ -159,43 +186,56 @@ async function _ricercaAbitudini(prep, stato, onPasso) {
   const vG = {};
   const giorno = (d) => prep.valuta.giorno(d, perNomeDi(d), perNomeDi);
   let vM = prep.valuta.mese ? prep.valuta.mese(s) : null;
-  const notti = (n) => P.giorni.reduce((t, d) => t + (P.tipoNotte(s[n][d]) === 1 ? 1 : 0), 0);
-  const peggio = (a, b) =>
-    b.costo > a.costo + 1e-6 || Object.keys(b.conti || {}).some((k) => (b.conti[k] || 0) > ((a.conti || {})[k] || 0));
-  for (let giro = 0; giro < 3; giro++) {
+  const sale = (a, b) => Object.keys(b || {}).some((k) => (b[k] || 0) > ((a || {})[k] || 0) + 1e-6);
+  const peggio = (a, b) => b.costo > a.costo + 1e-6 || sale(a.conti, b.conti) || sale(a.voci, b.voci);
+  // orologio di lavoro (utils.js): conta il tempo di calcolo, non la pagina nascosta
+  const adesso = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+  let lavoro = 0;
+  let t0 = adesso();
+  const GIRI = 3;
+  for (let giro = 0; giro < GIRI; giro++) {
     let fatti = 0;
     for (let gi = 0; gi < P.giorni.length; gi++) {
-      if (window._ricercaFerma) return { stato: s, scambi: scambi };
-      await pianoCedi();
-      if (onPasso) onPasso(1);
       const d = P.giorni[gi];
       const dow = new Date(d + 'T12:00:00').getDay();
       const mobili = P.persone.filter((n) => P.modificabile(n, d));
       for (const a of mobili) {
+        const pausa = adesso() - t0;
+        if (pausa > 40) {
+          lavoro += pausa;
+          if (opz.onPasso) opz.onPasso((giro + gi / P.giorni.length) / GIRI);
+          await pianoCedi();
+          t0 = adesso();
+        }
+        if (window._ricercaFerma || (opz.msMax && lavoro > opz.msMax))
+          return { stato: s, scambi: scambi, finito: false };
         const ca = s[a][d] || '';
         // si parte da chi e lontano dalle sue abitudini
-        if (!ca || ca[0] === '~' || lont(a, ca, dow) < 0.5) continue;
+        if (!ca || ca[0] === '~' || ca === 'WD' || lont(a, ca, dow) < 0.5) continue;
+        const riposoOk = !!(I.si[a] && I.si[a].libero.has(String(dow)));
         let meglio = null;
         for (const b of mobili) {
           const cb = s[b][d] || '';
-          if (b === a || cb === ca || cb[0] === '~' || cb === 'WD') continue;
+          if (b === a || cb === ca || cb[0] === '~' || cb === 'WD' || (!cb && !riposoOk)) continue;
           const guadagno = lont(a, ca, dow) + lont(b, cb, dow) - lont(a, cb, dow) - lont(b, ca, dow);
           if (guadagno < 0.25 || (meglio && guadagno <= meglio.guadagno)) continue;
-          // il lavoro che diventa riposo si prova solo per una correzione accettata
-          if (!cb && !(I.si[a] && lont(a, ca, dow) >= 5)) continue;
-          if (!P.ammessi(b, d).includes(ca) || (cb && !P.ammessi(a, d).includes(cb))) continue;
-          const na = notti(a);
-          const nb = notti(b);
+          // anche il riposo deve essere ammesso (mai al posto di un WD)
+          if (!P.ammessi(b, d).includes(ca) || !P.ammessi(a, d).includes(cb)) continue;
           s[a][d] = cb;
           s[b][d] = ca;
-          const va = prep.valuta.persona(a, s[a]);
-          const vb = prep.valuta.persona(b, s[b]);
-          let ok = !peggio(vP[a], va) && !peggio(vP[b], vb);
-          if (ok) {
-            const na2 = notti(a);
-            if (na2 !== na)
-              ok = P.gruppoEquita(a) === P.gruppoEquita(b) && Math.abs(na2 - notti(b)) <= Math.abs(na - nb);
+          let ok = true;
+          let na = cN[a];
+          let nb = cN[b];
+          if (P.tipoNotte(ca) !== P.tipoNotte(cb)) {
+            na = _ricercaContaNotti(P, s[a]);
+            nb = _ricercaContaNotti(P, s[b]);
+            const gg = [gruppo[a], gruppo[b]].filter((x) => x != null);
+            ok = costoNotti(Object.assign({}, cN, { [a]: na, [b]: nb }), gg) <= costoNotti(cN, gg) + 1e-6;
           }
+          const va = ok ? prep.valuta.persona(a, s[a]) : null;
+          if (ok && peggio(vP[a], va)) ok = false;
+          const vb = ok ? prep.valuta.persona(b, s[b]) : null;
+          if (ok && peggio(vP[b], vb)) ok = false;
           const toccati = [];
           if (ok && prep.valuta.giorno)
             for (const g of [d].concat(P.giorniCollegati ? P.giorniCollegati(d) : [])) {
@@ -218,22 +258,48 @@ async function _ricercaAbitudini(prep, stato, onPasso) {
           }
           s[a][d] = ca;
           s[b][d] = cb;
-          if (ok) meglio = { b: b, cb: cb, guadagno: guadagno, va: va, vb: vb, toccati: toccati, mese: m2 };
+          if (ok)
+            meglio = { b: b, cb: cb, guadagno: guadagno, va: va, vb: vb, na: na, nb: nb, toccati: toccati, mese: m2 };
         }
         if (!meglio) continue;
         s[a][d] = meglio.cb;
         s[meglio.b][d] = ca;
         vP[a] = meglio.va;
         vP[meglio.b] = meglio.vb;
+        cN[a] = meglio.na;
+        cN[meglio.b] = meglio.nb;
         meglio.toccati.forEach(([g, v]) => (vG[g] = v));
         vM = meglio.mese;
         fatti++;
+        scambi++;
       }
     }
-    scambi += fatti;
     if (!fatti) break;
   }
-  return { stato: s, scambi: scambi };
+  return { stato: s, scambi: scambi, finito: true };
+}
+// due schede unite (js/collaboratori): le voci della scheda tolta passano a quella che resta
+async function pianoImparatoUnisci(daId, aId) {
+  const v = await getImp('piano_imparato');
+  if (!v) return;
+  const x = JSON.parse(v);
+  let tocca = false;
+  Object.keys(x).forEach((rep) => {
+    const viste = new Set();
+    ['si', 'no'].forEach((k) => {
+      x[rep][k] = (x[rep][k] || []).filter((y) => {
+        if (String(y.id) === String(daId)) {
+          y.id = aId;
+          tocca = true;
+        }
+        const c = y.id + '|' + y.tipo + '|' + y.v;
+        if (viste.has(c)) return false;
+        viste.add(c);
+        return true;
+      });
+    });
+  });
+  if (tocca && (await salvaImp('piano_imparato', JSON.stringify(x)))) _pianoImparato = x;
 }
 
 // ---------------------------------------------------------------- Piano › Impostazioni
@@ -305,7 +371,7 @@ function _renderPianoImparaSez() {
     gruppo: 'Preparazione del mese',
     titolo: 'Cosa ha imparato il programma',
     desc: 'Le correzioni che fai spesso sulla bozza diventano proposte. Valgono solo se le accetti.',
-    come: 'Quando cambi a mano un turno messo dal programma, il database se lo ricorda. Se la stessa correzione si ripete almeno 3 volte per una persona, qui compare la proposta. Quelle accettate sono preferenze: alla fine di Migliora la bozza il programma scambia i turni per seguirle, ma solo se niente peggiora (legge, regole, posti coperti, ore, riposi). Coperture, malattie, cambi fra colleghi e giorni bloccati non contano come correzioni. Migliora la bozza guarda anche quali turni fa di solito ognuno nei piani fatti a mano, senza copiarli. Contano solo i mesi veri, mai le bozze dei mesi futuri.',
+    come: 'Quando cambi a mano un turno messo dal programma, il database se lo ricorda. Se la stessa correzione si ripete almeno 3 volte per una persona, qui compare la proposta. Quelle accettate sono preferenze: alla fine di Migliora la bozza il programma scambia i turni per seguirle, ma solo se niente peggiora (legge, regole, posti coperti, ore, riposi). Coperture, malattie, cambi fra colleghi, formazioni, giorni bloccati, import e modifiche di molte celle insieme non contano come correzioni. Migliora la bozza guarda anche quali turni fa di solito ognuno nei piani fatti a mano, senza copiarli. Contano solo i mesi veri, mai le bozze dei mesi futuri.',
     corpo: corpo,
     parole: 'impara imparare correzioni a mano abitudini stile proposte',
   });

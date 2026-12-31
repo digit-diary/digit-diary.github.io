@@ -3,7 +3,13 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const ctx = { console: console, window: {}, pianoCedi: async () => {} };
+const ctx = {
+  console: console,
+  window: {},
+  pianoCedi: async () => {},
+  performance: performance,
+  PianoRicerca: require('../js/piano-ricerca.js'),
+};
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/piano-impara.js'), 'utf8'), ctx);
 let ko = 0;
@@ -92,6 +98,66 @@ const eT = (c) => ['S1', 'S7', 'S8'].includes(c);
     stato,
   );
   ok(r.scambi === 0, 'cella protetta o scritta a mano: non si tocca');
+  // DIVISIONE DELLE NOTTI: quota sui turni di tutto il mese, celle fisse comprese (revisione v504)
+  const mese = (notti, giorni) => {
+    const x = {};
+    for (let i = 1; i <= notti + giorni; i++) x['2026-12-' + String(i).padStart(2, '0')] = i <= notti ? 'S7' : 'S1';
+    return x;
+  };
+  const conNotti = (stile, si) => {
+    const q = prep(() => ({ costo: 0, conti: {} }));
+    q.imparato = { stile: stile, si: si || {} };
+    q.problema.giorni = ['2026-12-01', '2026-12-02', '2026-12-20'];
+    q.problema.ammessi = () => ['S7', 'S1', ''];
+    q.problema.tipoNotte = (c) => (c === 'S7' ? 1 : c ? 0 : null);
+    return q;
+  };
+  // A 10 notti su 20, B 6 su 10: dare ad B le notti di A allarga la differenza
+  const sN = { A: mese(10, 10), B: mese(6, 4) };
+  sN.B['2026-12-01'] = 'S1';
+  sN.B['2026-12-08'] = 'S7';
+  const qN = conNotti({ A: { S1: 1 }, B: { S7: 1 } });
+  const n0 = ctx._ricercaNotti(qN, sN);
+  r = await ctx._ricercaAbitudini(qN, sN);
+  ok(ctx._ricercaNotti(qN, r.stato) <= n0 + 1e-9, 'lo squilibrio delle notti non sale mai', [
+    n0,
+    ctx._ricercaNotti(qN, r.stato),
+  ]);
+  ok(r.scambi === 0, 'chi ha gia piu notti in proporzione non ne riceve altre', r.scambi);
+
+  // riposo: solo per un giorno accettato come libero, mai al posto di un WD
+  const vuoto = () => ({ evita: new Set(), preferisce: new Set(), libero: new Set() });
+  const lib = (si, amm) => {
+    const q = prep(() => ({ costo: 0, conti: {} }));
+    q.imparato = { stile: {}, si: { A: si } };
+    q.problema.ammessi = (n) => (n === 'A' && amm ? amm : ['S7', 'S8', '']);
+    return q;
+  };
+  const sL = { A: { '2027-01-04': 'S8' }, B: { '2027-01-04': '' } }; // un lunedi
+  r = await ctx._ricercaAbitudini(lib(Object.assign(vuoto(), { libero: new Set(['1']) })), sL);
+  ok(r.scambi === 1 && r.stato.A['2027-01-04'] === '' && r.stato.B['2027-01-04'] === 'S8', 'libero il lunedì: riposo');
+  r = await ctx._ricercaAbitudini(lib(Object.assign(vuoto(), { evita: new Set(['S8']) })), sL);
+  ok(r.scambi === 0, 'evitare un turno non toglie il lavoro');
+  r = await ctx._ricercaAbitudini(lib(Object.assign(vuoto(), { libero: new Set(['1']) }), ['S7', 'S8', 'WD']), sL);
+  ok(r.scambi === 0, 'dove il riposo non e ammesso (WD) resta il turno');
+
+  // una parte che sale non si compensa con un altra che scende
+  r = await ctx._ricercaAbitudini(
+    prep((n, m) => {
+      const nuovo = n === 'A' && m['2027-01-04'] === 'S7';
+      return { costo: nuovo ? 0 : 200, conti: {}, voci: { ore: nuovo ? 0 : 200, preferito: nuovo ? 40 : 0 } };
+    }),
+    stato,
+  );
+  ok(r.scambi === 0, 'turno preferito perso: niente scambio anche se le ore migliorano');
+  ctx.window._ricercaFerma = true;
+  r = await ctx._ricercaAbitudini(
+    prep(() => ({ costo: 0, conti: {} })),
+    stato,
+  );
+  ok(r.scambi === 0 && r.finito === false, 'Ferma: si ferma e lo dice');
+  ctx.window._ricercaFerma = false;
+
   const cb = ctx._ricercaCambiFra({ A: { d1: 'S1' } }, { A: { d1: 'S1', d2: 'S7' } });
   ok(cb.length === 1 && cb[0].data === 'd2' && cb[0].prima === '' && cb[0].dopo === 'S7', 'elenco dei cambi');
   if (ko) process.exit(1);
