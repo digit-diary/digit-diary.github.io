@@ -4200,14 +4200,25 @@ async function _renderPianoCore() {
               cls += ' piano-ass-ng';
               titolo = 'Assenza NON giustificata (certificato non ricevuto) · ASS, 0 ore · ' + titolo;
             }
-            // MALATTIA SU GIORNO DI CONGEDO: il giorno C dentro un periodo di
-            // malattia si mostra come MC (0 ore, la C resta nei dati) così la
-            // malattia si vede anche dove non c'era un turno da coprire
-            if (codice === 'C' && malattie[nome + '|' + dstr]) {
-              cella = 'MC';
-              cls += ' piano-malattia-c';
+            // MALATTIA SU GIORNO DI CONGEDO (titolare 02/01/2027): nei primi 14 giorni di malattia
+            // continua dove c era la C si legge MC (0 ore), anche se la cella e salvata come M con la
+            // nota «Ex C»; dal 15. giorno M, che vale ore settimanali / 7. Solo la sigla mostrata:
+            // dati e ore non cambiano, e un prolungamento la aggiorna da solo
+            const _malSuC =
+              (codice === 'C' && malattie[nome + '|' + dstr]) ||
+              ((codice === 'M' || codice === 'M1') && _pianoSiglaSottoMalattia(r) === 'C');
+            if (_malSuC) {
+              const nMal = _pianoGiornoDiMalattia(nome, dstr) || 1;
+              const lunga = nMal > PIANO_MALATTIA_GIORNI_TURNO;
+              cella = lunga ? 'M' : 'MC';
+              cls += lunga ? ' piano-malattia-auto' : ' piano-malattia-c';
               stile = '';
-              titolo = 'Malattia su giorno di congedo (C) · 0 ore · dal Diario' + (titolo ? ' · ' + titolo : '');
+              titolo =
+                'Malattia su giorno di congedo (C) · ' +
+                nMal +
+                '. giorno di malattia · ' +
+                (lunga ? _pianoOreMalattiaLunga(infoC0) + ' ore' : '0 ore') +
+                (titolo ? ' · ' + titolo : '');
             }
             // MALATTIA SU GIORNO DI CGF: il recupero non e' stato goduto, il
             // credito resta. Si mostra MCG e non conta come CGF preso
@@ -4463,7 +4474,8 @@ async function _renderPianoCore() {
 
       h +=
         '<span><span class="piano-leg piano-comm" style="background:var(--paper2)"></span> triangolo = commento (passa il mouse)</span>';
-      h += '<span><span class="piano-leg piano-malattia-c"></span> MC = malattia su giorno di congedo (0 ore)</span>';
+      h +=
+        '<span><span class="piano-leg piano-malattia-c"></span> MC = malattia su giorno di congedo (0 ore; dal 15. giorno M)</span>';
       h +=
         '<span><span class="piano-leg" style="background:' +
         PIANO_COLORI_SPECIALI.ASS +
