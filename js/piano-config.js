@@ -2349,12 +2349,16 @@ async function _importaPianoDaWb(wb, ym, opz) {
     }
     const foglioMese = LC ? LC.foglio : _xlsFoglioMese(wb, ym);
     let dati, mappa, colNome, inizio, fonte;
+    let righeVuote = 0; // righe vuote in cima al foglio
     if (LC) {
       dati = LC.dati;
       mappa = LC.mappa;
     } else if (foglioMese) {
-      dati = XLSX.utils.sheet_to_json(wb.Sheets[foglioMese], { header: 1, defval: '', raw: true });
-      mappa = _xlsCercaMappaGiorni(dati, nGiorni, 0, 8);
+      // SEMPRE DA A1 (02/01/2027): con la prima riga o colonna vuota le righe lette non erano piu
+      // quelle del foglio, e colori e commenti finivano sulla cella sbagliata
+      dati = _xlsLeggiFoglioA1(wb.Sheets[foglioMese]);
+      while (righeVuote < dati.length && !dati[righeVuote].some((x) => x !== '')) righeVuote++;
+      mappa = _xlsCercaMappaGiorni(dati, nGiorni, 0, 8 + righeVuote);
     }
     const wsCommenti = foglioMese ? wb.Sheets[foglioMese] : null;
     const coloreCella = foglioMese ? _xlsColoriFoglio(wb, foglioMese) : () => null;
@@ -2396,7 +2400,7 @@ async function _importaPianoDaWb(wb, ym, opz) {
     } else if (foglioMese && mappa) {
       const primoGiornoCol = mappa[1];
       let rIntest = 0;
-      for (let r = 0; r <= 8; r++) if (_xlsMappaGiorni(dati[r], nGiorni)) rIntest = r;
+      for (let r = 0; r <= 8 + righeVuote; r++) if (_xlsMappaGiorni(dati[r], nGiorni)) rIntest = r;
       // colonna nomi = quella a sinistra dei giorni con più collaboratori riconosciuti
       colNome = 1;
       let bestHit = -1;
@@ -2687,12 +2691,11 @@ async function _importaPianoDaWb(wb, ym, opz) {
         // JG gia nel piano senza orario: l orario della nota del file si aggiunge
         if (x.ora_inizio && !r.ora_inizio && _repartoDi(r) === rep) orariNuovi.push({ riga: r, nuovo: x });
         if (x.motivo_blocco && !r.motivo_blocco && _repartoDi(r) === rep) lucchettiNuovi.push({ riga: r, nuovo: x });
+        // IL COLORE ANCHE NEI GIORNI CHIUSI (02/01/2027): non cambia turno ne ore, e il rosso del
+        // coordinatore di ieri restava fuori senza dirlo. Vale per i turni di questo settore, anche
+        // se la cella era nata nel piano di un altro
         const voluto = coloreVoluto(r, x);
-        if (
-          voluto !== (r.colore || '') &&
-          _repartoDi(r) === rep &&
-          !(_pianoGiornoBloccato(x.data) && !_pianoGiornoSbloccato(x.data))
-        )
+        if (voluto !== (r.colore || '') && (_repartoDi(r) === rep || _pianoSettoreTurno(r) === rep))
           coloriDiversi.push({ riga: r, nuovo: x, colore: voluto || null });
         else uguali++;
         return;
@@ -2749,7 +2752,14 @@ async function _importaPianoDaWb(wb, ym, opz) {
       .filter((x) => x[0].length)
       .map((x) => '   ' + x[0].length + ' ' + x[1] + (x[0].length <= 3 ? ': ' + x[0].join('; ') : ''));
     // mese in corso: se nel file e uguale al programma non si chiede niente
-    if (opz.meseInCorso && !nuoveCelle.length && !cambiate.length && !lucchettiNuovi.length && !svuotate.length) {
+    if (
+      opz.meseInCorso &&
+      !nuoveCelle.length &&
+      !cambiate.length &&
+      !lucchettiNuovi.length &&
+      !svuotate.length &&
+      !coloriDiversi.length
+    ) {
       toast(lbl + ' nel file è uguale al piano: niente da aggiornare');
       return;
     }
@@ -2777,7 +2787,14 @@ async function _importaPianoDaWb(wb, ym, opz) {
             (cambiate.length > 8 ? ' e altre ' + (cambiate.length - 8) : '')
           : '') +
         (coloriDiversi.length
-          ? '\n• ' + coloriDiversi.length + ' celle con il colore da allineare al file (stessa sigla)'
+          ? '\n• ' +
+            coloriDiversi.length +
+            ' celle con il colore da allineare al file (stessa sigla): ' +
+            coloriDiversi
+              .slice(0, 8)
+              .map((c) => c.nuovo.collaboratore + ' ' + gg(c.nuovo.data) + ' ' + c.nuovo.codice)
+              .join('; ') +
+            (coloriDiversi.length > 8 ? ' e altre ' + (coloriDiversi.length - 8) : '')
           : '') +
         (orariNuovi.length ? '\n• ' + orariNuovi.length + ' JG con l’orario preso dalla nota del file' : '') +
         (svuotate.length
