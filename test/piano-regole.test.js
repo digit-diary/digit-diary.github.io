@@ -814,8 +814,8 @@ console.log('\n== turni consentiti: solo se serve e senza formazione (23/10/2026
   eq(
     JSON.stringify(v),
     JSON.stringify([
-      { sigla: 'L1', seServe: true, senzaArea: true },
-      { sigla: '10', seServe: true, senzaArea: false },
+      { sigla: 'L1', seServe: true, senzaArea: true, solo: false, base: true },
+      { sigla: '10', seServe: true, senzaArea: false, solo: false, base: true },
     ]),
     'lettura dei segni',
   );

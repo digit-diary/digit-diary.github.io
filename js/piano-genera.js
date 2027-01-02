@@ -1800,6 +1800,91 @@ function _pianoPesoBuco(v) {
   if (v.tipo === 'riposo_singolo' && Math.min(v.prima || 9, v.dopo || 9) === 1) return PIANO_BLOCCHI_PESO_ISOLATO + 0.1;
   return 1;
 }
+// ===== BLOCCHI DI GIORNO E DI NOTTE (regola blocchi_giorno_notte, 02/01/2027) =====
+// Un solo giudizio (PianoRegole.blocchiMisti) per schema, bozza, Migliora e Controlla le regole.
+// Costi sulla scala della ricerca (posto scoperto 300, buco 60): un cambio giorno -> notte nel
+// blocco costa meno di un buco, notte -> giorno il triplo; due blocchi uguali di fila, poco.
+// Misura 02/01/2027 (Slots ott-nov-dic 2026, bozza + Migliora 1 minuto; spenta -> accesa): scoperti
+// 1/10/4 -> 1/10/2, blocchi mescolati 40/41/45% -> 13/12/13%. Con 80/160/15 novembre 12 scoperti.
+const PIANO_FASCE_PESI = { GN: 40, NG: 120, uguale: 8 };
+function _pianoFasceAttive() {
+  return String(_pianoRegolaOPred('blocchi_giorno_notte') || '').toUpperCase() === 'TRUE';
+}
+// fascia di un giorno dal codice: 'G', 'N', 'R', 'X' (WD = lavoro di giorno)
+function _pianoFasciaGiorno(cod) {
+  const tipo = _pianoTipoGiornoBlocchi(cod);
+  if (tipo !== 'L') return tipo;
+  const t = _pianoTurnoInfo(cod);
+  return t && String(t.tipo || '').toUpperCase() === 'NOTTURNO' ? 'N' : 'G';
+}
+// la persona puo fare turni di giorno E di notte nel settore (senno non alterna)
+function _pianoFasceAlterna(nome) {
+  const info = _pianoCollabInfo(nome);
+  if (!info || info.turni_solo_a_mano || info.solo_notti || info.solo_diurni) return false;
+  const viste = new Set();
+  const ctx = _pianoCtxIdoneita({ dow: null });
+  for (const t of _pianoTurniReparto()) {
+    const f = String(t.tipo || '').toUpperCase() === 'NOTTURNO' ? 'N' : 'G';
+    if (!viste.has(f) && PianoRegole.idoneita(info, t, ctx).ok) viste.add(f);
+    if (viste.size === 2) return true;
+  }
+  return false;
+}
+function _pianoFasceCosto(lista) {
+  return lista.reduce((t, v) => t + (v.tipo === 'misto' ? PIANO_FASCE_PESI[v.verso] : PIANO_FASCE_PESI.uguale), 0);
+}
+// cambi di fascia nei blocchi del mese aperto, per Controlla le regole: [{ nome, giorno, verso, celle }]
+function _pianoFasceMese(righe) {
+  if (!_pianoFasceAttive()) return [];
+  const ym = _pianoMeseSel;
+  const nG = _pianoUltimoGiorno(ym);
+  const primo = new Date(ym + '-01T12:00:00');
+  const idx = (d) => 1 + Math.round((new Date(String(d).substring(0, 10) + 'T12:00:00') - primo) / 86400000);
+  const per = {};
+  _pianoRigheSettimane()
+    .filter((r) => idx(r.data) < 1)
+    .concat(righe || _pianoRighe)
+    .forEach((r) => ((per[r.collaboratore] = per[r.collaboratore] || {})[idx(r.data)] = r.codice));
+  const out = [];
+  Object.keys(per).forEach((n) => {
+    if (_pianoBlocchiEsente(n)) return;
+    const fasce = [];
+    for (let k = -13; k <= nG; k++) fasce.push(k in per[n] ? _pianoFasciaGiorno(per[n][k]) : k >= 1 ? 'R' : 'X');
+    PianoRegole.blocchiMisti(fasce, { da: 14, a: 13 + nG, alterna: false }).forEach((v) =>
+      out.push({ nome: n, giorno: v.i - 13, verso: v.verso, celle: [ym + '-' + String(v.i - 13).padStart(2, '0')] }),
+    );
+  });
+  return out.sort((a, b) => a.nome.localeCompare(b.nome) || a.giorno - b.giorno);
+}
+function _pianoHtmlFasce(l) {
+  if (!l.length) return { chip: '', corpo: '' };
+  const testo = (v) =>
+    v.verso === 'NG' ? 'dalla notte al giorno nello stesso blocco' : 'dal giorno alla notte nello stesso blocco';
+  return {
+    chip:
+      '<span class="pavv-chip" style="border-color:var(--line)" title="Qualità del piano, non è una regola di legge: posti coperti, riposi e ore vengono prima. Si imposta in Piano › Regole, Blocchi di presti e blocchi di notti">' +
+      l.length +
+      (l.length === 1 ? ' cambio' : ' cambi') +
+      ' giorno/notte nei blocchi</span>',
+    corpo:
+      '<div class="pavv-gruppo">Qualità del piano: blocchi di presti e di notti (cambi dentro lo stesso blocco, dove non si è potuto evitare)</div><ul class="pavv-lista">' +
+      l
+        .map(
+          (v) =>
+            '<li' +
+            (typeof _attrCella === 'function' ? _attrCella(v.nome, v.celle[0]) : '') +
+            '><b>' +
+            escP(v.nome) +
+            '</b> <span class="pavv-quando">giorno ' +
+            v.giorno +
+            '</span> <span class="pavv-cosa">' +
+            testo(v) +
+            '</span></li>',
+        )
+        .join('') +
+      '</ul>',
+  };
+}
 // tipo del giorno per i blocchi: 'L' lavoro (anche WD), 'R' riposo (cella vuota, congedi e
 // recuperi a 0 ore, CGF), 'X' altro (vacanze, malattie, assenze: interrompono il blocco)
 function _pianoTipoGiornoBlocchi(cod) {
@@ -2493,7 +2578,13 @@ function _pianoPreferenzeNonRispettabili(c) {
   const ctx = _pianoCtxIdoneita({ dow: null });
   personali.forEach((sig) => {
     const t = _pianoTurniReparto().find((x) => String(x.codice).toUpperCase() === sig);
-    const da = c.prefers_l1 && sigle.includes(sig) ? 'preferisce ' + sig : sig + ' fra i Turni consentiti';
+    const voce = PianoRegole.turnoConsentitoDi(c, sig);
+    const da =
+      c.prefers_l1 && sigle.includes(sig)
+        ? 'preferisce ' + sig
+        : voce && voce.solo
+          ? 'fa solo ' + sig
+          : sig + ' fra i Turni consentiti';
     if (!t) {
       out.push({ sigla: sig, msg: da + ': il turno non esiste nel settore: correggi la sigla nelle Preferenze' });
       return;
@@ -2520,6 +2611,7 @@ function _pianoPreferenzeNonRispettabili(c) {
     else if (r.passo === 'tipo_vietato')
       msg = 'il gruppo ' + gr + ' non fa turni ' + tipo(t) + ': cambia la regola del gruppo o la preferenza';
     else if (r.passo === 'bloccato') msg = sig + ' e fra i suoi Turni bloccati: toglilo da una delle due';
+    else if (r.passo === 'solo_turni') msg = sig + ' non e fra i turni di «Fa solo questi turni»: togli una delle due';
     else if (r.passo === 'solo_diurni') msg = sig + ' e notturno ma ha Solo diurni: togli una delle due';
     else if (r.passo === 'solo_notti') msg = sig + ' non e notturno ma ha Solo notturni: togli una delle due';
     else if (r.passo === 'funzione_turno')
@@ -3349,6 +3441,11 @@ function _pianoRenderViolazioni() {
     bl = _pianoBlocchiMese();
   } catch (e) {}
   const hb = _pianoHtmlBlocchi(bl);
+  try {
+    const hf = _pianoHtmlFasce(_pianoFasceMese());
+    hb.chip += hf.chip;
+    hb.corpo += hf.corpo;
+  } catch (e) {}
   let hs = '';
   try {
     hs = _pianoHtmlDomSospese(_pianoMeseSel);
@@ -3776,6 +3873,10 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
   const assegnatiRun = new Set(); // 'nome|g' assegnati da QUESTA bozza (spostabili)
   const wdIniziali = new Set(); // 'nome|g' con WD all inizio (giorni di lavoro obbligatori)
   // regole di preferenza lette UNA volta (Si/No) e contatori sul mese
+  // blocchi di giorno e di notte (regola blocchi_giorno_notte): chi puo fare tutte e due le fasce
+  const fasceB = _pianoFasceAttive();
+  const fasceAlt = {};
+  if (fasceB) nomi.forEach((n) => (fasceAlt[n] = !_pianoBlocchiEsente(n) && _pianoFasceAlterna(n)));
   const regSi = (nome) => {
     const v = _pianoRegolaVal(nome);
     return v == null ? false : String(v).toUpperCase() === 'TRUE';
@@ -4568,6 +4669,17 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
                 if (funzioneIl(n, g) === fu && (contaGiornoFz[grK + '|' + fu + '|' + g] || 0) < nMin) p -= 2;
               }
               const cp = consecPrima(n, g);
+              // blocchi di giorno e di notte: si resta nella fascia di ieri; dopo il riposo si cambia
+              if (fasceB && fasceAlt[n]) {
+                const mia = String(t.tipo || '').toUpperCase() === 'NOTTURNO' ? 'N' : 'G';
+                let k = g - 1;
+                while (k > g - 8 && _pianoFasciaGiorno(codDi(n, k)) === 'R') k--;
+                const altra = _pianoFasciaGiorno(codDi(n, k));
+                if (altra === 'G' || altra === 'N') {
+                  if (k === g - 1) p += altra === mia ? 0 : altra === 'N' ? 4 : 2.5;
+                  else if (altra === mia) p += 0.5;
+                }
+              }
               // blocchi compatti: chi ha lavorato ieri continua il blocco fino
               // alla lunghezza ideale (pattern_lavoro), poi non oltre
               if (regSi('blocchi_compatti') && cp > 0 && cp < Math.min(maxCons, patternLavoro)) return p - 3;
@@ -5257,6 +5369,17 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
           );
     // buchi pesati: un blocco accettato ma non preferito vale una frazione di un buco
     const pesoBuchi = (lista) => lista.reduce((t, v) => t + _pianoPesoBuco(v), 0);
+    // cambi giorno/notte nei blocchi, sulla stessa scala dei buchi (0 con la regola spenta)
+    const mistiDi = (n) => {
+      if (!fasceB || _pianoBlocchiEsente(n)) return [];
+      const fasce = [];
+      for (let k = -13; k <= nGiorni; k++) {
+        const c = codDi(n, k);
+        fasce.push(c ? _pianoFasciaGiorno(c) : k >= 1 ? 'R' : 'X');
+      }
+      return PianoRegole.blocchiMisti(fasce, { da: 14, a: 13 + nGiorni, alterna: fasceAlt[n] });
+    };
+    const costoB = (n) => pesoBuchi(buchiDi(n)) + (fasceB ? _pianoFasceCosto(mistiDi(n)) / 60 : 0);
     // prima i buchi veri, poi i blocchi accettati ma non preferiti
     const buchiOrdinati = (n) => {
       const b = buchiDi(n);
@@ -5305,14 +5428,14 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
     const scartoOre = (nn) => nn.reduce((t, n) => t + Math.abs(gapOre(n)), 0);
     // prova una mossa: togli [n,g], metti [n,g,cod]; resta se i buchi scendono
     const prova = (togli, metti, chi) => {
-      const prima = chi.reduce((t, n) => t + pesoBuchi(buchiDi(n)), 0);
+      const prima = chi.reduce((t, n) => t + costoB(n), 0);
       // PRIMA LA DOMANDA VELOCE (22/12/2026): i buchi scenderebbero? Quasi mai: inutile controllare
       // tutte le regole (candidatoOk era il 62% della bozza). Stesse condizioni, altro ordine:
       // stesso risultato
       const eraT = togli.map(([n, g]) => cella[n + '|' + g]);
       togli.forEach(([n, g]) => (cella[n + '|' + g] = ''));
       metti.forEach(([n, g, cod]) => (cella[n + '|' + g] = cod));
-      const scendono = chi.reduce((t, n) => t + pesoBuchi(buchiDi(n)), 0) < prima - 1e-9;
+      const scendono = chi.reduce((t, n) => t + costoB(n), 0) < prima - 1e-9;
       metti.forEach(([n, g]) => delete cella[n + '|' + g]);
       togli.forEach(([n, g], i) => (cella[n + '|' + g] = eraT[i]));
       if (!scendono) return false;
@@ -5426,6 +5549,50 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
       }
       if (!cambiati) break;
     }
+    // BLOCCHI DI GIORNO E DI NOTTE: nello stesso giorno due persone si scambiano il turno (uno di
+    // giorno, uno di notte) se cosi i loro blocchi si mescolano meno. Posti coperti e giorni di
+    // lavoro non cambiano; tutte le regole valgono per tutti e due (prova)
+    for (let giro = 0; fasceB && giro < PIANO_BLOCCHI_BOZZA.giri; giro++) {
+      let cambiati = 0;
+      for (const a of nomi) {
+        await pausaB();
+        for (const v of mistiDi(a).filter((x) => x.tipo === 'misto')) {
+          const g0 = v.i - 13;
+          let fatto = false;
+          for (let d = Math.max(1, g0 - 4); d <= Math.min(nGiorni, g0 + 4) && !fatto; d++) {
+            if (!mobileB(a, d)) continue;
+            const c1 = cella[a + '|' + d];
+            const f1 = _pianoFasciaGiorno(c1);
+            for (const b of nomi) {
+              if (b === a || !mobileB(b, d)) continue;
+              const c2 = cella[b + '|' + d];
+              if (_pianoFasciaGiorno(c2) === f1 || Math.abs(durDi(c1) - durDi(c2)) > 2.01) continue;
+              if (
+                prova(
+                  [
+                    [a, d],
+                    [b, d],
+                  ],
+                  [
+                    [a, d, c2],
+                    [b, d, c1],
+                  ],
+                  [a, b],
+                )
+              ) {
+                fatto = true;
+                break;
+              }
+            }
+          }
+          if (fatto) {
+            cambiati++;
+            break; // i cambi della persona sono diversi: si rileggono al prossimo giro
+          }
+        }
+      }
+      if (!cambiati) break;
+    }
   }
 
   // ===== CGF DEI FESTIVI LAVORATI IN QUESTO MESE =====
@@ -5478,6 +5645,22 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
             codice: 'M',
             protetto: true,
             generato: false,
+            reparto_dip: _pianoReparto(),
+          });
+          continue;
+        }
+        // ND REGISTRATA NEL DIARIO su un giorno vuoto (02/01/2027, segnalazione del titolare): diventa
+        // una ND vera, con la nota del Diario (tolta dal Diario, la cella si libera: ndAllineaPiano).
+        // Prima la C di riempimento copriva la ND che il calendario mostrava da sola.
+        if (ndDiario[n + '|' + dstrG]) {
+          cella[n + '|' + g] = 'ND';
+          nuove.push({
+            collaboratore: n,
+            data: dstrG,
+            codice: 'ND',
+            protetto: true,
+            generato: false,
+            commento: _ND_NOTA_DIARIO + ' - ' + getOperatore(),
             reparto_dip: _pianoReparto(),
           });
           continue;

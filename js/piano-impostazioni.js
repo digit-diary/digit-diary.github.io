@@ -1304,6 +1304,7 @@ async function esportaPianoDati(tipo) {
           'Giorni a settimana',
           'Turni bloccati',
           'Turni consentiti',
+          'Fa solo questi turni',
           'Preferisce L1',
           'Accoglienza',
           'Accompagnamento',
@@ -1313,9 +1314,9 @@ async function esportaPianoDati(tipo) {
       ];
       // Preferisce e Accoglienza: solo nei settori dove servono (_pianoColonnePreferenze)
       const colCsv = _pianoColonnePreferenze();
-      if (colCsv.preferiti.length) righe[0][10] = 'Preferisce ' + colCsv.preferiti.join(', ');
-      if (!colCsv.accoglienza) righe[0].splice(11, 1);
-      if (!colCsv.preferiti.length) righe[0].splice(10, 1);
+      if (colCsv.preferiti.length) righe[0][11] = 'Preferisce ' + colCsv.preferiti.join(', ');
+      if (!colCsv.accoglienza) righe[0].splice(12, 1);
+      if (!colCsv.preferiti.length) righe[0].splice(11, 1);
       collaboratoriCache
         .filter((c) => c.attivo !== false && _pianoAppartieneAlReparto(c))
         .forEach((c) =>
@@ -1330,6 +1331,7 @@ async function esportaPianoDati(tipo) {
             c.giorni_settimana || '',
             c.turni_bloccati || '',
             _pianoTurniConsentitiTesto(c),
+            PianoRegole.soloTurniDi(c).join(', '),
             ...(colCsv.preferiti.length ? [c.prefers_l1 ? 'SI' : ''] : []),
             ...(colCsv.accoglienza ? [c.accoglienza || 0] : []),
             c.accompagnamento_settori || '',
@@ -3687,14 +3689,19 @@ function _renderPianoPreferenzeSez() {
     '<fieldset' +
     (prefSolaLettura ? ' disabled' : '') +
     ' style="border:0;padding:0;margin:0;min-width:0"><div style="overflow-x:auto"><table class="piano-table" id="pref-collab-table"><thead><tr><th style="text-align:left">Collaboratore</th><th>Funzione</th><th>%</th><th style="text-align:left">Preferenze</th><th></th></tr></thead><tbody>';
-  const campo = (titolo, aiuto, corpo) =>
+  // breve: la riga che si legge sempre sotto il nome; aiuto: la spiegazione intera al passaggio
+  const campo = (titolo, breve, aiuto, corpo) =>
     '<div class="pref-campo"' +
     (aiuto ? ' title="' + aiuto + '"' : '') +
     '><b>' +
     titolo +
-    '</b><div>' +
+    '</b><small>' +
+    breve +
+    '</small><div>' +
     corpo +
     '</div></div>';
+  const gruppo = (titolo, corpo) =>
+    '<div class="pref-gruppo"><h4>' + titolo + '</h4><div class="pref-griglia">' + corpo + '</div></div>';
   const nota = (c, k) => (typeof pianoSceltaNota === 'function' ? pianoSceltaNota(c, k) : '');
   const spunta = (c, k, aria) =>
     '<label class="pref-si"><input type="checkbox"' +
@@ -3718,6 +3725,10 @@ function _renderPianoPreferenzeSez() {
     '\',this.value)">';
   collabs.forEach((c) => {
     const aperta = (window._prefAperte || new Set()).has(c.id);
+    // con «Fa solo questi turni» Solo diurni, Solo notturni e Turni bloccati non servono: si
+    // vedono solo se sono gia compilati (per poterli togliere)
+    const soli = PianoRegole.soloTurniDi(c);
+    const inutile = (k) => soli.length > 0 && !c[k];
     h +=
       '<tr class="pref-riga" data-pref-id="' +
       c.id +
@@ -3742,94 +3753,132 @@ function _renderPianoPreferenzeSez() {
       c.id +
       '"' +
       (aperta ? '' : ' hidden') +
-      '><td colspan="5"><div class="pref-griglia">' +
-      campo('Solo diurni', '', spunta(c, 'solo_diurni')) +
-      campo('Solo notturni', 'Solo turni notturni', spunta(c, 'solo_notti')) +
-      campo(
-        'Turni solo a mano',
-        'Non sta nella rotazione (es. ufficio): bozza, Migliora, coperture e cambi non le propongono mai turni e la bozza non riempie i giorni vuoti. Turni scritti a mano; le ore contano come sempre',
-        spunta(c, 'turni_solo_a_mano'),
-      ) +
-      (colPref.preferiti.length
-        ? campo(
-            'Preferisce ' + escP(prefSigle),
-            'La bozza dà per primi a queste persone i turni ' +
-              escP(prefSigle) +
-              ' (si cambiano in Regole: Turno preferito)',
-            spunta(c, 'prefers_l1', 'Preferisce ' + escP(prefSigle)),
-          )
-        : '') +
-      campo(
-        'Giorni di lavoro',
-        'Giorni in cui lavora: negli altri non viene mai proposto (bozza, Migliora, generazione automatica, cerca cambio, copertura malattia, formazioni). Nessuna spunta = tutti i giorni',
-        _pianoGiorniLavoroChips(c) + _pianoGiorniSettSelect(c) + nota(c, 'giorni_lavoro') + nota(c, 'giorni_settimana'),
-      ) +
-      campo(
-        'Giorni garantiti',
-        'In questi giorni la persona ha la precedenza (es. un jolly sempre il venerdì, il sabato e la domenica); Controlla le regole segnala un giorno garantito senza turno',
-        testo(c, 'giorni_garantiti', _pianoGiorniTesto(c.giorni_garantiti), 'es. ven,sab,dom'),
-      ) +
-      campo(
-        'Turni bloccati',
-        'Turni che non fa mai, separati da virgola',
-        testo(c, 'turni_bloccati', c.turni_bloccati || '', 'es. S8,S7C'),
-      ) +
-      campo(
-        'Turni vietati in certi giorni',
-        'Turni vietati solo in certi giorni (es. niente pomeridiani dal lunedì al venerdì a chi studia di giorno): sigle, @ e giorni; più gruppi separati da ;',
-        testo(c, 'turni_vietati_giorni', _pianoVietatiTesto(c.turni_vietati_giorni), 'es. S1,S3@lun-ven'),
-      ) +
-      campo(
-        'Turni consentiti',
-        'Turni scelti per la persona: valgono più delle regole generiche di funzione e di gruppo (turni riservati a certe funzioni, turni per funzione e giorno, turni per funzione) e delle regole Turni per livello; mai più delle competenze di Formazione',
-        '<span class="pref-consentiti">' +
-          (escP(_pianoTurniConsentitiTesto(c)) || '<span style="color:var(--muted)">nessuno</span>') +
-          '</span> <button type="button" class="btn-act" title="Turni scelti per la persona: sempre oppure solo se serve, con o senza la formazione dell’area" onclick="pianoTurniConsentitiModifica(' +
-          c.id +
-          ')">Modifica</button>',
-      ) +
-      (colPref.accoglienza
-        ? campo(
-            'Accoglienza',
-            'Livello accoglienza (0-2): serve per il gruppo ACCOGLIENZA',
-            '<input type="number" min="0" max="2" value="' +
-              (parseInt(c.accoglienza) || 0) +
-              '" onchange="salvaPreferenzaCollab(' +
+      '><td colspan="5">' +
+      gruppo(
+        'Quali turni fa',
+        campo(
+          'Fa solo questi turni',
+          soli.length ? 'Riceve solo questi, oppure riposo' : 'Se ne scegli uno o più, riceve solo quelli',
+          'Il programma gli dà solo questi turni, oppure riposo: gli altri, anche quelli creati in futuro, restano fuori da soli. Nessuna scelta = tutti i turni',
+          '<span class="pref-consentiti">' +
+            (soli.length ? '<b>' + escP(soli.join(', ')) + '</b>' : '<span style="color:var(--muted)">tutti</span>') +
+            '</span> <button type="button" class="btn-act" aria-label="Scegli i soli turni che fa" onclick="pianoSoloTurniModifica(' +
+            c.id +
+            ')">Scegli</button>',
+        ) +
+          (inutile('solo_diurni')
+            ? ''
+            : campo('Solo diurni', 'Mai turni di sera o di notte', '', spunta(c, 'solo_diurni'))) +
+          (inutile('solo_notti') ? '' : campo('Solo notturni', 'Mai turni di giorno', '', spunta(c, 'solo_notti'))) +
+          (inutile('turni_bloccati')
+            ? ''
+            : campo(
+                'Turni bloccati',
+                'Non li riceve mai; fa tutti gli altri',
+                'Turni che non fa mai, separati da virgola',
+                testo(c, 'turni_bloccati', c.turni_bloccati || '', 'es. S8,S7C'),
+              )) +
+          campo(
+            'Turni vietati in certi giorni',
+            'Es. S1,S3@lun-ven: niente S1 e S3 dal lunedì al venerdì',
+            'Turni vietati solo in certi giorni (es. niente pomeridiani dal lunedì al venerdì a chi studia di giorno): sigle, @ e giorni; più gruppi separati da ;',
+            testo(c, 'turni_vietati_giorni', _pianoVietatiTesto(c.turni_vietati_giorni), 'es. S1,S3@lun-ven'),
+          ) +
+          campo(
+            'Turni consentiti in più',
+            'Si aggiungono ai suoi: non tolgono gli altri',
+            'Turni scelti per la persona: valgono più delle regole generiche di funzione e di gruppo (turni riservati a certe funzioni, turni per funzione e giorno, turni per funzione) e delle regole Turni per livello; mai più delle competenze di Formazione',
+            '<span class="pref-consentiti">' +
+              (escP(_pianoTurniConsentitiTesto(c)) || '<span style="color:var(--muted)">nessuno</span>') +
+              '</span> <button type="button" class="btn-act" title="Turni scelti per la persona: sempre oppure solo se serve, con o senza la formazione dell’area" onclick="pianoTurniConsentitiModifica(' +
               c.id +
-              ',\'accoglienza\',this.value)" style="width:64px">',
-          )
-        : '') +
-      campo(
-        'Affiancato in',
-        'Aree dove lavora affiancato: può fare i turni ma mai da solo',
-        testo(c, 'accompagnamento_settori', c.accompagnamento_settori || '', 'es. REC'),
+              ')">Modifica</button>',
+          ) +
+          (colPref.preferiti.length
+            ? campo(
+                'Preferisce ' + escP(prefSigle),
+                'Lo riceve per primo, ma fa anche gli altri',
+                'La bozza dà per primi a queste persone i turni ' +
+                  escP(prefSigle) +
+                  ' (si cambiano in Regole: Turno preferito)',
+                spunta(c, 'prefers_l1', 'Preferisce ' + escP(prefSigle)),
+              )
+            : '') +
+          campo(
+            'Turni solo a mano',
+            'Il programma non gli dà turni: li scrivi tu',
+            'Non sta nella rotazione (es. ufficio): bozza, Migliora, coperture e cambi non le propongono mai turni e la bozza non riempie i giorni vuoti. Turni scritti a mano; le ore contano come sempre',
+            spunta(c, 'turni_solo_a_mano'),
+          ),
       ) +
-      campo(
-        'Copre anche',
-        'Altri settori in cui lavora: appare anche nei loro piani e le ore si sommano. Si imposta qui e in Gestione collaboratori (stessa finestra)',
-        typeof apriCoperturaCollab === 'function'
-          ? '<button type="button" class="btn-act" onclick="apriCoperturaCollab(' +
-              c.id +
-              ')">' +
-              escP(_prefRepartiExtra(c) || 'imposta...') +
-              '</button>'
-          : escP(c.reparti_extra || '-'),
+      gruppo(
+        'Quando lavora',
+        campo(
+          'Giorni di lavoro',
+          'Nessuna spunta = tutti i giorni',
+          'Giorni in cui lavora: negli altri non viene mai proposto (bozza, Migliora, generazione automatica, cerca cambio, copertura malattia, formazioni). Nessuna spunta = tutti i giorni',
+          _pianoGiorniLavoroChips(c) +
+            _pianoGiorniSettSelect(c) +
+            nota(c, 'giorni_lavoro') +
+            nota(c, 'giorni_settimana'),
+        ) +
+          campo(
+            'Giorni garantiti',
+            'In questi giorni ha la precedenza',
+            'In questi giorni la persona ha la precedenza (es. un jolly sempre il venerdì, il sabato e la domenica); Controlla le regole segnala un giorno garantito senza turno',
+            testo(c, 'giorni_garantiti', _pianoGiorniTesto(c.giorni_garantiti), 'es. ven,sab,dom'),
+          ),
       ) +
-      campo(
-        'Aree abilitate',
-        'Derivate dalle competenze certificate in Formazione (sola lettura: si cambiano in Formazione)',
-        '<span style="color:var(--muted)">' + escP((_pianoSettoriEffettivi(c) || []).join(', ') || '-') + '</span>',
+      gruppo(
+        'Aree e settori',
+        campo(
+          'Aree abilitate',
+          'Solo lettura: si cambiano in Formazione',
+          'Derivate dalle competenze certificate in Formazione',
+          '<span style="color:var(--muted)">' + escP((_pianoSettoriEffettivi(c) || []).join(', ') || '-') + '</span>',
+        ) +
+          campo(
+            'Affiancato in',
+            'Aree dove lavora, ma mai da solo',
+            'Aree dove lavora affiancato: può fare i turni ma mai da solo',
+            testo(c, 'accompagnamento_settori', c.accompagnamento_settori || '', 'es. REC'),
+          ) +
+          campo(
+            'Copre anche',
+            'Altri settori in cui lavora',
+            'Altri settori in cui lavora: appare anche nei loro piani e le ore si sommano. Si imposta qui e in Gestione collaboratori (stessa finestra)',
+            typeof apriCoperturaCollab === 'function'
+              ? '<button type="button" class="btn-act" onclick="apriCoperturaCollab(' +
+                  c.id +
+                  ')">' +
+                  escP(_prefRepartiExtra(c) || 'imposta...') +
+                  '</button>'
+              : escP(c.reparti_extra || '-'),
+          ) +
+          (colPref.accoglienza
+            ? campo(
+                'Accoglienza',
+                'Livello da 0 a 2, per i turni di accoglienza',
+                'Livello accoglienza (0-2): serve per il gruppo ACCOGLIENZA',
+                '<input type="number" min="0" max="2" value="' +
+                  (parseInt(c.accoglienza) || 0) +
+                  '" onchange="salvaPreferenzaCollab(' +
+                  c.id +
+                  ',\'accoglienza\',this.value)" style="width:64px">',
+              )
+            : ''),
       ) +
-      '</div></td></tr>';
+      '</td></tr>';
   });
   h += '</tbody></table></div></fieldset>';
   return _pianoSez({
     id: 'preferenze',
     gruppo: 'Persone',
     titolo: 'Preferenze collaboratori',
-    desc: 'Le eccezioni di ogni persona: giorni di lavoro, turni bloccati o consentiti, solo diurni.',
+    desc: 'Le eccezioni di ogni persona: quali turni fa, quando lavora, in quali aree.',
     come: 'La bozza e i controlli rispettano queste scelte. Funzione e percentuale si cambiano in Impostazioni generali › Gestione collaboratori; le <b>aree abilitate</b> vengono dalle competenze certificate in <b>Formazione</b> e qui si leggono soltanto.',
-    parole: 'giorni garantiti notturni vietati affiancato accoglienza reparti extra turni solo a mano preferisce',
+    parole:
+      'fa solo questi turni consentiti bloccati diurni giorni garantiti notturni vietati affiancato accoglienza reparti extra turni solo a mano preferisce',
     corpo: h,
   });
 }
@@ -3899,10 +3948,12 @@ function _prefRiassunto(c) {
         : 'al massimo ' + parseInt(c.giorni_settimana) + ' giorni a settimana',
     );
   if (c.giorni_garantiti) out.push('garantiti ' + _pianoGiorniTesto(c.giorni_garantiti).replace(/,/g, ', '));
+  const soloT = PianoRegole.soloTurniDi(c);
+  if (soloT.length) out.push('fa solo ' + soloT.join(', '));
   if (c.turni_bloccati) out.push('bloccati ' + String(c.turni_bloccati).replace(/,\s*/g, ', '));
   if (c.turni_vietati_giorni) out.push('vietati ' + _pianoVietatiTesto(c.turni_vietati_giorni));
   const cons = _pianoTurniConsentitiTesto(c);
-  if (cons) out.push('consentiti ' + cons);
+  if (cons) out.push('in più ' + cons);
   if (c.prefers_l1 && colPref.preferiti.length) out.push('preferisce ' + colPref.preferiti.join(', '));
   if (parseInt(c.accoglienza) > 0 && colPref.accoglienza) out.push('accoglienza ' + parseInt(c.accoglienza));
   if (c.accompagnamento_settori) out.push('affiancato in ' + c.accompagnamento_settori);
@@ -4210,6 +4261,54 @@ function _pianoSpiaPreferenze(c) {
     '</div>'
   );
 }
+// FA SOLO QUESTI TURNI (titolare 02/01/2027): si spuntano i turni che la persona fa (es. solo C20);
+// il programma non gliene da altri. Sta nella colonna turni_consentiti con il segno = (vedi
+// PianoRegole.turniConsentitiVoci): nessuna spunta = nessun limite.
+async function pianoSoloTurniModifica(id) {
+  if (!puoGestirePiano() && !puoModificareStoricoHr()) {
+    toast('Non hai il permesso');
+    return;
+  }
+  const c = collaboratoriCache.find((x) => x.id === id);
+  if (!c) return;
+  const voci = PianoRegole.turniConsentitiVoci(c);
+  const scelti = new Set(PianoRegole.soloTurniDi(c));
+  const ora = (v) => String(v || '').substring(0, 5);
+  const turni = _pianoTurniReparto()
+    .slice()
+    .sort(
+      (a, b) => ora(a.ora_inizio).localeCompare(ora(b.ora_inizio)) || String(a.codice).localeCompare(String(b.codice)),
+    );
+  const campoDi = (t) => {
+    const s = String(t.codice).toUpperCase();
+    return {
+      id: 't_' + s,
+      tipo: 'spunta',
+      valore: scelti.has(s),
+      etichetta: s + (t.ora_inizio ? ' · ' + ora(t.ora_inizio) + '-' + ora(t.ora_fine) : ''),
+    };
+  };
+  const notte = (t) => String(t.tipo || '').toUpperCase() === 'NOTTURNO';
+  const gruppi = [
+    { titolo: 'Turni di giorno', campi: turni.filter((t) => !notte(t)).map(campoDi) },
+    { titolo: 'Turni di sera e notte', campi: turni.filter(notte).map(campoDi) },
+  ].filter((g) => g.campi.length);
+  const r = await chiediModulo(
+    c.nome +
+      ': spunta i soli turni che fa. Il programma gli darà solo questi, oppure riposo. Nessuna spunta = può fare tutti i turni.',
+    gruppi,
+    { titolo: 'Fa solo questi turni', ok: 'Salva' },
+  );
+  if (!r) return;
+  const nuovi = turni.map((t) => String(t.codice).toUpperCase()).filter((s) => r['t_' + s]);
+  const out = voci.filter((v) => v.base).map((v) => Object.assign({}, v, { solo: false }));
+  nuovi.forEach((s) => out.push({ sigla: s, solo: true, base: false }));
+  await salvaPreferenzaCollab(id, 'turni_consentiti', PianoRegole.turniConsentitiScrivi(out));
+  if (typeof renderPiano === 'function') await renderPiano();
+  const problemi = typeof _pianoPreferenzeNonRispettabili === 'function' ? _pianoPreferenzeNonRispettabili(c) : [];
+  if (nuovi.length && problemi.length)
+    await mostraAvviso('Salvato, ma da controllare:\n• ' + problemi.map((x) => x.msg).join('\n• '), { titolo: c.nome });
+}
 // TURNI CONSENTITI CON IL LIVELLO (titolare 23/10/2026): per ogni sigla "sempre" o "solo se
 // serve" (lo riceve solo se nessun altro idoneo puo coprire il posto) e, se la persona non ha
 // l area del turno, "anche senza la formazione dell area" (eccezione di competenza solo per quel
@@ -4222,7 +4321,8 @@ async function pianoTurniConsentitiModifica(id) {
   }
   const c = collaboratoriCache.find((x) => x.id === id);
   if (!c) return;
-  const voci = PianoRegole.turniConsentitiVoci(c);
+  const tutte = PianoRegole.turniConsentitiVoci(c);
+  const voci = tutte.filter((v) => v.base);
   const gruppoDi = (sig) => {
     const t = _pianoTurniReparto().find((x) => String(x.codice).toUpperCase() === sig);
     return t ? String(t.gruppo || '').toUpperCase() : '';
@@ -4297,7 +4397,9 @@ async function pianoTurniConsentitiModifica(id) {
     .filter((x) => x && !out.some((v) => v.sigla === x))
     .forEach((x) => out.push({ sigla: x, seServe: r.liv_nuove === 'serve', senzaArea: r.area_nuove === 'senza' }));
   const ignote = out.filter((v) => !gruppoDi(v.sigla)).map((v) => v.sigla);
-  await salvaPreferenzaCollab(id, 'turni_consentiti', PianoRegole.turniConsentitiScrivi(out));
+  // «Fa solo questi turni» ha la sua finestra: qui resta com e
+  const soli = tutte.filter((v) => v.solo).map((v) => ({ sigla: v.sigla, solo: true, base: false }));
+  await salvaPreferenzaCollab(id, 'turni_consentiti', PianoRegole.turniConsentitiScrivi(out.concat(soli)));
   const nuoveSenza = out.filter((v) => v.senzaArea && !voci.some((x) => x.sigla === v.sigla && x.senzaArea));
   if (nuoveSenza.length || ignote.length)
     mostraAvviso(

@@ -481,6 +481,7 @@ function _pianoSoloSeServe(nome, cod) {
 // testo leggibile dei turni consentiti (mai i segni): "L1 solo se serve, senza formazione dell area; 10"
 function _pianoTurniConsentitiTesto(c) {
   return PianoRegole.turniConsentitiVoci(c || {})
+    .filter((v) => v.base)
     .map(
       (v) =>
         v.sigla +
@@ -4219,6 +4220,20 @@ async function _renderPianoCore() {
                 '. giorno di malattia · ' +
                 (lunga ? _pianoOreMalattiaLunga(infoC0) + ' ore' : '0 ore') +
                 (titolo ? ' · ' + titolo : '');
+            }
+            // ND DEL DIARIO SU UNA C DI RIEMPIMENTO (mesi generati prima del 02/01/2027, o ND registrata
+            // dopo la bozza): si vede la ND, come sul giorno vuoto
+            if (
+              codice === 'C' &&
+              r.generato &&
+              !r.protetto &&
+              ndMap[nome + '|' + dstr] &&
+              !malattie[nome + '|' + dstr]
+            ) {
+              cella = 'ND';
+              cls += ' piano-nd-auto';
+              stile = '';
+              titolo = 'Non disponibilità registrata nel Diario (automatica): la bozza non assegna turni';
             }
             // MALATTIA SU GIORNO DI CGF: il recupero non e' stato goduto, il
             // credito resta. Si mostra MCG e non conta come CGF preso

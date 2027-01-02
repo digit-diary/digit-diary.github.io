@@ -235,6 +235,13 @@
     return 'al ' + (lo === hi ? lo : lo + '-' + hi) + '%';
   }
 
+  // sigle di «Fa solo questi turni» (segno = nella colonna, come PianoRegole.soloTurniDi)
+  const soloTurni = (c) =>
+    String(c.turni_consentiti || '')
+      .split(',')
+      .map((x) => x.trim().toUpperCase())
+      .filter((x) => /=[?!]*$/.test(x))
+      .map((x) => x.replace(/[?!=]+$/, ''));
   // ===== PROFILO: le scelte della persona che cambiano il metro di giudizio =====
   // info: riga del collaboratore. turnoDi(codice) facoltativo: dice se i turni bloccati sono
   // di giorno (chi blocca i turni di giorno sceglie, in parte, le sue notti)
@@ -252,10 +259,13 @@
       .split(',')
       .map((x) => x.trim().toUpperCase())
       .filter(Boolean);
+    // «Fa solo questi turni» tutti di notte (o tutti di giorno): vale come Solo notturni / Solo diurni
+    const soli = typeof turnoDi === 'function' ? soloTurni(c).map((k) => turnoDi(k)) : [];
+    const tuttiSoli = (notte) => soli.length > 0 && soli.every((t) => t && (t.tipo === 'NOTTURNO') === notte);
     const p = {
       funzione: String(c.funzione || '').toUpperCase(),
-      soloNotti: !!c.solo_notti,
-      soloDiurni: !!c.solo_diurni,
+      soloNotti: !!c.solo_notti || tuttiSoli(true),
+      soloDiurni: !!c.solo_diurni || tuttiSoli(false),
       giorniLavoro: gl,
       giorniSettimana: gs > 0 && gs < 7 ? gs : 0,
       aMano: !!c.turni_solo_a_mano,

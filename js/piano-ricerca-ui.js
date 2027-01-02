@@ -571,13 +571,27 @@ async function _ricercaPrepara(opz) {
       return t;
     });
   };
+  // BLOCCHI DI GIORNO E DI NOTTE (regola blocchi_giorno_notte): giorni come giorniFin
+  const fasceOn = typeof _pianoFasceAttive === 'function' && _pianoFasceAttive();
+  const fasceAltDi = {};
+  if (fasceOn) nomi.forEach((n) => !_pianoBlocchiEsente(n) && (fasceAltDi[n] = _pianoFasceAlterna(n)));
+  const memoFascia = {};
+  const fasciaCod = (c) => (c in memoFascia ? memoFascia[c] : (memoFascia[c] = _pianoFasciaGiorno(c)));
+  const fasceDi = (n, mese) => {
+    const cod = {};
+    (bordoDi[n] || []).forEach((r) => (cod[String(r.data).substring(0, 10)] = r.codice));
+    mese.forEach((r) => (cod[String(r.data).substring(0, 10)] = r.codice));
+    return giorniFin.map((d, k) =>
+      d in cod ? fasciaCod(String(cod[d] || '')) : k >= 14 && k <= 13 + nGiorni ? 'R' : 'X',
+    );
+  };
   const valutaPersona = (n, mappa) => {
     const mese = righePersona(n, mappa);
     const viol = _pianoViolazioniPersona(n, mese, mese.concat(bordoDi[n] || []), ctx);
     let costo = 0;
     // le parti che non sono violazioni, una per una: il ritocco delle abitudini (js/piano-impara.js)
     // vuole che non salga nessuna (in un costo solo si compenserebbero)
-    const voci = { blocchi: 0, riposi: 0, ore: 0, soloSe: 0, preferito: 0 };
+    const voci = { blocchi: 0, riposi: 0, ore: 0, soloSe: 0, preferito: 0, fasce: 0 };
     viol.forEach((v) => (costo += _ricercaPuntiDi(v.msg)));
     // modello 4+2 / 5+2: un blocco accettato ma non preferito (5 invece di 4) vale un quarto di buco
     if (pesoBlOra)
@@ -614,6 +628,12 @@ async function _ricercaPrepara(opz) {
     costo += voci.ore;
     costo += voci.soloSe;
     costo += voci.preferito;
+    if (fasceOn && n in fasceAltDi) {
+      voci.fasce = _pianoFasceCosto(
+        PianoRegole.blocchiMisti(fasceDi(n, mese), { da: 14, a: 13 + nGiorni, alterna: fasceAltDi[n] }),
+      );
+      costo += voci.fasce;
+    }
     return { costo: costo, conti: _ricercaContiDi(viol), voci: voci };
   };
   const costoPersona = (n, mappa) => valutaPersona(n, mappa).costo;

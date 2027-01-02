@@ -5895,6 +5895,11 @@ async function _pianoAnalisiScoperti(ym) {
                 nome: n,
                 motivo: 'turno ' + s.codice + ' bloccato (Preferenze, Turni bloccati)',
               });
+            if (PianoRegole.fuoriDaiSoloTurni(c, s.codice))
+              return out.config.push({
+                nome: n,
+                motivo: 'fa solo ' + PianoRegole.soloTurniDi(c).join(', ') + ' (Preferenze)',
+              });
             if (c.solo_diurni && tipoT === 'NOTTURNO')
               return out.config.push({ nome: n, motivo: 'solo diurni (Preferenze)' });
             if (c.solo_notti && tipoT !== 'NOTTURNO')

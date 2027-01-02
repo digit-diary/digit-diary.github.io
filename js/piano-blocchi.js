@@ -247,6 +247,7 @@ async function pianoSchemaBlocchi(opz) {
   const fissoTipo = []; // [i][k] -> P/D/N del turno fisso
   const amm = []; // [i][g] -> { P: Set, D: Set, N: Set } (solo celle mobili)
   const wd = []; // [i][g] -> true se la cella e un WD (deve lavorare di giorno)
+  const fasceOn = _pianoFasceAttive();
   const pers = [];
   const bordo = {};
   (window._pianoRigheBordo || []).forEach((r) => (bordo[r.collaboratore + '|' + String(r.data).substring(0, 10)] = r));
@@ -347,6 +348,7 @@ async function pianoSchemaBlocchi(opz) {
             return f ? f === 'R' : true;
           }).length,
       riposoMax: riposoMax,
+      alterna: fasceOn && _pianoFasceAlterna(n),
       abit: abit[n] || null,
     });
   }
@@ -404,6 +406,14 @@ async function pianoSchemaBlocchi(opz) {
     for (let k = 0; k < L; k++) tipi.push(tipoGiorno(i, k));
     let c = 0;
     PianoRegole.blocchiSpezzati(tipi, parBS).forEach((v) => (c += pesoBl * _pianoPesoBuco(v)));
+    // blocchi di giorno e di notte (regola blocchi_giorno_notte)
+    if (fasceOn)
+      c += _pianoFasceCosto(
+        PianoRegole.blocchiMisti(
+          tipi.map((x, k) => (x === 'L' ? (tipoTurno(i, k) === 'N' ? 'N' : 'G') : x)),
+          { da: 14, a: 13 + nG, alterna: p.alterna },
+        ),
+      );
     // giorni di lavoro del mese contro l obiettivo
     let lav = 0;
     for (let g = 1; g <= nG; g++) if (s[i][g]) lav++;
@@ -506,7 +516,7 @@ async function pianoSchemaBlocchi(opz) {
             ['P', 'D', 'N'].forEach((ti) => {
               if (!ammessoTipo(i, g, ti)) return;
               if (tipoBlocco && PIANO_SCHEMA_ORDINE[ti] < PIANO_SCHEMA_ORDINE[tipoBlocco]) return;
-              const v = domanda[g + '|' + ti] + (ti === tipoBlocco ? 0.5 : 0);
+              const v = domanda[g + '|' + ti] + (ti === tipoBlocco ? (fasceOn ? 2 : 0.5) : 0);
               if (v > bv) {
                 bv = v;
                 best = ti;

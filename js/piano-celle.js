@@ -838,6 +838,8 @@ async function _pianoAvvisaViolazioniCella(nome, dstr, codiceNuovo, orari) {
     if (tPref) {
       if (infoPref.solo_diurni && tPref.tipo === 'NOTTURNO') avvisiExtra.push('preferenza: solo turni diurni');
       if (infoPref.solo_notti && tPref.tipo !== 'NOTTURNO') avvisiExtra.push('preferenza: solo turni notturni');
+      if (PianoRegole.fuoriDaiSoloTurni(infoPref, tPref.codice))
+        avvisiExtra.push('preferenza: fa solo ' + PianoRegole.soloTurniDi(infoPref).join(', '));
       const dowP = new Date(dstr + 'T12:00:00').getDay();
       if (!PianoRegole.lavoraNelGiorno(infoPref, dowP))
         avvisiExtra.push('lavora solo ' + _pianoGiorniLavoroTesto(infoPref.giorni_lavoro) + ' (preferenza)');

@@ -1731,6 +1731,8 @@ function _pianoMotivoNonIdoneo(r, c, turno) {
       return 'non lavora in quel giorno della settimana (Giorni di lavoro nella scheda)';
     case 'bloccato':
       return 'il turno ' + turno.codice + ' è bloccato nelle sue preferenze';
+    case 'solo_turni':
+      return 'fa solo ' + (r.turni || []).join(', ') + ' (preferenza)';
     case 'funzione_turno':
       return String(r.motivo || 'regola "chi fa cosa"').replace(/ \(Regole di gruppo\)$/, '');
     case 'area_funzioni':

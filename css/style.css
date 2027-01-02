@@ -11955,8 +11955,23 @@ tbody.chiuso .vis-gruppo-riga .icx {
 }
 .pref-campo > b {
   display: block;
+  font-size: var(--fs-md);
+}
+.pref-campo > small {
+  display: block;
+  color: var(--muted);
   font-size: var(--fs-sm);
-  margin-bottom: 3px;
+  margin-bottom: 4px;
+}
+.pref-gruppo + .pref-gruppo {
+  border-top: 1px solid var(--line);
+  margin-top: 14px;
+  padding-top: 12px;
+}
+.pref-gruppo > h4 {
+  margin: 0 0 8px;
+  font-size: var(--fs-md);
+  color: var(--c-oro, #8b6914);
 }
 .pref-campo input[type='text'],
 .pref-campo input[type='number'] {

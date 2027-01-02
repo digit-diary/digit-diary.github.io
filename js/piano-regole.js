@@ -192,7 +192,10 @@
   // riceve solo se nessun altro idoneo puo coprire il posto), '!' = ANCHE SENZA LA FORMAZIONE
   // DELL AREA, solo per quel turno (eccezione di competenza scelta dal titolare: puo farlo anche da
   // sola, a differenza di Affiancato in). Senza segni: sempre, come prima.
-  // Ritorna [{ sigla, seServe, senzaArea }].
+  // '=' = FA SOLO QUESTI TURNI (titolare 02/01/2027): con almeno una sigla segnata la persona riceve
+  // solo le sigle segnate (gli altri turni, anche quelli creati dopo, restano fuori da soli). Sta in
+  // una voce sua ('C20='), cosi togliendola un eventuale 'C20' dei consentiti resta com era.
+  // Ritorna [{ sigla, seServe, senzaArea, solo, base }] (base = scritto anche fra i consentiti).
   function turniConsentitiVoci(info) {
     const visti = new Map(); // ordine di scrittura (le sigle numeriche non si riordinano)
     String((info && info.turni_consentiti) || '')
@@ -200,13 +203,16 @@
       .map((x) => x.trim().toUpperCase())
       .filter(Boolean)
       .forEach((x) => {
-        const m = /^(.*?)([?!]*)$/.exec(x);
+        const m = /^(.*?)([?!=]*)$/.exec(x);
         const sigla = m[1].trim();
         if (!sigla) return;
-        if (!visti.has(sigla)) visti.set(sigla, { sigla: sigla, seServe: false, senzaArea: false });
+        if (!visti.has(sigla))
+          visti.set(sigla, { sigla: sigla, seServe: false, senzaArea: false, solo: false, base: false });
         const v = visti.get(sigla);
         if (m[2].includes('?')) v.seServe = true;
         if (m[2].includes('!')) v.senzaArea = true;
+        if (m[2].includes('=')) v.solo = true;
+        else v.base = true;
       });
     return [...visti.values()];
   }
@@ -214,8 +220,23 @@
   function turniConsentitiScrivi(voci) {
     return (voci || [])
       .filter((v) => v && v.sigla)
-      .map((v) => String(v.sigla).toUpperCase() + (v.seServe ? '?' : '') + (v.senzaArea ? '!' : ''))
+      .map((v) => {
+        const s = String(v.sigla).toUpperCase();
+        const voce = v.solo && v.base === false ? [] : [s + (v.seServe ? '?' : '') + (v.senzaArea ? '!' : '')];
+        return voce.concat(v.solo ? [s + '='] : []).join(',');
+      })
       .join(',');
+  }
+  // le sigle di "Fa solo questi turni" ([] = nessun limite) e se ne esclude un turno
+  function soloTurniDi(info) {
+    return turniConsentitiVoci(info)
+      .filter((v) => v.solo)
+      .map((v) => v.sigla);
+  }
+  function fuoriDaiSoloTurni(info, cod) {
+    if (!String((info && info.turni_consentiti) || '').includes('=')) return false;
+    const solo = soloTurniDi(info);
+    return solo.length > 0 && !solo.includes(String(cod || '').toUpperCase());
   }
   function turnoConsentitoDi(info, cod) {
     const c = String(cod || '').toUpperCase();
@@ -372,6 +393,7 @@
         .includes(String(turno.codice).toUpperCase())
     )
       return false;
+    if (fuoriDaiSoloTurni(info, turno.codice)) return false;
     // scelto per nome per questo turno (Turni riservati a collaboratori): idoneo
     if (typeof ctx.regoleTurnoFunzione === 'function' && sceltoPerTurno(info, turno, ctx.regoleTurnoFunzione()))
       return true;
@@ -484,6 +506,7 @@
         .includes(cod)
     )
       return no('bloccato');
+    if (!mano && fuoriDaiSoloTurni(info, cod)) return no('solo_turni', { turni: soloTurniDi(info) });
     // 2 scelto per nome
     const regTF = typeof ctx.regoleTurnoFunzione === 'function' ? ctx.regoleTurnoFunzione() : [];
     if (sceltoPerTurno(info, turno, regTF)) return si('scelto');
@@ -1282,6 +1305,28 @@
     };
   }
 
+  // BLOCCHI DI GIORNO E BLOCCHI DI NOTTE (richiesta dei collaboratori, titolare 02/01/2027): dentro un
+  // blocco di lavoro i turni sono tutti di giorno o tutti di notte, e dopo il riposo si cambia.
+  // Non e legge: la legge, i posti coperti e le ore vengono prima. fasce: un valore per giorno, 'G'
+  // turno di giorno, 'N' di notte, 'R' riposo, 'X' altro (vacanza, assenza, giorno non noto).
+  // par: { da, a } indici del mese; alterna: la persona puo fare giorno e notte.
+  // Ritorna [{ tipo, i, verso }]: 'misto' = nel blocco si cambia fascia (verso 'GN' o 'NG': dalla
+  // notte al giorno e peggio), 'uguale' = due blocchi di fila della stessa fascia (preferenza).
+  function blocchiMisti(fasce, par) {
+    const out = [];
+    let prima = ''; // fascia con cui finisce il blocco precedente ('' dopo una vacanza)
+    let ieri = '';
+    for (let i = 0; i < fasce.length && i <= par.a; i++) {
+      const f = fasce[i];
+      const lavoro = f === 'G' || f === 'N';
+      if (lavoro && ieri && f !== ieri && i >= par.da) out.push({ tipo: 'misto', i: i, verso: ieri + f });
+      if (lavoro && !ieri && prima === f && par.alterna && i >= par.da) out.push({ tipo: 'uguale', i: i });
+      if (lavoro) prima = f;
+      else if (f === 'X') prima = '';
+      ieri = lavoro ? f : '';
+    }
+    return out;
+  }
   // BLOCCHI COMPATTI (qualita del piano, v453): come un pianificatore umano, giorni di lavoro
   // in blocchi e riposi raggruppati. Non e una regola di legge: la legge (riposo minimo, giorni
   // di fila, domeniche) e la copertura dei posti vengono prima; qui si contano i "buchi".
@@ -1361,6 +1406,7 @@
 
   return {
     blocchiSpezzati,
+    blocchiMisti,
     oraNum,
     riposoOre,
     violazioniCella,
@@ -1373,6 +1419,8 @@
     turnoVietatoNelGiorno,
     turniConsentitiVoci,
     turniConsentitiScrivi,
+    soloTurniDi,
+    fuoriDaiSoloTurni,
     turnoConsentitoDi,
     sceltoPerTurno,
     indiceBenessere,

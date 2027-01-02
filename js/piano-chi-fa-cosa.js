@@ -128,6 +128,8 @@ function _pcfcSpiega(nome, t, dowG, idoneita) {
       return no('non lavora di ' + _PCFC_GIORNI[dowG], 'pref', { campo: 'Giorni di lavoro' });
     case 'bloccato':
       return no('turno bloccato nelle sue preferenze', 'pref', { campo: 'Turni bloccati' });
+    case 'solo_turni':
+      return no('fa solo ' + (r.turni || []).join(', '), 'pref', { campo: 'Fa solo questi turni' });
     case 'vietato_giorno':
       return no('turno vietato di ' + _PCFC_GIORNI[dowG] + ' nelle sue preferenze', 'pref', {
         campo: 'Turni vietati in certi giorni',
@@ -270,6 +272,7 @@ function _pcfcPercheAMano(nome, t, dowG, bozzaOk, manoOk) {
   if (info.turni_solo_a_mano) return 'fuori rotazione: i suoi turni si scrivono a mano';
   if (_pcfcLista(info.turni_bloccati).includes(String(t.codice).toUpperCase()))
     return 'a mano il turno bloccato non da avviso';
+  if (PianoRegole.fuoriDaiSoloTurni(info, t.codice)) return 'a mano puoi dargli anche un altro turno, con un avviso';
   if (dowG != null && !PianoRegole.lavoraNelGiorno(info, dowG)) return 'a mano i giorni di lavoro non danno avviso';
   if (_pianoCoperturaCfg(info)) return 'a mano le coperture da un altro settore non danno avviso';
   return 'a mano il controllo è più largo di quello della bozza';
@@ -483,6 +486,10 @@ function _pcfcCosaDecide(t) {
     .filter((c) => c.attivo !== false && _pianoAppartieneAlReparto(c) && _pcfcLista(c.turni_bloccati).includes(cod))
     .map((c) => c.nome);
   if (blocc.length) voci.push('Turno bloccato nelle preferenze di ' + escP(blocc.join(', ')));
+  const soloAltri = collaboratoriCache
+    .filter((c) => c.attivo !== false && _pianoAppartieneAlReparto(c) && PianoRegole.fuoriDaiSoloTurni(c, cod))
+    .map((c) => c.nome);
+  if (soloAltri.length) voci.push('Fanno solo altri turni (Preferenze): ' + escP(soloAltri.join(', ')));
   return (
     '<div class="pcfc-decide"><div class="pcfc-decide-tit">Cosa decide chi fa ' +
     escP(cod) +
