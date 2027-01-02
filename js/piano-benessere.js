@@ -263,6 +263,7 @@
       jolly: !!(c.is_jolly || c.impiego === 'jolly'),
       // domeniche libere a mesi di contratto (PianoRegole.domenicheContratto)
       inizio: c.data_assunzione ? String(c.data_assunzione).substring(0, 10) : '',
+      nascita: c.data_nascita ? String(c.data_nascita).substring(0, 10) : '',
       fine: c.data_fine_rapporto ? String(c.data_fine_rapporto).substring(0, 10) : '',
       // mesi dell anno con le domeniche non conteggiate (preparati dal programma per tutto l anno,
       // come la tabella Domeniche; null = solo quelli visti nel periodo)
@@ -469,7 +470,7 @@
       const annoB = parseInt(String(ma.a || '').substring(0, 4)) || new Date().getFullYear();
       const gVac =
         PRv && PRv.giorniVacanzaDomeniche
-          ? PRv.giorniVacanzaDomeniche(p.inizio, annoB, so.vacBase1, so.vacBase2, p.jolly)
+          ? PRv.giorniVacanzaDomeniche(p.inizio, annoB, so.vacBase1, so.vacBase2, p.jolly, p.nascita)
           : 0;
       const fVac = PRv && PRv.fattoreVacanzeDomeniche ? PRv.fattoreVacanzeDomeniche(gVac) : 1;
       const quotaB = (n) =>

@@ -1113,6 +1113,7 @@ function _pianoVacSpettanti(c, anno) {
   return PianoRegole.giorniVacanzaSpettanti(String(c.data_assunzione).substring(0, 10), anno, {
     ..._pianoVacCfg(),
     fineRapporto: _pianoFineRapporto(c),
+    nascita: c.data_nascita,
     giorniCongedo: eff.giorniVacanze,
     giorniAnzianita: eff.giorniAnzianita,
   });
@@ -1173,6 +1174,11 @@ async function _pianoVacDirittoCard(anno) {
   const senzaData = collaboratoriCache.filter(
     (c) => c.attivo !== false && _pianoAppartieneAlReparto(c) && _pianoMaturaCgf(c) && !c.data_assunzione,
   ).length;
+  // nei primi due anni conta anche l eta: senza la data di nascita vera non si puo sapere
+  const senzaNascita = righe
+    .filter((x) => x.r.mesiBase1 > 0 && typeof PianoRegole.etaVacanze === 'function')
+    .filter((x) => !PianoRegole.etaVacanze(x.c.data_nascita))
+    .map((x) => x.c.nome);
   // giorni spettanti e rimasti, per l elenco con una riga per persona
   const diritti = {};
   window._pianoVacDiritti = diritti;
@@ -1187,7 +1193,9 @@ async function _pianoVacDirittoCard(anno) {
     cfg.base1 +
     ' giorni, poi ' +
     cfg.base2 +
-    '; nell’anno del passaggio si matura mese per mese. Giorni in più per anzianità UNA VOLTA SOLA, nell’anno dell’anniversario (l’anno dopo si torna a ' +
+    '; nell’anno del passaggio si matura mese per mese. Chi ha meno di 20 anni o ne ha compiuti 50 ha ' +
+    cfg.base2 +
+    ' giorni anche nei primi due anni, dal mese del compleanno (RAP 4.1). Giorni in più per anzianità UNA VOLTA SOLA, nell’anno dell’anniversario (l’anno dopo si torna a ' +
     cfg.base2 +
     '): 10 anni +' +
     cfg.bonus[0].giorni +
@@ -1220,6 +1228,7 @@ async function _pianoVacDirittoCard(anno) {
       '<tr title="' +
       x.r.base +
       ' giorni di base' +
+      (x.r.mesiEta ? ' (' + x.r.mesiEta + ' mesi a quota piena per l’età, RAP 4.1)' : '') +
       (x.r.bonus
         ? ' + ' +
           x.r.bonus +
@@ -1266,6 +1275,11 @@ async function _pianoVacDirittoCard(anno) {
       '<p style="font-size:var(--fs-sm,.8125rem);color:var(--c-rosso,#c0392b);margin-top:8px">' +
       senzaData +
       ' collaboratori non compaiono perché manca la data di inizio contratto nella loro scheda.</p>';
+  if (senzaNascita.length)
+    h +=
+      '<p style="font-size:var(--fs-sm,.8125rem);color:var(--c-oro,#8b6914);margin-top:8px">Nei primi due anni di servizio e senza la data di nascita completa (con l’anno): ' +
+      escP(senzaNascita.join(', ')) +
+      '. Se hanno meno di 20 anni o almeno 50, i giorni spettanti sono di più.</p>';
   // AVVISO DI OTTOBRE: quando si pianificano le vacanze dell'anno dopo serve
   // sapere in anticipo chi cambia scaglione, per non assegnare giorni sbagliati
   const mese = new Date().getMonth() + 1;

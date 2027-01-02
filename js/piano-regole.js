@@ -692,6 +692,19 @@
     return { punteggio: punteggio, voci: voci };
   }
 
+  // ETA E VACANZE (RAP 4.1, pratica confermata il 02/01/2027): chi ha meno di 20 anni o ne ha compiuti
+  // 50 ha la quota piena (5 settimane) anche nei primi due anni di servizio. Date con l anno non vero
+  // (compleanni salvati senza anno: 1900) = eta sconosciuta. Ritorna { venti, cinquanta } o null
+  function etaVacanze(nascita) {
+    const d = nascita ? new Date(String(nascita).substring(0, 10) + 'T12:00:00') : null;
+    if (!d || isNaN(d.getTime()) || d.getFullYear() <= 1910) return null;
+    const a = (n) => {
+      const x = new Date(d);
+      x.setFullYear(d.getFullYear() + n);
+      return x;
+    };
+    return { venti: a(20), cinquanta: a(50) };
+  }
   // ===== GIORNI DI VACANZA SPETTANTI (personale fisso) =====
   // Regola aziendale:
   //  - primi 2 anni di contratto: 28 giorni all'anno
@@ -743,6 +756,9 @@
     // data in cui compie 2 anni
     const dueAnni = new Date(ass);
     dueAnni.setFullYear(ass.getFullYear() + 2);
+    // cfg.nascita: il mese del compleanno conta intero alla quota piena, come quello dell anniversario
+    const eta = etaVacanze(c.nascita);
+    let mesiEta = 0; // mesi a quota piena solo grazie all eta
     let mesiBase1 = 0;
     let mesiBase2 = 0;
     for (let m = 1; m <= 12; m++) {
@@ -753,7 +769,10 @@
       // il mese in cui cade l'anniversario matura gia' alla quota nuova
       const fineM = new Date(anno, m, 0, 12);
       if (fineM >= dueAnni) mesiBase2++;
-      else mesiBase1++;
+      else if (eta && (new Date(anno, m - 1, 1, 0) < eta.venti || fineM >= eta.cinquanta)) {
+        mesiBase2++;
+        mesiEta++;
+      } else mesiBase1++;
     }
     const parteBase = (base1 / 12) * mesiBase1 + (base2 / 12) * mesiBase2;
     // bonus: SOLO NELL'ANNO DELL'ANNIVERSARIO (10, 15, 20, 25 anni) e per intero;
@@ -808,6 +827,7 @@
       voci: voci,
       mesiBase1: mesiBase1,
       mesiBase2: mesiBase2,
+      mesiEta: mesiEta,
     };
   }
 
@@ -1065,14 +1085,18 @@
   // il minimo di legge, pagate in percentuale), quindi 12 come dice la direttiva; con la
   // data di inizio la quota dei primi due anni finche non sono compiuti entro l anno, poi quella
   // piena; senza data quella piena
-  function giorniVacanzaDomeniche(inizio, anno, base1, base2, jolly) {
+  function giorniVacanzaDomeniche(inizio, anno, base1, base2, jolly, nascita) {
     if (jolly) return 28;
     const b1 = base1 != null && !isNaN(base1) ? Number(base1) : 28;
     const b2 = base2 != null && !isNaN(base2) ? Number(base2) : 35;
     const ini = inizio ? String(inizio).substring(0, 10) : '';
     if (!ini) return b2;
     const due = parseInt(ini.substring(0, 4), 10) + 2 + ini.substring(4);
-    return due <= anno + '-12-31' ? b2 : b1;
+    if (due <= anno + '-12-31') return b2;
+    // quota piena per eta (meno di 20 anni o 50 compiuti entro l anno)
+    const eta = etaVacanze(nascita);
+    const fineAnno = new Date(anno, 11, 31, 12);
+    return eta && (eta.venti > fineAnno || eta.cinquanta <= fineAnno) ? b2 : b1;
   }
   // ===== DOMENICHE NON CONTEGGIATE PER LE PREFERENZE (richiesta del titolare 23/10/2026) =====
   // REGOLA GENERALE: una regola si sospende per una persona quando le sue preferenze (scelte dal
@@ -1353,6 +1377,7 @@
     sceltoPerTurno,
     indiceBenessere,
     giorniVacanzaSpettanti,
+    etaVacanze,
     pasqua,
     festivitaItaliane,
     chiusuraDelGiorno,

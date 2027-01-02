@@ -1012,6 +1012,7 @@ function _pianoDomGiorniVacanza(nome, anno) {
     cfg.base1,
     cfg.base2,
     !!(info.is_jolly || info.impiego === 'jolly'),
+    info.data_nascita,
   );
 }
 // diritto di un anno intero (per i testi: «almeno 11 all anno»)
