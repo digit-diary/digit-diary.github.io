@@ -1801,6 +1801,8 @@ function _pianoPesoBuco(v) {
   return 1;
 }
 // ===== BLOCCHI DI GIORNO E DI NOTTE (regola blocchi_giorno_notte, 02/01/2027) =====
+// SPENTA E NON OFFERTA (v510): la voce non e nel catalogo delle regole finche al Valet non smette di
+// lasciare piu posti scoperti (ottobre 2026: 13 -> 15)
 // Un solo giudizio (PianoRegole.blocchiMisti) per schema, bozza, Migliora e Controlla le regole.
 // Costi sulla scala della ricerca (posto scoperto 300, buco 60): un cambio giorno -> notte nel
 // blocco costa meno di un buco, notte -> giorno il triplo; due blocchi uguali di fila, poco.

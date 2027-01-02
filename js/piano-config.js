@@ -180,16 +180,6 @@ const PIANO_REGOLE_GUIDA = {
     p: 'TRUE',
     d: 'Prepara il mese, Prepara più mesi, Migliora la bozza',
   },
-  // BLOCCHI DI GIORNO E DI NOTTE (02/01/2027, js/piano-genera.js _pianoFasce*): spenta finche il
-  // settore non la accende
-  blocchi_giorno_notte: {
-    g: 'Riposo e giorni di lavoro',
-    n: 'Blocchi di presti e blocchi di notti (non mescolati nello stesso blocco)',
-    s: 'Sì: dove si può, i giorni di lavoro di fila sono tutti di giorno o tutti di notte e dopo il riposo si cambia (un blocco di presti, poi uno di notti). Se serve si passa dal giorno alla notte nello stesso blocco; dalla notte al giorno si evita. Legge, riposi, posti coperti e ore vengono prima. Chi fa solo notti, solo giorni o solo certi turni non alterna. Ogni settore sceglie per sé.',
-    t: 'sino',
-    p: 'FALSE',
-    d: 'Prepara il mese, Migliora la bozza, Controlla le regole (qualità del piano)',
-  },
   blocco_lavoro_minimo: {
     g: 'Riposo e giorni di lavoro',
     n: 'Blocco di lavoro minimo fra due liberi (giorni)',
