@@ -2402,10 +2402,8 @@ async function _copCercaMese(nome, tratto, simulate) {
   const soliPrima = {};
   for (let g0 = Math.max(1, da - 1); g0 <= al; g0++) soliPrima[g0] = new Set(soliAccompagnati(g0));
   const accompagnamentoOkSost = (g0) => soliAccompagnati(g0).every((x) => soliPrima[g0] && soliPrima[g0].has(x));
-  // TUTTI QUELLI A CASA (titolare 02/01/2027: «mostrami anche gli altri»): per ognuno il motivo per
-  // cui non e fra le proposte ('' = nessuno, e gia fra le proposte). no = non si puo scegliere
-  // (vacanza, assenza, cella bloccata, gia spostato dalla proposta); gli altri si scelgono a mano con
-  // una conferma, come scrivendo nel calendario
+  // CHI E A CASA MA NON SI PUO PROPORRE, con il motivo (titolare 02/01/2027): solo da leggere, non si
+  // sceglie. Vacanze e malattie non sono «a casa»
   const _copAltriACasa = (g, cod, t) => {
     const dstr = _pianoGiornoDiIndice(g);
     const out = [];
@@ -2416,11 +2414,10 @@ async function _copCercaMese(nome, tratto, simulate) {
       const cs = c ? _pianoCodiceInfo(c) : null;
       if (c && (_pianoCodiceAssenteTurno(c) || /^V/.test(c) || !(cs && cs.is_riposo))) continue; // al lavoro o via
       const r = rigaDi[n + '|' + g];
-      const via = [];
-      if (assente(n, dstr)) via.push('non disponibile (Diario)');
-      if (r && _pianoCellaRiservata(r)) via.push('giorno bloccato: ' + _pianoCellaRiservata(r));
-      if (simulata(n, g)) via.push('già spostato in questa proposta');
       const perche = [];
+      if (assente(n, dstr)) perche.push('non disponibile (Diario)');
+      if (r && _pianoCellaRiservata(r)) perche.push('giorno bloccato: ' + _pianoCellaRiservata(r));
+      if (simulata(n, g)) perche.push('già spostato in questa proposta');
       const id = _pianoIdoneitaPerTurno(n, t, dstr);
       if (!id.ok) perche.push(_pianoMotivoNonIdoneo(id, _pianoCollabInfo(n), t));
       if (r && r.protetto && r.generato) perche.push('riposo messo attorno alle vacanze');
@@ -2436,18 +2433,17 @@ async function _copCercaMese(nome, tratto, simulate) {
         ctxV,
         testi,
       );
-      _pianoViolazioniNuove(base[n] || new Set(), dopo)
-        .filter((k) => !soloEccezione(k))
-        .forEach((k) => perche.push((testi[k] || {}).msg || k.split('|').slice(1).join('|')));
+      _pianoViolazioniNuove(base[n] || new Set(), dopo).forEach((k) =>
+        perche.push((testi[k] || {}).msg || k.split('|').slice(1).join('|')),
+      );
       cella[nome + '|' + g] = 'M';
       if (!accompagnamentoOkSost(g)) perche.push('quel giorno nel gruppo resterebbe senza un collega esperto');
       if (sN === undefined) delete cella[n + '|' + g];
       else cella[n + '|' + g] = sN;
       cella[nome + '|' + g] = sM;
-      if (via.length || perche.length)
-        out.push({ n: n, era: c, no: via.length > 0, perche: [...new Set(via.concat(perche))] });
+      if (perche.length) out.push({ n: n, era: c, perche: [...new Set(perche)] });
     }
-    return out.sort((a, b) => a.no - b.no || a.perche.length - b.perche.length || a.n.localeCompare(b.n));
+    return out.sort((a, b) => a.perche.length - b.perche.length || a.n.localeCompare(b.n));
   };
   const giorni = [];
   const giaM = new Set(); // giorni gia in M: si cerca solo il sostituto
@@ -2530,20 +2526,42 @@ async function _copCercaMese(nome, tratto, simulate) {
       cella[n + '|' + g] = _accN;
       if (!_accOk) continue;
       // turno "solo se serve" per la persona (Turni consentiti): solo se nessun altro
+      // PRIMA CHI LAVORA MENO (titolare 02/01/2027): decide il saldo ore del mese; i giorni di fila
+      // contano solo fra saldi quasi uguali (prima un giorno valeva 10 ore)
       diretti.push({
         n: n,
-        p: (oreMese[n] || 0) + consecFinoA(n, g) * 10 + (_pianoSoloSeServe(n, cod) ? 1e6 : 0) + (unRiposo[n] ? 1e7 : 0),
+        p: (oreMese[n] || 0) + consecFinoA(n, g) + (_pianoSoloSeServe(n, cod) ? 1e6 : 0) + (unRiposo[n] ? 1e7 : 0),
       });
     }
     diretti.sort((a, b) => a.p - b.p);
-    if (diretti.length) migliore = (diretti.find((x) => x.n === scelto) || diretti[0]).n;
-    // scelto a mano fra quelli a casa, anche se una regola non torna: la conferma e gia stata data
-    const forzato = aCasa.find((x) => x.n === scelto && !x.no) || null;
-    if (forzato) migliore = forzato.n;
+    // SOLO CHI RISPETTA TUTTI I RIPOSI (titolare 02/01/2027). Chi resterebbe con un solo riposo in
+    // settimana (eccezione ammessa dalla 16-007) viene dopo ogni altra soluzione, cambi compresi
+    const inRegola = diretti.filter((x) => !unRiposo[x.n]);
+    let scelte = []; // chi puo farlo allo stesso modo di chi e proposto
+    const usaDiretto = (l) => {
+      migliore = (l.find((x) => x.n === scelto) || l[0]).n;
+      scelte = l.map((x) => x.n);
+    };
+    if (inRegola.length) usaDiretto(inRegola);
     // CAMBIO DI POSTO LO STESSO GIORNO (titolare 29/12/2026): nessuno e libero, ma un collega al
     // lavoro sa fare questo turno (e in sala e fa anche la cassa): va lui e il suo turno passa a un
     // collega libero. Tutte le regole valgono per tutti e due
     const posti = [];
+    const usaPosto = (l) => {
+      const s = l.find((x) => x.x === scelto) || l[0];
+      migliore = s.x;
+      scelte = l.map((x) => x.x);
+      catena = {
+        tipo: 'posto',
+        g1: g,
+        turnoX: s.cod,
+        con: s.y,
+        eraCon: s.era,
+        settore: s.settore,
+        riga: s.riga,
+        ecc: s.ecc,
+      };
+    };
     if (!migliore) {
       const eRiservata = (r) => !!r && (_pianoCellaRiservata(r) || _formCellaDiFormazione(r) || copreAltri(r));
       const chiLavora = nomi.filter((x) => {
@@ -2593,7 +2611,7 @@ async function _copCercaMese(nome, tratto, simulate) {
             .filter((y) => y !== nome && liberaPer(y, g) && _pianoIdoneoPerTurno(y, tx, dstr))
             .map((y) => ({
               n: y,
-              p: (oreMese[y] || 0) + consecFinoA(y, g) * 10 + (_pianoSoloSeServe(y, cx) ? 1e6 : 0),
+              p: (oreMese[y] || 0) + consecFinoA(y, g) + (_pianoSoloSeServe(y, cx) ? 1e6 : 0),
             }))
             .sort((a, b) => a.p - b.p));
         let conEcc = null;
@@ -2613,20 +2631,8 @@ async function _copCercaMese(nome, tratto, simulate) {
         if (conEcc) posti.push(conEcc);
       }
       posti.sort((a, b) => a.p - b.p);
-      const s = posti.find((x) => x.x === scelto) || posti[0];
-      if (s) {
-        migliore = s.x;
-        catena = {
-          tipo: 'posto',
-          g1: g,
-          turnoX: s.cod,
-          con: s.y,
-          eraCon: s.era,
-          settore: s.settore,
-          riga: s.riga,
-          ecc: s.ecc,
-        };
-      }
+      const puliti = posti.filter((x) => !x.ecc.length);
+      if (puliti.length) usaPosto(puliti);
     }
     // SOLUZIONE A CATENA: nessun candidato diretto. Provo a liberare chi
     // avrebbe il giorno libero ma e' bloccato dal turno del giorno prima
@@ -2635,6 +2641,11 @@ async function _copCercaMese(nome, tratto, simulate) {
     // prima senza eccezioni ai due riposi settimanali, poi (seconda passata) anche con
     for (const conEccezioni of [false, true]) {
       if (migliore) break;
+      if (conEccezioni && (diretti.length || posti.length)) {
+        if (diretti.length) usaDiretto(diretti);
+        else usaPosto(posti);
+        break;
+      }
       for (const x of nomi) {
         if (catena) break;
         if (x === nome) continue;
@@ -2773,15 +2784,12 @@ async function _copCercaMese(nome, tratto, simulate) {
         // chi resterebbe con un solo riposo quella settimana (direttiva 16-007: due, salvo eccezioni)
         unRiposo: catena ? catena.ecc || [] : unRiposo[migliore] ? [migliore] : [],
         // chi altro andrebbe bene: si sceglie dalla finestra
-        altri: (diretti.length ? diretti.map((x) => x.n) : posti.map((x) => x.x)).slice(0, 20),
-        aCasa: aCasa.filter((x) => x.n !== migliore),
-        forzato: forzato ? forzato.perche : null,
+        altri: scelte.slice(0, 20),
+        aCasa: aCasa.filter((x) => x.n !== migliore && !scelte.includes(x.n)),
       });
       const eraT = _pianoTurnoInfo(cella[migliore + '|' + g] || '');
       cella[migliore + '|' + g] = cod; // override progressivo, come il greedy Turnivo
       simulate[migliore + '|' + dstr] = cod;
-      // la regola che non torna e gia accettata: nei giorni dopo non lo esclude di nuovo
-      if (forzato) base[migliore] = chiaviDi(migliore);
       oreMese[migliore] =
         (oreMese[migliore] || 0) + (parseFloat(t.durata_ore) || 0) - (eraT ? parseFloat(eraT.durata_ore) || 0 : 0);
       vista(migliore, g);
@@ -2867,7 +2875,7 @@ function _copMostra(nome, parti) {
           '</td><td>' +
           escP(d.codice) +
           '</td><td style="color:var(--c-rosso,#c0392b);font-weight:700;text-align:left">Nessun sostituto in regola: né colleghi liberi, né cambi di posto, né cambi del giorno prima' +
-          _copHtmlACasa(d, data(d)) +
+          _copHtmlACasa(d) +
           '</td></tr>';
       else
         h +=
@@ -2883,7 +2891,7 @@ function _copMostra(nome, parti) {
           d.orari +
           (d.giaM ? ' <span style="color:var(--muted)">(già ' + (d.giaAss ? 'ASS' : 'M') + ')</span>' : '') +
           '</td><td style="text-align:left;color:var(--c-verde,#2c6e49);font-weight:700">' +
-          ((d.altri || []).length > 1 && !d.forzato
+          ((d.altri || []).length > 1
             ? '<select class="mal-altri" title="Chi altro può farlo: scegli e la proposta si ricalcola" aria-label="Sostituto del ' +
               d.g +
               '" onchange="malScegli(\'' +
@@ -2922,7 +2930,7 @@ function _copMostra(nome, parti) {
               '</div>'
             : '') +
           // chi altro e in regola si legge subito, senza aprire la lista
-          ((d.altri || []).length > 1 && !d.forzato
+          ((d.altri || []).length > 1
             ? '<div style="font-weight:400;color:var(--muted);font-size:var(--fs-sm,.8125rem);white-space:normal">' +
               (d.catena ? 'Possono farlo anche: ' : 'A casa e in regola anche: ') +
               escP(
@@ -2932,16 +2940,9 @@ function _copMostra(nome, parti) {
                   .join(', '),
               ) +
               (d.altri.length > 7 ? ' e altri ' + (d.altri.length - 7) : '') +
-              ' (si cambia dalla lista qui sopra)</div>'
+              ' (prima chi ha meno ore; si cambia dalla lista qui sopra)</div>'
             : '') +
-          (d.forzato
-            ? '<div style="font-weight:400;color:var(--c-rosso,#c0392b);font-size:var(--fs-sm,.8125rem);white-space:normal">Scelto da te. Attenzione: ' +
-              escP(d.forzato.map(_pianoMsgSemplice).join('; ')) +
-              ' <button type="button" class="btn-act" style="font-size:var(--fs-xs,.75rem);padding:1px 6px" onclick="malScegli(\'' +
-              data(d) +
-              "','')\">Torna alla proposta</button></div>"
-            : '') +
-          _copHtmlACasa(d, data(d)) +
+          _copHtmlACasa(d) +
           '</td></tr>';
     });
     h += '</tbody></table>';
@@ -2982,14 +2983,14 @@ function _copEtichettaSettore(n) {
     ? ' <span style="color:var(--muted);font-weight:400">(' + escP(repartoLabel(_repartoDi(c))) + ')</span>'
     : '';
 }
-// ALTRI A CASA quel giorno che la proposta non ha usato, con il motivo; «Scegli» chiede conferma
-function _copHtmlACasa(d, dstr) {
+// CHI E A CASA MA NON PUO quel giorno, con il motivo: solo da leggere
+function _copHtmlACasa(d) {
   const l = d.aCasa || [];
   if (!l.length) return '';
   return (
     '<details class="mal-acasa" style="font-weight:400;color:var(--ink);font-size:var(--fs-sm,.8125rem);margin-top:3px;white-space:normal"' +
     (d.scoperto ? ' open' : '') +
-    '><summary style="cursor:pointer;color:var(--muted)">Altri a casa (' +
+    '><summary style="cursor:pointer;color:var(--muted)">A casa ma non possono (' +
     l.length +
     ')</summary>' +
     l
@@ -3001,37 +3002,11 @@ function _copHtmlACasa(d, dstr) {
           (x.era ? ' (' + escP(x.era) + ')' : '') +
           ': ' +
           escP(x.perche.map(_pianoMsgSemplice).join('; ')) +
-          (x.no
-            ? ''
-            : ' <button type="button" class="btn-act mal-scegli-casa" style="font-size:var(--fs-xs,.75rem);padding:1px 6px" data-n="' +
-              _escAttr(x.n) +
-              '" onclick="malScegliACasa(\'' +
-              dstr +
-              '\',this.dataset.n)">Scegli</button>') +
           '</div>',
       )
       .join('') +
     '</details>'
   );
-}
-async function malScegliACasa(dstr, n) {
-  const parte = _malattiaPiano && _malattiaPiano.parti.find((x) => x.ym === dstr.substring(0, 7));
-  const d = parte && parte.giorni.find((x) => x.g === parseInt(dstr.substring(8, 10)));
-  const x = d && (d.aCasa || []).find((y) => y.n === n && !y.no);
-  if (!x) return;
-  if (
-    !(await chiediConferma(
-      n +
-        ' il ' +
-        d.g +
-        ' è a casa, ma:\n\n• ' +
-        x.perche.map(_pianoMsgSemplice).join('\n• ') +
-        '\n\nLo metto lo stesso nella proposta?',
-      { titolo: 'Scegli un altro sostituto', ok: 'Sì, metti ' + n.split(' ')[0] },
-    ))
-  )
-    return;
-  return malScegli(dstr, n);
 }
 // un altro sostituto scelto dalla lista: la proposta si ricalcola (i giorni dopo ne tengono conto)
 function malScegli(dstr, n) {
@@ -3199,8 +3174,7 @@ async function stampaPropostaCopertura() {
             ? 'NESSUN SOSTITUTO'
             : d.sostituto +
               (d.era ? ' (era ' + d.era + ')' : '') +
-              ((d.unRiposo || []).length ? '\nUn solo riposo in settimana: ' + d.unRiposo.join(', ') : '') +
-              (d.forzato ? '\nScelto a mano: ' + d.forzato.map(_pianoMsgSemplice).join('; ') : ''),
+              ((d.unRiposo || []).length ? '\nUn solo riposo in settimana: ' + d.unRiposo.join(', ') : ''),
         d.catena ? _copDescCatena(d) : '',
       ]),
     headStyles: { fillColor: [26, 74, 122], fontSize: 8 },
@@ -3840,11 +3814,6 @@ async function _confermaCoperturaMalattiaEsegui() {
       // nota chiara: chi copre chi ("Ex C - copre Rossi Mario (malattia) - Admin")
       // la nota dice cosa copre: assenza (ASS), malattia o non disponibilita
       const commento = _pianoNotaCopre(d.era, m.nome, (d.giaM ? d.giaAss : eAss) ? 'ASS' : nd, op);
-      if (d.forzato)
-        logAzione(
-          'Copertura: sostituto scelto a mano',
-          d.sostituto + ' ' + dstrDi(d.g) + ' ' + d.codice + ' · ' + d.forzato.join('; '),
-        );
       metti(d.sostituto, d.g, rS || null, Object.assign({ codice: d.codice, commento: commento }, comEra(rS)));
       sostituti.add(d.sostituto);
       nSost++;

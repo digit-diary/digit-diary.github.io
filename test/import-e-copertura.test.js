@@ -26,13 +26,7 @@ vero(colori.length > 20 && !/GiornoBloccato/.test(colori), 'il colore si allinea
 vero(/_xlsLeggiFoglioA1\(wb\.Sheets\[foglioMese\]\)/.test(imp), 'foglio letto da A1 come colori e commenti');
 vero(!/apriPopupCopertura/.test(prendi(cambi, '_confermaCoperturaMalattiaEsegui')), 'nessuna seconda finestra');
 // elenco degli altri a casa
-const html = new Function(
-  'escP',
-  '_escAttr',
-  '_pianoMsgSemplice',
-  prendi(cambi, '_copHtmlACasa') + 'return _copHtmlACasa;',
-)(
-  (x) => String(x),
+const html = new Function('escP', '_pianoMsgSemplice', prendi(cambi, '_copHtmlACasa') + 'return _copHtmlACasa;')(
   (x) => String(x),
   (x) => x,
 );
@@ -40,17 +34,15 @@ const h = html(
   {
     g: 5,
     aCasa: [
-      { n: 'Rossi Mario', era: 'C', no: false, perche: ['riposo corto'] },
-      { n: 'Bianchi Anna', era: '', no: true, perche: ['non disponibile (Diario)'] },
+      { n: 'Rossi Mario', era: 'C', perche: ['riposo corto'] },
+      { n: 'Bianchi Anna', era: '', perche: ['non disponibile (Diario)'] },
     ],
   },
   '2027-01-05',
 );
-vero(/Altri a casa \(2\)/.test(h) && /riposo corto/.test(h), 'elenco con i motivi');
-vero(
-  (h.match(/>Scegli</g) || []).length === 1 && /data-n="Rossi Mario"/.test(h),
-  'chi non e disponibile non si sceglie',
-);
+vero(/A casa ma non possono \(2\)/.test(h) && /riposo corto/.test(h), 'elenco con i motivi');
+vero(!/<button/.test(h) && !/malScegliACasa/.test(cambi), 'chi non rispetta le regole non si sceglie');
+vero(!/consecFinoA\(\w, g\) \* 10/.test(cambi), 'prima chi ha meno ore');
 vero(html({ g: 5, aCasa: [] }, '2027-01-05') === '', 'nessuno: niente elenco');
 console.log(ok + ' ok, ' + ko + ' falliti');
 process.exit(ko ? 1 : 0);
