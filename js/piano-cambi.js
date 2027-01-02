@@ -384,6 +384,8 @@ function _pdfCambioTurno(dati, testiSovra) {
 // di RESTITUZIONE (stesso mese o successivo) in cui lui prende un turno del
 // collega. Tutto verificato: idoneita', riposo minimo, massimo consecutivi.
 let _ccDati = null;
+const _CC_SESTO = 'sesto giorno di lavoro nella settimana (non di fila)';
+const _ccSesto = (note) => (note || []).some((x) => x.includes(_CC_SESTO));
 // SALDO DEL MESE APERTO (31/12/2026): ore con vacanze e assenze, meno quelle dovute -> { nome: ore }.
 // Prima contavano solo le ore dei turni: chi era al 60% o in vacanza sembrava sempre il piu scarico.
 // Serve a proporre per primo chi lavora meno (copertura malattia e Cerca cambio)
@@ -425,7 +427,7 @@ async function apriCercaCambioLibero() {
   // dal 14 del mese prima a 14 giorni dopo il mese successivo: le regole di Valida
   // (settimane, giorni di fila, riposi) guardano anche i giorni a cavallo
   const daRange = new Date(ym + '-01T12:00:00');
-  daRange.setDate(daRange.getDate() - 14);
+  daRange.setDate(daRange.getDate() - 46); // anche la restituzione prima del giorno chiesto
   const finoA = new Date(fineMeseSucc);
   finoA.setDate(finoA.getDate() + 14);
   // SENZA filtro settore: chi lavora in due settori ha celle anche nell'altro
@@ -501,27 +503,45 @@ async function apriCercaCambioLibero() {
     const lun = -((new Date(dstr + 'T12:00:00').getDay() + 6) % 7);
     let sett = 1;
     for (let k = lun; k < lun + 7; k++) if (k && lav(k)) sett++;
-    const max = _pianoMaxGiorniSettTutti(nome, dstr).max;
+    const lim = _pianoMaxGiorniSettTutti(nome, dstr);
+    const max = lim.preferenza ? lim.max : Math.max(lim.max, 6); // il sesto non di fila: solo una nota
     return sett > max ? sett + ' giorni di lavoro in quella settimana (al massimo ' + max + ')' : '';
   };
-  const problema = (mappa, dstr, codice, nome) => {
+  // RIPOSI SPEZZATI (titolare 02/01/2027: «anche se spezza i turni a qualcuno»): un solo giorno libero
+  // dopo 4 o piu di lavoro non ferma il cambio, va fra le soluzioni possibili con la nota. Cosi anche
+  // il sesto giorno nella settimana ma NON di fila («basta che rispetta i 6 turni consecutivi e le ore
+  // di riposo»), per ultimo. Fermano sempre: 11 ore, giorni di fila, riposo della domenica.
+  // note: elenco che riceve gli avvisi; ritorna la regola che ferma, o null
+  const problema = (mappa, dstr, codice, nome, note) => {
     if (_pianoIsLavoro(codice) && !_pianoIsLavoro(mappa[dstr] || '')) {
       const troppi = troppiGiorni(mappa, dstr, nome);
       if (troppi) return troppi;
     }
     const m2 = Object.assign({}, mappa);
     m2[dstr] = codice;
-    const nuove = _pianoViolazioniNuove(chiaviAttorno(nome, mappa, dstr), chiaviAttorno(nome, m2, dstr));
-    if (!nuove.length) return null;
+    const tutte = _pianoViolazioniNuove(chiaviAttorno(nome, mappa, dstr), chiaviAttorno(nome, m2, dstr));
     // la regola a parole, con il giorno se non e quello del cambio
-    const t = (testiViol[nuove[0].split('|')[0]] || {})[nuove[0].split('|').slice(1).join('|')];
-    const testo = t ? t.msg : nuove[0].split('|').slice(2).join('|');
-    return t && t.data && t.data !== dstr ? testo + ' (il ' + t.data.split('-').reverse().join('.') + ')' : testo;
+    const aParole = (k) => {
+      const t = (testiViol[k.split('|')[0]] || {})[k.split('|').slice(1).join('|')];
+      const testo = t ? t.msg : k.split('|').slice(2).join('|');
+      return t && t.data && t.data !== dstr ? testo + ' (il ' + t.data.split('-').reverse().join('.') + ')' : testo;
+    };
+    const sesto = tutte.some((k) => k.includes('almeno # riposi a settimana'));
+    const nuove = tutte.filter(
+      (k) =>
+        !/\|riposo singolo dopo /.test(k) && !(sesto && /almeno # riposi a settimana|lavorate nella settimana/.test(k)),
+    );
+    if (nuove.length) return aParole(nuove[0]);
+    const nota = (testo) => note && !note.includes(testo) && note.push(testo);
+    if (tutte.some((k) => /\|riposo singolo dopo /.test(k))) nota(nome + ': un solo giorno libero in mezzo ai turni');
+    if (sesto) nota(nome + ': ' + _CC_SESTO);
+    return null;
   };
   const eLibero = (cod) => !cod || (!_pianoTurnoInfo(cod) && ['C', ''].includes(String(cod)));
   // il richiedente libero il giorno X SENZA restituzione rispetta le regole? (es. il giorno
   // libero non puo essere un riposo singolo vietato): se no, solo cambi con restituzione
-  const liberoProb = problema(mappe[sel.nome] || {}, sel.data, 'C', sel.nome);
+  const liberoNote = [];
+  const liberoProb = problema(mappe[sel.nome] || {}, sel.data, 'C', sel.nome, liberoNote);
   const liberoOk = !liberoProb;
   // COLLEGHI LIBERI NON PROPOSTI, con il motivo (segnalazione del titolare 10/12/2026:
   // "proponeva solo un collega e non capivo come mai")
@@ -535,7 +555,8 @@ async function apriCercaCambioLibero() {
   );
   // un collega a casa prende il turno cod. via = null: il turno del richiedente; altrimenti quello di
   // un collega (via.nome) che passa al turno del richiedente (cambio di posto)
-  const valuta = (c, cod, tCod, via) => {
+  const oggi = oggiLocale();
+  const valuta = (c, cod, tCod, via, noteVia) => {
     const mia = mappe[c.nome] || {};
     if (!eLibero(mia[sel.data])) return; // lavora quel giorno: non e fra i liberi
     const fuori = (motivo) => {
@@ -552,7 +573,8 @@ async function apriCercaCambioLibero() {
     const idon = _pianoIdoneitaPerTurno(c.nome, tCod, sel.data);
     const faTutto = !idon.ok && fz && fannoTutto.has(fz) && _pianoIdoneoAMano(c.nome, tCod, sel.data);
     if (!idon.ok && !faTutto) return fuori(_pianoMotivoNonIdoneo(idon, infoG, tCod));
-    const prob = problema(mia, sel.data, cod, c.nome);
+    const note = (noteVia || []).slice();
+    const prob = problema(mia, sel.data, cod, c.nome, note);
     if (prob) return fuori('prendendo il ' + cod + ': ' + prob);
     // accompagnamento il giorno X: il richiedente esce (C), il collega entra
     if (
@@ -564,18 +586,22 @@ async function apriCercaCambioLibero() {
       ).length
     )
       return fuori('accompagnamento: chi è in formazione resterebbe senza il suo accompagnatore');
-    // RESTITUZIONI: giorni dopo X (fino a fine mese successivo) dove il
-    // collega lavora e il richiedente e' libero, con scambio inverso valido
+    // RESTITUZIONI: giorni PRIMA (da oggi, al massimo un mese) e DOPO X (fino a fine mese
+    // successivo) dove il collega lavora e il richiedente e' libero, con scambio inverso valido
     const mioPiano = Object.assign({}, mappe[sel.nome] || {});
     mioPiano[sel.data] = 'C'; // dopo il cambio il richiedente e' libero il giorno X
     const suoPiano = Object.assign({}, mia);
     suoPiano[sel.data] = cod;
     const rest = [];
-    let d = new Date(sel.data + 'T12:00:00');
-    for (let k = 0; k < 62 && rest.length < 14; k++) {
-      d.setDate(d.getDate() + 1);
+    const maxRest = via ? 8 : 20;
+    for (let k = 1; k <= 124 && rest.length < maxRest; k++) {
+      // dal giorno piu vicino: uno dopo, uno prima, due dopo...
+      const passo = Math.ceil(k / 2) * (k % 2 ? 1 : -1);
+      if (passo < -31) continue;
+      const d = new Date(sel.data + 'T12:00:00');
+      d.setDate(d.getDate() + passo);
       const y = iso(d);
-      if (y > iso(fineMeseSucc)) break;
+      if (y > iso(fineMeseSucc) || y < oggi || _pianoGiornoBloccato(y)) continue;
       const codSuo = suoPiano[y];
       const tSuo = _pianoTurnoInfo(codSuo);
       if (!tSuo) continue;
@@ -584,10 +610,11 @@ async function apriCercaCambioLibero() {
       if (!_pianoOperativoIl(sel.nome, y)) continue; // dopo la fine del rapporto non si restituisce
       if (bloccate[c.nome + '|' + y] || bloccate[sel.nome + '|' + y]) continue;
       if (!_pianoIdoneoPerTurno(sel.nome, tSuo, y)) continue;
-      if (problema(mioPiano, y, codSuo, sel.nome)) continue;
+      const noteR = [];
+      if (problema(mioPiano, y, codSuo, sel.nome, noteR)) continue;
       // e il collega che il giorno della restituzione va a riposo (C): anche per lui nessuna
       // regola nuova, con il giorno X gia preso (C attorno alle vacanze, riposo singolo...)
-      if (problema(suoPiano, y, 'C', c.nome)) continue;
+      if (problema(suoPiano, y, 'C', c.nome, noteR)) continue;
       // accompagnamento il giorno di restituzione: il collega esce (C), il
       // richiedente entra prendendo il turno del collega
       if (
@@ -597,9 +624,23 @@ async function apriCercaCambioLibero() {
         ]).length
       )
         continue;
-      rest.push({ data: y, codice: codSuo, stesso: codSuo === r.codice, meseDopo: y.substring(0, 7) !== ym });
+      rest.push({
+        data: y,
+        codice: codSuo,
+        stesso: codSuo === r.codice,
+        prima: y < sel.data,
+        meseDopo: y.substring(0, 7) > ym,
+        note: noteR,
+      });
     }
-    rest.sort((a, b) => (b.stesso ? 1 : 0) - (a.stesso ? 1 : 0) || (a.data < b.data ? -1 : 1));
+    // prima le date senza note, poi lo stesso turno, poi le piu vicine
+    const lontano = (x) => Math.abs(new Date(x.data) - new Date(sel.data));
+    rest.sort(
+      (a, b) =>
+        (_ccSesto(a.note) ? 2 : a.note.length ? 1 : 0) - (_ccSesto(b.note) ? 2 : b.note.length ? 1 : 0) ||
+        (b.stesso ? 1 : 0) - (a.stesso ? 1 : 0) ||
+        lontano(a) - lontano(b),
+    );
     if (!liberoOk && !rest.length)
       return fuori(
         'nessun giorno per restituire il turno entro il mese successivo, e senza restituzione il libero di ' +
@@ -614,16 +655,26 @@ async function apriCercaCambioLibero() {
       faTutto: faTutto ? fz : '',
       cod: cod,
       via: via || null,
+      note: note,
       saldo: saldi[c.nome] || 0,
     });
+    return true;
   };
   colleghi.forEach((c) => valuta(c, r.codice, tMio, null));
-  // NESSUNO IN CONGEDO PUO: CAMBIO DI POSTO (titolare 02/01/2027), come per la malattia. Un collega
-  // al lavoro che sa fare questo turno passa qui e il suo turno va a chi e in congedo, anche nel piano
-  // di un altro settore. Il sesto giorno nella settimana qui non si propone mai: e una richiesta
-  if (!candidati.length) {
+  // CAMBIO DI POSTO (titolare 02/01/2027), SEMPRE nell elenco dopo chi e in congedo: prima si cercava
+  // solo se nessuno in congedo poteva, e bastava il Sostituto responsabile libero per non vedere
+  // altro. Un collega al lavoro che sa fare questo turno passa qui e il suo turno va a chi e in
+  // congedo, anche nel piano di un altro settore.
+  {
     window._copAltrove = {};
-    for (const x of colleghi) {
+    const finoOra = Date.now() + 8000; // settori grandi: al massimo 8 secondi
+    // chi e a casa, dal meno carico: per ogni posto bastano due persone
+    const aCasa = colleghi
+      .filter((y) => eLibero((mappe[y.nome] || {})[sel.data]))
+      .sort((a, b) => (saldi[a.nome] || 0) - (saldi[b.nome] || 0));
+    let nVia = 0;
+    for (const x of colleghi.slice().sort((a, b) => (saldi[a.nome] || 0) - (saldi[b.nome] || 0))) {
+      if (nVia >= 20 || Date.now() > finoOra) break;
       const mia = mappe[x.nome] || {};
       const cx = mia[sel.data] || '';
       const rx = rigaPer[x.nome + '|' + sel.data];
@@ -635,10 +686,17 @@ async function apriCercaCambioLibero() {
         continue;
       const fx = String((_pianoCollabInfo(x.nome, sel.data) || x).funzione || '').toUpperCase();
       if (fx === 'RESP' || !_pianoIdoneoPerTurno(x.nome, tMio, sel.data)) continue;
-      if (problema(mia, sel.data, r.codice, x.nome)) continue;
+      const noteX = [];
+      if (problema(mia, sel.data, r.codice, x.nome, noteX)) continue;
       const settX = _pianoSettoreTurno(rx);
       if (settX === _pianoReparto()) {
-        colleghi.forEach((y) => y.nome !== x.nome && valuta(y, cx, tx, { nome: x.nome, codice: cx, settore: '' }));
+        let n = 0;
+        for (const y of aCasa)
+          if (n < 2 && valuta(y, cx, tx, { nome: x.nome, codice: cx, settore: '' }, noteX)) {
+            n++;
+            nVia++;
+          }
+        await new Promise((ok) => setTimeout(ok, 0)); // la pagina resta viva
         continue;
       }
       // il posto lasciato e in un altro settore: nessuna restituzione possibile
@@ -658,20 +716,22 @@ async function apriCercaCambioLibero() {
           faTutto: '',
           cod: cx,
           via: { nome: x.nome, codice: cx, settore: settX },
+          note: noteX,
           saldo: y.ore || 0,
         });
+      if (y) nVia++;
     }
   }
-  // prima chi puo restituire, e fra questi chi ha meno ore nel mese (titolare 02/01/2027); le funzioni
-  // che fanno tutto (proposte come a mano) in fondo
-  candidati.sort(
-    (a, b) =>
-      (a.faTutto ? 1 : 0) - (b.faTutto ? 1 : 0) ||
-      (b.rest.length ? 1 : 0) - (a.rest.length ? 1 : 0) ||
-      a.saldo - b.saldo ||
-      a.nome.localeCompare(b.nome),
-  );
-  if (candidati.length > 40) candidati.length = 40; // con il cambio di posto le coppie sono tante
+  // ORDINE: prima le soluzioni migliori (in congedo, turno restituito, nessuna nota), poi quelle
+  // possibili: cambi di posto, chi non puo farsi restituire il turno, chi fa tutti i turni (SUP), e
+  // in fondo i riposi spezzati. A parita chi ha meno ore nel mese
+  candidati.forEach((c) => {
+    // conta il giorno chiesto; una restituzione con una nota vale come nessuna (si puo coprire e basta)
+    const pulite = c.rest.some((x) => !x.note.length);
+    const note = c.note.concat(!pulite && !liberoOk && c.rest.length ? c.rest[0].note : []);
+    c.peso = (_ccSesto(note) ? 16 : note.length ? 8 : 0) + (c.faTutto ? 3 : 0) + (c.via ? 2 : 0) + (pulite ? 0 : 1);
+  });
+  candidati.sort((a, b) => a.peso - b.peso || a.saldo - b.saldo || a.nome.localeCompare(b.nome));
   // stesso motivo = una riga sola (prima 20 righe uguali "area non abilitata"); prima i motivi
   // con meno colleghi: di solito quelli da guardare (una regola, un giorno bloccato)
   const gruppiEsclusi = [];
@@ -720,46 +780,30 @@ async function apriCercaCambioLibero() {
     ' libero il ' +
     dataIt +
     '</h3><p style="font-size:var(--fs-md,.875rem);margin-bottom:10px">' +
-    escP(sel.nome.split(' ')[0]) +
+    escP(sel.nome) +
     ' cede il turno <b>' +
     escP(r.codice) +
     '</b> a un collega a riposo e lo restituisce prendendo un turno del collega in un altro giorno.' +
-    (candidati[0].via
-      ? ' <b>Nessuno in congedo può fare questo turno</b>: un collega al lavoro passa al ' +
-        escP(r.codice) +
-        ' e il suo turno va a chi è in congedo.'
-      : '') +
-    ' Tutte le proposte rispettano idoneità e le regole di Valida: riposo minimo, giorni di fila, riposo settimanale, ore della settimana.' +
+    ' Prima le soluzioni migliori, sotto le altre possibili. Tutte rispettano le ore di riposo e mai 6 giorni di fila.' +
+    (liberoNote.length ? ' <b>' + escP(liberoNote[0]) + '.</b>' : '') +
     (liberoOk ? '' : ' <b>Senza restituzione il giorno libero violerebbe le regole: serve una restituzione.</b>') +
     '</p>' +
     '<div class="field" style="text-align:left"><label>Chi copre il ' +
     dataIt +
     '</label><select id="cc-collega" style="width:100%;padding:9px" onchange="ccAggiornaRestituzioni()">' +
-    candidati
-      .map(
-        (c, i) =>
-          '<option value="' +
-          i +
-          '">' +
-          (c.via
-            ? escP(c.via.nome) +
-              ' fa ' +
-              escP(r.codice) +
-              ', ' +
-              escP(c.nome) +
-              ' fa ' +
-              escP(c.cod) +
-              (c.via.settore ? ' (' + escP(repartoLabel(c.via.settore)) + ')' : '')
-            : escP(c.nome)) +
-          (c.jolly ? ' (jolly)' : '') +
-          (c.faTutto ? ' (' + escP(c.faTutto) + ': fa tutti i turni)' : '') +
-          ' · ' +
-          c.rest.length +
-          ' date possibili per la restituzione</option>',
-      )
+    [
+      ['Soluzioni migliori', (c) => c.peso === 0],
+      ['Altre possibili', (c) => c.peso > 0],
+    ]
+      .map(([titolo, ok]) => {
+        const voci = candidati
+          .map((c, i) => (ok(c) ? '<option value="' + i + '">' + escP(_ccTesto(c, r.codice)) + '</option>' : ''))
+          .join('');
+        return voci ? '<optgroup label="' + titolo + '">' + voci + '</optgroup>' : '';
+      })
       .join('') +
     '</select></div>' +
-    '<div class="field" style="text-align:left;margin-top:8px"><label>Giorno di restituzione</label><select id="cc-rest" style="width:100%;padding:9px"></select></div>' +
+    '<div class="field" style="text-align:left;margin-top:8px"><label>Giorno di restituzione</label><select id="cc-rest" style="width:100%;padding:9px" onchange="ccMostraNote()"></select></div><p id="cc-note" style="text-align:left;font-size:var(--fs-sm,.8125rem);color:var(--c-oro,#8b6914);margin:6px 0 0"></p>' +
     '<div class="field" style="text-align:left;margin-top:8px"><label>Motivazione</label><input type="text" id="cc-motivo" placeholder="Es: esigenze personali..."></div>' +
     esclusiHtml +
     '<p style="font-size:var(--fs-sm,.8125rem);color:var(--muted);margin-top:8px">Puoi stampare la lista dei colleghi con cui può cambiare e consegnarla al collaboratore: lui chiede a chi vuole, poi si torna qui e si conferma. Alla conferma: celle aggiornate col commento del cambio, formulario cambio turno già compilato da stampare e firmare, conteggio nel limite cambi del richiedente.</p>' +
@@ -832,8 +876,8 @@ function ccAggiornaRestituzioni() {
   const c = _ccDati.candidati[i];
   const sel = document.getElementById('cc-rest');
   if (!sel || !c) return;
+  // di base si restituisce il turno; «senza restituzione» resta in fondo
   sel.innerHTML =
-    (_ccDati.liberoOk ? '<option value="">senza restituzione (solo copertura)</option>' : '') +
     c.rest
       .map(
         (x) =>
@@ -843,11 +887,50 @@ function ccAggiornaRestituzioni() {
           x.data.split('-').reverse().join('.') +
           ' · prende ' +
           escP(x.codice) +
+          ' di ' +
+          escP(c.nome) +
           (x.stesso ? ' (stesso turno)' : '') +
+          (x.prima ? ' · prima del cambio' : '') +
           (x.meseDopo ? ' · mese successivo' : '') +
+          (x.note.length ? (_ccSesto(x.note) ? ' · sesto giorno nella settimana' : ' · riposo spezzato') : '') +
           '</option>',
       )
-      .join('');
+      .join('') + (_ccDati.liberoOk ? '<option value="">senza restituzione (solo copertura)</option>' : '');
+  // se le sole date fanno un sesto giorno nella settimana, di base si copre e basta
+  if (_ccDati.liberoOk && c.rest.length && _ccSesto(c.rest[0].note)) sel.value = '';
+  ccMostraNote();
+}
+// una proposta a parole, per la lista
+function _ccTesto(c, codice) {
+  return (
+    (c.via
+      ? c.via.nome +
+        ' fa ' +
+        codice +
+        ', ' +
+        c.nome +
+        ' fa ' +
+        c.cod +
+        (c.via.settore ? ' (' + repartoLabel(c.via.settore) + ')' : '')
+      : c.nome) +
+    (c.jolly ? ' (jolly)' : '') +
+    (c.faTutto ? ' (' + c.faTutto + ': fa tutti i turni)' : '') +
+    (c.rest.length
+      ? ' · ' + c.rest.length + (c.rest.length === 1 ? ' data' : ' date') + ' per restituire'
+      : ' · senza restituzione') +
+    (c.note.length ? (_ccSesto(c.note) ? ' · sesto giorno nella settimana' : ' · riposo spezzato') : '')
+  );
+}
+// chi avrebbe un riposo spezzato con la proposta e la data scelte
+function _ccNoteScelte() {
+  const c = _ccDati && _ccDati.candidati[parseInt((document.getElementById('cc-collega') || {}).value) || 0];
+  if (!c) return [];
+  const x = c.rest.find((y) => y.data === (document.getElementById('cc-rest') || {}).value);
+  return [...new Set(c.note.concat(x ? x.note : []))];
+}
+function ccMostraNote() {
+  const el = document.getElementById('cc-note');
+  if (el) el.textContent = _ccNoteScelte().join(' · ');
 }
 // un cambio alla volta: il doppio click su "Applica cambio" lo applicava due volte
 function confermaCercaCambioLibero() {
@@ -917,13 +1000,15 @@ async function _confermaCercaCambioLiberoEsegui() {
       '\n\nRESTITUZIONE il ' +
       dataRest.split('-').reverse().join('.') +
       ': ' +
-      _ccDati.nome.split(' ')[0] +
+      _ccDati.nome +
       ' prende il turno ' +
       rInfo.codice +
       ' di ' +
-      cand.nome.split(' ')[0] +
+      cand.nome +
       ', che va a riposo (C).';
   else msg += '\n\nSenza restituzione automatica.';
+  const noteScelte = _ccNoteScelte();
+  if (noteScelte.length) msg += '\n\nDA SAPERE:\n• ' + noteScelte.join('\n• ');
   // DOMENICHE LIBERE VALIDE: chi copre (o chi restituisce) puo perdere una delle 12
   const domPerse = await _pianoAvvisiDomenichePerse(
     [{ nome: cand.nome, data: _ccDati.data, codice: cand.cod }].concat(
