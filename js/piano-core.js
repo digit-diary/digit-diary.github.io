@@ -4257,7 +4257,12 @@ async function _renderPianoCore() {
           // DOMENICA LIBERA VALIDA (una delle 12): lettera rossa, calcolata dai dati
           // a ogni disegno, quindi segue qualsiasi cambio (piano, Rapporto, Diario).
           // Un sabato di malattia (anche solo nel Diario) non si lavora: conta.
-          if (r && cella === escP(codice) && !_pianoTurnoInfo(codice) && new Date(dstr + 'T12:00:00').getDay() === 0) {
+          if (
+            r &&
+            (cella === escP(codice) || cella === 'ND') &&
+            !_pianoTurnoInfo(codice) &&
+            new Date(dstr + 'T12:00:00').getDay() === 0
+          ) {
             const sab = _pianoGiornoPrima(dstr);
             const rs =
               g > 1

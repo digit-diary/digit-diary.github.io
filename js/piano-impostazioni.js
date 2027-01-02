@@ -4289,9 +4289,12 @@ async function pianoSoloTurniModifica(id) {
     };
   };
   const notte = (t) => String(t.tipo || '').toUpperCase() === 'NOTTURNO';
+  // chi lavora in due settori: i turni scelti nell altro settore si vedono e non si perdono
+  const altrove = [...scelti].filter((s) => !turni.some((t) => String(t.codice).toUpperCase() === s));
   const gruppi = [
     { titolo: 'Turni di giorno', campi: turni.filter((t) => !notte(t)).map(campoDi) },
     { titolo: 'Turni di sera e notte', campi: turni.filter(notte).map(campoDi) },
+    { titolo: 'Turni di altri settori', campi: altrove.map((s) => campoDi({ codice: s })) },
   ].filter((g) => g.campi.length);
   const r = await chiediModulo(
     c.nome +
@@ -4300,7 +4303,10 @@ async function pianoSoloTurniModifica(id) {
     { titolo: 'Fa solo questi turni', ok: 'Salva' },
   );
   if (!r) return;
-  const nuovi = turni.map((t) => String(t.codice).toUpperCase()).filter((s) => r['t_' + s]);
+  const nuovi = turni
+    .map((t) => String(t.codice).toUpperCase())
+    .concat(altrove)
+    .filter((s) => r['t_' + s]);
   const out = voci.filter((v) => v.base).map((v) => Object.assign({}, v, { solo: false }));
   nuovi.forEach((s) => out.push({ sigla: s, solo: true, base: false }));
   await salvaPreferenzaCollab(id, 'turni_consentiti', PianoRegole.turniConsentitiScrivi(out));

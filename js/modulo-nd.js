@@ -55,7 +55,8 @@ async function _ndGiorniPersona(nome, ym) {
       const g = parseInt(p[0]);
       const nota = _ndNotaDiario(e.testo);
       if (!out[g]) out[g] = { g: g, nota: nota };
-      else if (!out[g].nota && nota) out[g].nota = nota;
+      // «ND dal Diario - operatore» (scritta dalla bozza) non dice il motivo: vale il testo del Diario
+      else if (nota && (!out[g].nota || out[g].nota.startsWith(_ND_NOTA_DIARIO))) out[g].nota = nota;
     });
   });
   return Object.values(out).sort((x, y) => x.g - y.g);

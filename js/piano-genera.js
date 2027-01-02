@@ -5626,6 +5626,7 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
   // RIEMPIMENTO C: come nei piani fatti a mano, nessuna cella resta vuota ·
   // ogni giorno senza turno/assenza riceve C (congedo, 0 ore, rigenerabile)
   let nCongedi = 0;
+  let nNdDiario = 0;
   for (const n of nomi) {
     await pausaB();
     ((n) => {
@@ -5654,7 +5655,8 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
         // ND REGISTRATA NEL DIARIO su un giorno vuoto (02/01/2027, segnalazione del titolare): diventa
         // una ND vera, con la nota del Diario (tolta dal Diario, la cella si libera: ndAllineaPiano).
         // Prima la C di riempimento copriva la ND che il calendario mostrava da sola.
-        if (ndDiario[n + '|' + dstrG]) {
+        if (ndDiario[n + '|' + dstrG] && (!malattie[n + '|' + dstrG] || soloAssenza[n + '|' + dstrG])) {
+          nNdDiario++;
           cella[n + '|' + g] = 'ND';
           nuove.push({
             collaboratore: n,
@@ -5709,12 +5711,13 @@ async function _generaBozzaPianoEsegui(usaCoperture, opz) {
         ' (' +
         repartoLabel(_pianoReparto()) +
         '):\n\n• ' +
-        (nuove.length + sostituzioniWd.length - nCgfAuto - nCongedi) +
+        (nuove.length + sostituzioniWd.length - nCgfAuto - nCongedi - nNdDiario) +
         ' turni da assegnare' +
         (nCgfAuto ? '\n• ' + nCgfAuto + ' CGF automatici (compensazione festivi lavorati)' : '') +
         (daCancellareCgf.length
           ? '\n• ' + daCancellareCgf.length + ' CGF automatici tolti (festivo non lavorato)'
           : '') +
+        (nNdDiario ? '\n• ' + nNdDiario + ' ND registrate nel Diario' : '') +
         (nCongedi ? '\n• ' + nCongedi + ' congedi C di riempimento (giorni senza turno)' : '') +
         '\n• ' +
         scoperti.length +
